@@ -188,6 +188,88 @@
 		rootNode.append(section);
 	}
 
+	async function renderDeviceManager(section, store) {
+		const manager = element('div', 'pfcc-device-manager');
+		manager.append(element('h3', '', 'Trusted browsers'));
+		manager.append(element('p', 'pfcc-muted', 'Register this browser with a P-256 signing key. The private key is stored only in your encrypted local vault; WordPress receives the public key.'));
+		const passLabel = element('label', '', 'Vault passphrase to authorize device registration');
+		const passInput = element('input');
+		passInput.type = 'password';
+		passInput.minLength = 12;
+		passInput.autocomplete = 'current-password';
+		passLabel.append(passInput);
+		const register = element('button', '', 'Register this browser');
+		register.type = 'button';
+		const feedback = element('p', 'pfcc-vault-status', '');
+		const list = element('div', 'pfcc-device-list');
+		manager.append(passLabel, register, feedback, list);
+
+		async function loadDevices() {
+			const result = await api('devices');
+			list.replaceChildren();
+			const devices = Array.isArray(result.items) ? result.items : [];
+			if (!devices.length) list.append(element('p', 'pfcc-muted', 'No browsers are registered yet.'));
+			devices.forEach((device) => {
+				const row = element('article', 'pfcc-device-row');
+				const label = element('p', '', 'Device ' + String(device.device_uuid).slice(0, 8) + ' · ' + String(device.status));
+				row.append(label);
+				if (device.status === 'active') {
+					const revoke = element('button', 'pfcc-page-button', 'Revoke');
+					revoke.type = 'button';
+					revoke.addEventListener('click', async () => {
+						revoke.disabled = true;
+						try {
+							const response = await fetch(apiUrl('devices/' + Number(device.id) + '/revoke'), {
+								method: 'POST', credentials: 'same-origin',
+								headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '' },
+								body: '{}'
+							});
+							const payload = await response.json().catch(() => ({}));
+							if (!response.ok) throw new Error(payload.message || 'Device revocation failed.');
+							await loadDevices();
+						} catch (error) {
+							revoke.disabled = false;
+							feedback.textContent = error.message || 'Device revocation failed.';
+						}
+					});
+					row.append(revoke);
+				}
+				list.append(row);
+			});
+		}
+
+		register.addEventListener('click', async () => {
+			const passphrase = passInput.value;
+			if (passphrase.length < 12) {
+				feedback.textContent = 'Enter your vault passphrase (at least 12 characters).';
+				return;
+			}
+			register.disabled = true;
+			feedback.textContent = 'Verifying vault and registering this browser…';
+			try {
+				const check = await store.get('vault/check', passphrase);
+				if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) throw new Error('Vault passphrase could not be verified.');
+				if (!window.PFCCDeviceClient) throw new Error('Device enrollment module is unavailable.');
+				const result = await window.PFCCDeviceClient.enroll({
+					store, passphrase, restRoot: root, nonce: config.nonce || ''
+				});
+				feedback.textContent = 'This browser is registered. Device ID: ' + result.id + '.';
+				passInput.value = '';
+				await loadDevices();
+			} catch (error) {
+				feedback.textContent = error.message || 'Device registration failed.';
+			} finally {
+				register.disabled = false;
+			}
+		});
+		try {
+			await loadDevices();
+		} catch (error) {
+			list.append(element('p', 'pfcc-muted', error.message || 'Device list could not be loaded.'));
+		}
+		section.append(manager);
+	}
+
 	async function renderLocalVault(rootNode) {
 		const section = element('section', 'pfcc-card pfcc-vault');
 		const heading = element('h2', '', 'Local encrypted vault');
@@ -232,7 +314,8 @@
 		function showUnlocked() {
 			form.hidden = true;
 			lock.hidden = false;
-			status.textContent = 'Passphrase verified. It is not retained by this page after verification. The vault stores encrypted records only; future reads and writes must request the passphrase again. No SimpleX identity or network connection has been created.';
+			status.textContent = 'Vault ready in this tab. The passphrase is requested again for each sensitive vault operation. No SimpleX identity or network connection has been created.';
+			if (!section.querySelector('.pfcc-device-manager')) renderDeviceManager(section, store);
 		}
 
 		try {
@@ -290,6 +373,8 @@
 		});
 		section.append(heading, intro, status, form, lock);
 		rootNode.append(section);
+		if (store && !form.hidden) { /* Device controls are shown after vault unlock. */ }
+		
 	}
 
 	async function renderDashboard(rootNode) {
