@@ -76,6 +76,7 @@ final class PFCC_Plugin {
 				'restRoot' => esc_url_raw( rest_url( PFCC_REST_NAMESPACE . '/' ) ),
 				'nonce'    => wp_create_nonce( 'wp_rest' ),
 				'loggedIn' => is_user_logged_in(),
+				'userId'   => get_current_user_id(),
 			)
 		);
 	}
