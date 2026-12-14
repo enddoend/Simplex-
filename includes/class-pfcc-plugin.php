@@ -23,6 +23,8 @@ final class PFCC_Plugin {
 		add_action( 'rest_api_init', array( new PFCC_REST(), 'register_routes' ) );
 		$contacts = new PFCC_Contacts( $GLOBALS['wpdb'], new PFCC_Membership() );
 		$contacts_rest = new PFCC_Contacts_REST( $contacts );
+		$devices_rest = new PFCC_Devices_REST( $GLOBALS['wpdb'] );
+		add_action( 'rest_api_init', array( $devices_rest, 'register_routes' ) );
 		add_action( 'rest_api_init', array( $contacts_rest, 'register_routes' ) );
 		$applications = new PFCC_Applications( $GLOBALS['wpdb'] );
 		$applications_rest = new PFCC_Applications_REST( $applications );
