@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.13.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.14.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -59,13 +59,13 @@ WordPress cookie authentication and the REST nonce remain required. Contact muta
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
 
-## Browser protocol repository (0.13.0)
+## Browser protocol repository (0.14.0)
 
 The first engine-side storage adapter is now available at `assets/js/protocol/protocol-repository.js` as `PFCCProtocolRepository`. It exposes asynchronous typed operations for queue, contact, ratchet, pending, received, profile and session records. Logical record types are namespaced into opaque vault IDs; metadata listing exposes only IDs and timestamps. It delegates encryption and persistence to the existing Web Crypto + IndexedDB vault and requires atomic batch operations for multi-record state changes.
 
-A ratchet update and its retry/outbox record can be submitted together with `putMany()`, which maps to the vault's encrypt-before-transaction batch write. Batch deletion also requires the vault's atomic delete operation. `scan()` decrypts only the selected record type; `deleteWhere()` is an explicit async read/filter/delete operation. The adapter is registered as a front-end dependency but is not yet connected to a SimpleX Agent Protocol implementation or the message UI.
+A ratchet update and its retry/outbox record can be submitted together with `putMany()`, which maps to the vault's encrypt-before-transaction batch write. Batch deletion also requires the vault's atomic delete operation. `scan()` decrypts only the selected record type; `deleteWhere()` is an explicit async read/filter/delete operation. The adapter is registered as a front-end dependency but is not yet connected to a SimpleX Agent Protocol implementation or the message UI. `ProtocolRepository.unlock(vaultStore, passphrase)` now opens a protocol-specific in-memory session through `VaultStore.unlockProtocolStore()`. The session derives a non-extractable AES-GCM CryptoKey from the salt in the authenticated `vault/check` envelope, verifies that check record, and exposes session-backed reads/writes without retaining the passphrase. Protocol records written through this session use the same vault key with fresh random IVs and record-ID-bound AES-GCM additional data. The vault check record is immutable through the session. Closing the repository invalidates the session key handle and closes the IndexedDB connection.
 
-**Important limitation:** this adapter currently receives the vault passphrase per operation, matching the existing vault API. It does not retain a passphrase or derived key, and it is not yet the desired unlocked-agent session manager. `lock()` closes the underlying IndexedDB handle and rejects further adapter operations. A dedicated in-memory CryptoKey session and robust multi-tab ratchet lock still need design and tests before live protocol use.
+**Important limitations:** legacy records created by the original passphrase-per-record API are not transparently migrated into this session format; they remain readable through the original vault API. The session is currently a single-tab primitive, not a cross-tab ratchet lock. The UI does not yet keep an agent session alive or apply visibility/idle lock policy, and the repository is not connected to a live SimpleX transport or chat UI.
 
 ## SimpleX protocol work completed so far
 
