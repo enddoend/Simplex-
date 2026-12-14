@@ -6,6 +6,8 @@ on:
     paths:
       - "**/*.php"
       - "**/*.js"
+      - "**/*.cjs"
+      - "**/*.md"
       - "**/*.css"
       - "composer.json"
       - "composer.lock"
