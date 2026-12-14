@@ -11,7 +11,7 @@
   const STORE = 'encrypted-records';
 
   function validateId(id) {
-    if (typeof id !== 'string' || id.length < 1 || id.length > 128) {
+    if (typeof id !== 'string' || id.length < 1 || id.length > 128 || /[\\u0000-\\u001F\\u007F]/.test(id) || id.split('/').includes('..')) {
       throw new TypeError('Record ID must contain between 1 and 128 characters.');
     }
   }
