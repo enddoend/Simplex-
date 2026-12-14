@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class PFCC_Database {
 
-	const SCHEMA_VERSION = '1';
+	const SCHEMA_VERSION = '2';
 
 	/**
 	 * Install or upgrade tables.
@@ -32,6 +32,7 @@ final class PFCC_Database {
 		$contacts = $wpdb->prefix . 'pfcc_contacts';
 		$devices  = $wpdb->prefix . 'pfcc_devices';
 		$audit    = $wpdb->prefix . 'pfcc_audit';
+		$applications = $wpdb->prefix . 'pfcc_applications';
 
 		$sql = array();
 
@@ -76,6 +77,23 @@ final class PFCC_Database {
 			PRIMARY KEY  (id),
 			UNIQUE KEY device_uuid (device_uuid),
 			KEY user_status (user_id,status)
+		) ENGINE=InnoDB {$charset};";
+
+		$sql[] = "CREATE TABLE {$applications} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			user_id bigint(20) unsigned NOT NULL,
+			pending_user_id bigint(20) unsigned NULL,
+			proposed_name varchar(80) NOT NULL,
+			description text NOT NULL,
+			status varchar(20) NOT NULL DEFAULT 'pending',
+			reviewed_by bigint(20) unsigned NULL,
+			reviewed_at datetime NULL,
+			created_at datetime NOT NULL,
+			updated_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY pending_user_id (pending_user_id),
+			KEY user_id (user_id),
+			KEY status_created (status,created_at)
 		) ENGINE=InnoDB {$charset};";
 
 		$sql[] = "CREATE TABLE {$audit} (
