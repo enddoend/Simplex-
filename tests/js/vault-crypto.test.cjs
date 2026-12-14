@@ -39,7 +39,7 @@ test('binds ciphertext to its record ID using authenticated additional data', as
 
 test('rejects modified ciphertext', async () => {
   const envelope = await vault.sealRecord('identity/main', { x: 1 }, passphrase, webcrypto);
-  envelope.ciphertext = envelope.ciphertext.slice(0, -1) + (envelope.ciphertext.endsWith('A') ? 'B' : 'A');
+  envelope.ciphertext = (envelope.ciphertext.startsWith('A') ? 'B' : 'A') + envelope.ciphertext.slice(1);
   await assert.rejects(
     vault.openRecord('identity/main', envelope, passphrase, webcrypto),
     /incorrect passphrase or damaged data/
