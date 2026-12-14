@@ -54,6 +54,8 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Device challenge and P-256 signed-request registration.
 - Identity vault, encrypted IndexedDB repository, backup and recovery UX.
 - SimpleX invitation exchange and a real browser-compatible SimpleX engine.
+- A minimal Chat Protocol `x.msg.new` text-event codec exists at `assets/js/protocol/chat-message.js`; it creates the 12-byte base64url message ID and compact JSON shape only. It does not encrypt or transmit.
+- Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
 
@@ -65,7 +67,7 @@ Do not treat the current dashboard, REST endpoints or CI syntax checks as eviden
 
 ## CI
 
-GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20 and verifies the repository contains a WordPress plugin entry point. These are baseline checks, not functional or security tests.
+GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs the protocol codec's Node test suite and verifies the repository contains a WordPress plugin entry point. These are baseline checks, not functional or security tests.
 
 ## Development history ported from the ChatGPT design work
 
