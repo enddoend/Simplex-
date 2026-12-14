@@ -183,7 +183,10 @@ final class PFCC_Applications {
 			return new WP_Error( 'pfcc_application_not_pending', __( 'This application is no longer pending.', 'pf-cc-encrypted-chat' ) );
 		}
 
-		$this->db->query( 'START TRANSACTION' );
+		$started = $this->db->query( 'START TRANSACTION' );
+		if ( false === $started ) {
+			return new WP_Error( 'pfcc_review_transaction_failed', __( 'The review could not be started safely. No changes were made.', 'pf-cc-encrypted-chat' ) );
+		}
 		$now = current_time( 'mysql', true );
 
 		if ( 'approve' === $decision ) {
@@ -247,7 +250,11 @@ final class PFCC_Applications {
 			return new WP_Error( 'pfcc_review_race', __( 'The application changed during review. Refresh the page and try again.', 'pf-cc-encrypted-chat' ) );
 		}
 
-		$this->db->query( 'COMMIT' );
+		$committed = $this->db->query( 'COMMIT' );
+		if ( false === $committed ) {
+			$this->db->query( 'ROLLBACK' );
+			return new WP_Error( 'pfcc_review_commit_failed', __( 'The review could not be committed. Please check the database before retrying.', 'pf-cc-encrypted-chat' ) );
+		}
 		return true;
 	}
 
