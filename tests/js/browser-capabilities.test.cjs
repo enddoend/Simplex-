@@ -27,7 +27,9 @@ test('does not treat HTTP as a secure browser context', () => {
 
 test('requires Web Crypto with digest, encrypt and secure random APIs', () => {
   const result = inspect(environment({ crypto: { subtle: { digest() {}, encrypt() {} }, getRandomValues() {} } }));
-  assert.equal(result.webCrypto, true);
+  assert.equal(result.webCrypto, false);
+  assert.equal(result.vaultReady, false);
+  assert.throws(() => requireVaultSupport(environment({ crypto: { subtle: { digest() {}, encrypt() {} }, getRandomValues() {} } })), /Web Crypto/);
   assert.throws(() => requireVaultSupport(environment({ crypto: null })), /Web Crypto/);
   assert.throws(() => requireVaultSupport(environment({ crypto: { subtle: { digest() {} }, getRandomValues() {} } })), /Web Crypto/);
 });
