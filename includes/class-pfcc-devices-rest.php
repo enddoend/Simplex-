@@ -119,9 +119,13 @@ final class PFCC_Devices_REST {
 		}
 		set_transient( $rate_key, $rate_count + 1, 10 * MINUTE_IN_SECONDS );
 		$challenge = rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
-		$key = 'pfcc_device_ch_' . hash( 'sha256', $user_id . ':' . $uuid );
-		delete_option( $key );
-		add_option( $key, array( 'value' => $challenge, 'expires' => time() + 300 ), '', false );
+		$table = $this->db->prefix . 'pfcc_device_challenges';
+		$expires = gmdate( 'Y-m-d H:i:s', time() + 300 );
+		$created = current_time( 'mysql', true );
+		$saved = $this->db->replace( $table, array( 'user_id' => $user_id, 'device_uuid' => $uuid, 'challenge_value' => $challenge, 'expires_at' => $expires, 'created_at' => $created ), array( '%d', '%s', '%s', '%s', '%s' ) );
+		if ( false === $saved ) {
+			return new WP_Error( 'pfcc_challenge_save_failed', __( 'The device challenge could not be saved.', 'pf-cc-encrypted-chat' ), array( 'status' => 500 ) );
+		}
 		return rest_ensure_response( array( 'challenge' => $challenge, 'expires_in' => 300, 'signed_message' => $challenge . "\n" . $uuid ) );
 	}
 
@@ -134,16 +138,12 @@ final class PFCC_Devices_REST {
 			return new WP_Error( 'pfcc_invalid_device_proof', __( 'The device registration proof is invalid.', 'pf-cc-encrypted-chat' ), array( 'status' => 400 ) );
 		}
 		$user_id = get_current_user_id();
-		$key = 'pfcc_device_ch_' . hash( 'sha256', $user_id . ':' . $uuid );
-		$challenge_record = get_option( $key );
-		if ( ! is_array( $challenge_record ) || empty( $challenge_record['value'] ) || empty( $challenge_record['expires'] ) || (int) $challenge_record['expires'] < time() ) {
-			delete_option( $key );
+		$challenge_table = $this->db->prefix . 'pfcc_device_challenges';
+		$challenge_record = $this->db->get_row( $this->db->prepare( "SELECT challenge_value, expires_at FROM {$challenge_table} WHERE user_id = %d AND device_uuid = %s LIMIT 1", $user_id, $uuid ), ARRAY_A );
+		if ( ! is_array( $challenge_record ) || empty( $challenge_record['challenge_value'] ) || empty( $challenge_record['expires_at'] ) || strtotime( $challenge_record['expires_at'] . ' UTC' ) < time() ) {
 			return new WP_Error( 'pfcc_challenge_expired', __( 'Request a new device challenge and try again.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
 		}
-		if ( ! delete_option( $key ) ) {
-			return new WP_Error( 'pfcc_challenge_replayed', __( 'This device challenge has already been used. Request a new challenge.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
-		}
-		$challenge = (string) $challenge_record['value'];
+		$challenge = (string) $challenge_record['challenge_value'];
 		$public_pem = $this->public_key_from_jwk( $jwk );
 		$der_signature = $this->raw_signature_to_der( $signature );
 		if ( false === $public_pem || false === $der_signature ) {
@@ -152,6 +152,10 @@ final class PFCC_Devices_REST {
 		$public_key = openssl_pkey_get_public( $public_pem );
 		if ( false === $public_key || 1 !== openssl_verify( $challenge . "\n" . $uuid, $der_signature, $public_key, OPENSSL_ALGO_SHA256 ) ) {
 			return new WP_Error( 'pfcc_device_signature_failed', __( 'The device signature could not be verified.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
+		}
+		$consumed = $this->db->delete( $challenge_table, array( 'user_id' => $user_id, 'device_uuid' => $uuid, 'challenge_value' => $challenge, 'expires_at' => $challenge_record['expires_at'] ), array( '%d', '%s', '%s', '%s' ) );
+		if ( 1 !== (int) $consumed ) {
+			return new WP_Error( 'pfcc_challenge_replayed', __( 'This device challenge has already been used. Request a new challenge.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
 		}
 		$table = $this->db->prefix . 'pfcc_devices';
 		$existing = $this->db->get_row( $this->db->prepare( "SELECT id, user_id, status FROM {$table} WHERE device_uuid = %s LIMIT 1", $uuid ), ARRAY_A );
