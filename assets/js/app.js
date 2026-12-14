@@ -91,11 +91,9 @@
 		lock.type = 'button';
 		lock.hidden = true;
 		let store;
-		let unlockedPassphrase = null;
 		let creating = false;
 
 		function showLocked(message) {
-			unlockedPassphrase = null;
 			form.hidden = false;
 			confirmation.hidden = !creating;
 			confirmLabel.hidden = !creating;
@@ -109,7 +107,7 @@
 		function showUnlocked() {
 			form.hidden = true;
 			lock.hidden = false;
-			status.textContent = 'Vault unlocked in this tab. Your passphrase is held only in page memory; lock it before leaving a shared device. No SimpleX identity or network connection has been created.';
+			status.textContent = 'Passphrase verified. It is not retained by this page after verification. The vault stores encrypted records only; future reads and writes must request the passphrase again. No SimpleX identity or network connection has been created.';
 		}
 
 		try {
@@ -145,13 +143,13 @@
 						throw new Error('The passphrases do not match.');
 					}
 					await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, value);
+					creating = false;
 				} else {
 					const check = await store.get('vault/check', value);
 					if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) {
 						throw new Error('The local vault check record is missing or invalid.');
 					}
 				}
-				unlockedPassphrase = value;
 				passphrase.value = '';
 				confirmation.value = '';
 				showUnlocked();
