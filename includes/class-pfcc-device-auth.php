@@ -62,9 +62,10 @@ final class PFCC_Device_Auth {
 		$nonce = (string) $request->get_header( 'x-pfcc-nonce' );
 		$body_hash = (string) $request->get_header( 'x-pfcc-body-sha256' );
 		$signature = $this->b64url_decode( $request->get_header( 'x-pfcc-signature' ) );
+		$nonce_bytes = $this->b64url_decode( $nonce );
 		if ( 1 !== preg_match( '/\A[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\z/i', $uuid ) ||
 			1 !== preg_match( '/\A[0-9]{1,12}\z/', $timestamp_raw ) ||
-			1 !== preg_match( '/\A[A-Za-z0-9_-]{22,64}\z/', $nonce ) ||
+			1 !== preg_match( '/\A[A-Za-z0-9_-]{32}\z/', $nonce ) || false === $nonce_bytes || 24 !== strlen( $nonce_bytes ) ||
 			1 !== preg_match( '/\A[A-Za-z0-9_-]{43}\z/', $body_hash ) || false === $signature ) {
 			return new WP_Error( 'pfcc_device_auth_headers', __( 'Signed device request headers are missing or invalid.', 'pf-cc-encrypted-chat' ), array( 'status' => 401 ) );
 		}
