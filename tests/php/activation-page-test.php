@@ -99,6 +99,23 @@ expect_page( 7 === get_option( PFCC_Activation::PAGE_OPTION ), 'existing VIP CHA
 expect_page( 'publish' === $GLOBALS['pfcc_test_pages'][7]->post_status, 'matching draft page is published' );
 expect_page( 'VIP CHAT' === $GLOBALS['pfcc_test_pages'][7]->post_title, 'matching page title is normalized' );
 
+$GLOBALS['pfcc_test_options'] = array( PFCC_Activation::PAGE_OPTION => 9 );
+$GLOBALS['pfcc_test_pages'] = array(
+	9 => (object) array(
+		'ID' => 9,
+		'post_type' => 'page',
+		'post_status' => 'draft',
+		'post_title' => 'VIP Chat old',
+		'post_name' => 'vip-chat',
+		'post_content' => 'Custom introduction retained.',
+	),
+);
+PFCC_Activation::ensure_vip_chat_page();
+expect_page( 'publish' === $GLOBALS['pfcc_test_pages'][9]->post_status, 'saved VIP CHAT page is republished on reactivation' );
+expect_page( 'VIP CHAT' === $GLOBALS['pfcc_test_pages'][9]->post_title, 'saved VIP CHAT page title is repaired' );
+expect_page( false !== strpos( $GLOBALS['pfcc_test_pages'][9]->post_content, 'Custom introduction retained.' ), 'saved VIP CHAT custom content is preserved' );
+expect_page( has_shortcode( $GLOBALS['pfcc_test_pages'][9]->post_content, 'pf_cc_encrypted_chat' ), 'missing dashboard shortcode is restored on the saved page' );
+
 $GLOBALS['pfcc_test_options'] = array();
 $GLOBALS['pfcc_test_pages'] = array(
 	8 => (object) array(
