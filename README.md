@@ -1,2 +1,78 @@
-# Simplex-
-E2ee chat 
+# pF CC Encrypted Chat
+
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-compatible, end-to-end encrypted one-to-one chat product.
+
+> **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
+
+## Requirements
+
+- WordPress 6.5+
+- PHP 8.1+
+- MySQL/MariaDB with InnoDB support
+
+## Install for development
+
+1. Download or clone this repository.
+2. Place the repository directory in `wp-content/plugins/`.
+3. Activate **pF CC Encrypted Chat** in WordPress.
+4. Add `[pf_cc_encrypted_chat]` to a private page for the logged-in dashboard.
+5. Add `[pf_cc_creators]` to a public page for the Creator directory.
+
+The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
+
+## Current endpoints
+
+All endpoints are under `/wp-json/pfcc/v1/`.
+
+| Endpoint | Access | Purpose |
+|---|---|---|
+| `GET /status` | Public | Reports which product layers are and are not configured |
+| `GET /creators` | Public | Lists active public Creator profiles |
+| `GET /me` | Logged-in | Returns the current WordPress account and Creator state |
+
+The account endpoint uses WordPress cookie authentication and the REST nonce supplied to the front end. Future state-changing endpoints must use capability checks, server-side membership checks, validation, rate limits and signed-device authorization where appropriate.
+
+## Architecture decisions
+
+- WordPress is the account, Creator directory, membership and access-control plane.
+- The browser client is intended to own SimpleX identity material, encryption/decryption and local message history.
+- WordPress and SMP relays must never receive plaintext message bodies or private identity keys.
+- Browser-local identity and message storage is intended to use IndexedDB with encryption at rest.
+- A Creator maps to one exact Restrict Content Pro membership level. A Subscriber must hold an active membership for that exact Creator level.
+- A user may be both a Creator and a Subscriber.
+- Membership expiry blocks this WordPress chat interface; it must not delete local identity material, contacts or history.
+- The plugin must not invent protocol APIs or cryptographic primitives. A real, interoperable and reviewed browser engine must be selected before messaging is enabled.
+
+## Not implemented yet
+
+- Restrict Content Pro adapter verified against a real installed RCP version.
+- Creator application review workflow and administrator configuration.
+- Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
+- Device challenge and P-256 signed-request registration.
+- Identity vault, encrypted IndexedDB repository, backup and recovery UX.
+- SimpleX invitation exchange and a real browser-compatible SimpleX engine.
+- Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
+- WordPress integration tests, browser tests, security review and release packaging.
+
+## Security boundary
+
+End-to-end encryption can protect message content from WordPress storage and relay operators only when the browser client uses a real, correctly integrated protocol implementation. It cannot fully protect against a compromised WordPress origin that actively serves malicious JavaScript to the browser. This threat must be included in the security model and deployment guidance.
+
+Do not treat the current dashboard, REST endpoints or CI syntax checks as evidence that encrypted chat is operational.
+
+## CI
+
+GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20 and verifies the repository contains a WordPress plugin entry point. These are baseline checks, not functional or security tests.
+
+## Development history ported from the ChatGPT design work
+
+The earlier design work explored additional modules for:
+
+- Creator/Subscriber dual-role dashboards and exact RCP-level authorization.
+- Device registration challenges and signed API requests using P-256.
+- An encrypted browser identity vault, IndexedDB storage, backup and restore.
+- Contact workflow and out-of-band invitation transfer.
+- Message outbox states, delivery receipts, reconnect/backoff and network monitoring.
+- Audit metadata and transactional notification/outbox processing.
+
+Those modules were discussed and drafted as separate code sketches in the conversation, but they were **not previously present as a single tested, integrated source tree**. They are therefore recorded as design backlog here rather than copied in as if they were ready-to-run code. They must be reimplemented or ported module-by-module against the actual classes and schema in this repository, with tests at each integration boundary.
