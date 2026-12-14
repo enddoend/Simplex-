@@ -97,7 +97,50 @@
 		rootNode.replaceChildren(header, grid, note, link);
 	}
 
+	async function submitApplication(form) {
+		const status = form.querySelector('.pfcc-application-status');
+		const button = form.querySelector('button[type="submit"]');
+		const values = new FormData(form);
+		button.disabled = true;
+		status.textContent = 'Submitting…';
+		try {
+			const response = await fetch(apiUrl('creator-applications'), {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: {
+					'Accept': 'application/json',
+					'Content-Type': 'application/json',
+					'X-WP-Nonce': config.nonce || ''
+				},
+				body: JSON.stringify({
+					proposed_name: String(values.get('proposed_name') || ''),
+					description: String(values.get('description') || '')
+				})
+			});
+			const payload = await response.json().catch(() => ({}));
+			if (!response.ok) {
+				throw new Error(payload.message || 'The application could not be submitted.');
+			}
+			status.textContent = 'Application submitted. Creator access is not active until an administrator reviews it.';
+			form.reset();
+		} catch (error) {
+			status.textContent = error.message || 'The application could not be submitted.';
+		} finally {
+			button.disabled = false;
+		}
+	}
+
+	function bootApplicationForms() {
+		document.querySelectorAll('[data-pfcc-application-form] form').forEach((form) => {
+			form.addEventListener('submit', (event) => {
+				event.preventDefault();
+				submitApplication(form);
+			});
+		});
+	}
+
 	function boot() {
+		bootApplicationForms();
 		document.querySelectorAll('[data-pfcc-app]').forEach((rootNode) => {
 			const view = rootNode.dataset.pfccApp;
 			const task = view === 'directory' ? renderDirectory(rootNode) : renderDashboard(rootNode);
