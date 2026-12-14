@@ -87,7 +87,7 @@
 		confirmLabel.append(confirmation);
 		const submit = element('button', '', 'Unlock vault');
 		submit.type = 'submit';
-		const lock = element('button', 'pfcc-vault-lock', 'Lock vault');
+		const lock = element('button', 'pfcc-vault-lock', 'Close vault panel');
 		lock.type = 'button';
 		lock.hidden = true;
 		let store;
@@ -116,7 +116,11 @@
 			}
 			store = new window.PFCCVaultStore.VaultStore();
 			const records = await store.list();
-			creating = !records.some((record) => record.id === 'vault/check');
+			const hasCheckRecord = records.some((record) => record.id === 'vault/check');
+			if (!hasCheckRecord && records.length > 0) {
+				throw new Error('Encrypted records exist but the vault check record is missing. Initialization was stopped to protect existing data.');
+			}
+			creating = !hasCheckRecord;
 			confirmation.hidden = !creating;
 			confirmLabel.hidden = !creating;
 			submit.textContent = creating ? 'Create local vault' : 'Unlock vault';
@@ -127,7 +131,7 @@
 		}
 
 		form.append(passphraseLabel, confirmLabel, submit);
-		lock.addEventListener('click', () => showLocked('Vault locked in this tab.'));
+		lock.addEventListener('click', () => showLocked('Vault panel closed.'));
 		form.addEventListener('submit', async (event) => {
 			event.preventDefault();
 			const value = passphrase.value;
