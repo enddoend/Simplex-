@@ -66,6 +66,16 @@ A protocol state transition that must persist both new ratchet state and an alre
 
 Current limitation: the adapter passes the vault passphrase into each operation because the existing vault API derives a key per operation. It does not retain the passphrase or a derived key. `lock()` closes the IndexedDB handle and rejects subsequent operations. Before a live agent can use this repository, the project still needs a dedicated unlocked session backed by a non-extractable in-memory CryptoKey, bounded plaintext state, lock lifecycle handling, and cross-tab mutual exclusion for each contact ratchet. The adapter is registered as a front-end script dependency but is not connected to transport or the chat UI.
 
+## In-memory vault key session (plugin v0.14.0)
+
+The local vault now supports `VaultStore.unlockProtocolStore(passphrase)`. It reads the encrypted `vault/check` envelope, derives a non-extractable AES-256-GCM CryptoKey from that envelope's PBKDF2 salt, and authenticates the check record before returning a session-scoped storage facade. The passphrase is not retained by the facade. The key remains inside the Web Crypto implementation and is not exportable through the API.
+
+The session facade supports asynchronous get/put/list and atomic batch writes/deletes. New protocol records use the session key, fresh random 96-bit IVs, and record-ID-bound AES-GCM additional authenticated data. It refuses to overwrite or delete `vault/check`. `ProtocolRepository.unlock(vaultStore, passphrase)` is the intended entry point; `repository.lock()` invalidates the session and closes the IndexedDB connection.
+
+This session format is intentionally separate from legacy vault records, which were encrypted with a newly derived key and salt per record. Legacy data is not silently rewritten. Existing code may continue to read those records through the original passphrase-based vault API; a deliberate, crash-safe migration will be required if old records need to be moved into the protocol session format.
+
+This is not yet a complete agent session lifecycle. There is no cross-tab exclusive ratchet lock, visibility/idle lock policy, bounded plaintext cache, or UI ownership integration. Until those are implemented, do not run a live ratchet through multiple tabs or treat this storage layer as a complete SimpleX agent.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
