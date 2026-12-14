@@ -43,25 +43,70 @@
 	async function renderDirectory(rootNode) {
 		const heading = element('h2', '', 'Creators');
 		const intro = element('p', 'pfcc-muted', 'Discover active Creator profiles.');
+		const searchForm = element('form', 'pfcc-directory-search');
+		const searchInput = element('input');
+		searchInput.type = 'search';
+		searchInput.name = 'search';
+		searchInput.maxLength = 100;
+		searchInput.placeholder = 'Search Creators';
+		searchInput.setAttribute('aria-label', 'Search Creator profiles');
+		const searchButton = element('button', '', 'Search');
+		searchButton.type = 'submit';
+		searchForm.append(searchInput, searchButton);
+		const summary = element('p', 'pfcc-muted', '');
 		const list = element('div', 'pfcc-creator-grid');
-		rootNode.replaceChildren(heading, intro, list);
+		const pagination = element('nav', 'pfcc-pagination');
+		pagination.setAttribute('aria-label', 'Creator directory pages');
+		let currentPage = 1;
+		let currentSearch = '';
 
-		const result = await api('creators');
-		if (!Array.isArray(result.items) || result.items.length === 0) {
-			list.append(element('p', 'pfcc-muted', 'No active Creator profiles are published yet.'));
-			return;
+		async function load(page, search) {
+			currentPage = page;
+			currentSearch = search;
+			list.replaceChildren(element('p', 'pfcc-loading', 'Loading Creator profiles…'));
+			summary.textContent = '';
+			pagination.replaceChildren();
+			const params = new URLSearchParams({ page: String(page) });
+			if (search) params.set('search', search);
+			const result = await api('creators?' + params.toString());
+			list.replaceChildren();
+			const items = Array.isArray(result.items) ? result.items : [];
+			summary.textContent = result.total + (result.total === 1 ? ' Creator found.' : ' Creators found.');
+			if (items.length === 0) {
+				list.append(element('p', 'pfcc-muted', search ? 'No Creators match this search.' : 'No active Creator profiles are published yet.'));
+			} else {
+				items.forEach((creator) => {
+					const card = element('article', 'pfcc-card');
+					card.append(
+						element('h3', '', creator.display_name || 'Creator'),
+						element('p', 'pfcc-muted', creator.description || 'No description provided.')
+					);
+					list.append(card);
+				});
+			}
+
+			const totalPages = Math.max(1, Number(result.total_pages) || 1);
+			if (totalPages > 1) {
+				const previous = element('button', 'pfcc-page-button', 'Previous');
+				previous.type = 'button';
+				previous.disabled = currentPage <= 1;
+				previous.addEventListener('click', () => load(currentPage - 1, currentSearch).catch((error) => renderError(rootNode, error)));
+				const next = element('button', 'pfcc-page-button', 'Next');
+				next.type = 'button';
+				next.disabled = currentPage >= totalPages;
+				next.addEventListener('click', () => load(currentPage + 1, currentSearch).catch((error) => renderError(rootNode, error)));
+				const pageLabel = element('span', 'pfcc-muted', 'Page ' + currentPage + ' of ' + totalPages);
+				pagination.append(previous, pageLabel, next);
+			}
 		}
 
-		result.items.forEach((creator) => {
-			const card = element('article', 'pfcc-card');
-			card.append(
-				element('h3', '', creator.display_name || 'Creator'),
-				element('p', 'pfcc-muted', creator.description || 'No description provided.')
-			);
-			list.append(card);
+		searchForm.addEventListener('submit', (event) => {
+			event.preventDefault();
+			load(1, searchInput.value.trim()).catch((error) => renderError(rootNode, error));
 		});
+		rootNode.replaceChildren(heading, intro, searchForm, summary, list, pagination);
+		await load(1, '');
 	}
-
 
 	async function renderLocalVault(rootNode) {
 		const section = element('section', 'pfcc-card pfcc-vault');
