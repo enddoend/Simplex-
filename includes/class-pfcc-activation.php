@@ -35,7 +35,7 @@ final class PFCC_Activation {
 				if ( $needs_update ) {
 					$content = $saved_page->post_content;
 					if ( ! has_shortcode( $content, 'pf_cc_encrypted_chat' ) ) {
-						$content = trim( $content . "\\n\\n[pf_cc_encrypted_chat]" );
+						$content = trim( $content . "\n\n[pf_cc_encrypted_chat]" );
 					}
 					$updated = wp_update_post(
 						array(
