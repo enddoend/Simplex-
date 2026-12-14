@@ -119,11 +119,10 @@ test('commits next ratchet state and pending ciphertext as one locked batch', as
   assert.deepEqual(result, { pendingId: 'message-1' });
   assert.equal(batchCalls, 1);
   assert.deepEqual(await repository.get('ratchet', 'contact-a'), { sendCounter: 1, chainKey: 'next-secret' });
-  assert.deepEqual(await repository.get('pending', 'message-1'), {
-    packet: { encryptedEnvelope: 'ciphertext' },
-    status: 'pending',
-    createdAt: (await repository.get('pending', 'message-1')).createdAt
-  });
+  const pending = await repository.get('pending', 'message-1');
+  assert.deepEqual(pending.packet, { encryptedEnvelope: 'ciphertext' });
+  assert.equal(pending.status, 'pending');
+  assert.equal(Number.isNaN(Date.parse(pending.createdAt)), false);
   assert.equal(lockHeld, false);
 });
 
