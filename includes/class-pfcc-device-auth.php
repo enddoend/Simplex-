@@ -2,9 +2,8 @@
 /**
  * Verifies signed requests from enrolled browser devices.
  *
- * This verifier is deliberately not globally attached to REST authentication:
- * callers must add it to the permission_callback of routes after their client
- * has been migrated to signed requests.
+ * Contact mutation routes use this verifier after the browser client signs
+ * each request with its enrolled P-256 key.
  *
  * @package PFCC_Encrypted_Chat
  */
@@ -42,6 +41,17 @@ final class PFCC_Device_Auth {
 		if ( 'EC' !== ( $jwk['kty'] ?? '' ) || 'P-256' !== ( $jwk['crv'] ?? '' ) || false === $x || false === $y || 32 !== strlen( $x ) || 32 !== strlen( $y ) ) { return false; }
 		$spki = hex2bin( '3059301306072A8648CE3D020106082A8648CE3D030107034200' ) . "\x04" . $x . $y;
 		return "-----BEGIN PUBLIC KEY-----\n" . chunk_split( base64_encode( $spki ), 64, "\n" ) . "-----END PUBLIC KEY-----";
+	}
+
+	/**
+	 * Remove expired replay-protection entries. Scheduled daily by the plugin.
+	 *
+	 * @return void
+	 */
+	public static function cleanup_expired_nonces() {
+		global $wpdb;
+		$table = $wpdb->prefix . 'pfcc_device_nonces';
+		$wpdb->query( "DELETE FROM {$table} WHERE expires_at < UTC_TIMESTAMP()" );
 	}
 
 	/** Verify a request and atomically consume its nonce. */
