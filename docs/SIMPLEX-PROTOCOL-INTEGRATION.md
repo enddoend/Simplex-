@@ -56,7 +56,7 @@ The small codec in `assets/js/protocol/chat-message.js` only constructs this sch
 
 A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. An encrypted IndexedDB repository now persists these envelopes locally. Its metadata listing returns only record IDs and timestamps. The dashboard includes a first-use initialization and passphrase-verification panel, but does not retain the passphrase after verification or create a SimpleX identity. Existing encrypted records without the vault check marker are not overwritten. Backup/recovery, passphrase-change workflow, session-key management, multi-tab coordination and lifecycle handling remain to be implemented.
 
-## Typed asynchronous protocol repository (plugin v0.13.0)
+## Typed asynchronous protocol repository (plugin v0.15.0)
 
 The plugin now includes `assets/js/protocol/protocol-repository.js`, exported as `PFCCProtocolRepository`. It is a narrow asynchronous adapter over the encrypted vault, not a SimpleX protocol implementation.
 
@@ -80,7 +80,7 @@ This is not yet a complete agent session lifecycle. There is no cross-tab exclus
 
 The browser now has a small helper at `assets/js/protocol/ratchet-lock.js`, exported as `PFCCRatchetLock`. It requires the Web Locks API and Web Crypto. For each contact it hashes the local contact identifier with SHA-256 and requests an exclusive `ifAvailable` lock, held until the supplied asynchronous operation settles. A competing tab receives an explicit busy error; unsupported browsers fail closed rather than using a localStorage-based mutex. Raw contact IDs are not used as lock names.
 
-This helper is only a primitive and is not yet called by a ratchet implementation. The eventual agent must hold the lock across the entire critical section: load current state, construct the next ratchet state and ciphertext, atomically persist ratchet state plus retry/outbox packet, then hand off the packet to transport. Releasing the lock before durable persistence would reintroduce state races. Browser crash/recovery and network handoff semantics still need explicit design and tests.
+`ProtocolRepository.commitRatchetStep(contactId, lockManager, createStep)` now composes the lock and storage transaction. It acquires the per-contact lock, reads the current ratchet record, invokes the caller to calculate the next state and already-encrypted outbox packet, rejects a reused pending ID, and writes the new ratchet state plus pending packet in one encrypted IndexedDB transaction. It returns the pending ID only after the durable commit. It intentionally does not send the packet; transport must later claim and deliver the durable outbox. The helper is not yet called by a live SimpleX ratchet implementation. Browser crash/recovery and network handoff semantics still need explicit design and tests.
 
 ## Implementation gates
 
