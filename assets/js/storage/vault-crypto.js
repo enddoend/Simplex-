@@ -136,10 +136,96 @@
     }
   }
 
+
+  async function createSession(recordId, checkEnvelope, passphrase, provider) {
+    assertRecordId(recordId);
+    assertPassphrase(passphrase);
+    assertCrypto(provider);
+    if (!checkEnvelope || !checkEnvelope.kdf || typeof checkEnvelope.kdf.salt !== 'string') {
+      throw new TypeError('A valid vault check envelope is required.');
+    }
+    const salt = base64UrlToBytes(checkEnvelope.kdf.salt);
+    if (salt.byteLength !== SALT_BYTES) throw new TypeError('Malformed vault session salt.');
+    const key = await deriveKey(passphrase, salt, provider);
+    const check = await openRecordWithKey(recordId, checkEnvelope, key, salt, provider);
+    return createKeySession(key, salt, provider, check);
+  }
+
+  async function openRecordWithKey(recordId, envelope, key, sessionSalt, provider) {
+    assertRecordId(recordId);
+    if (!envelope || envelope.version !== VERSION ||
+        !envelope.kdf || envelope.kdf.name !== 'PBKDF2' ||
+        envelope.kdf.hash !== 'SHA-256' || envelope.kdf.iterations !== ITERATIONS ||
+        envelope.kdf.salt !== bytesToBase64Url(sessionSalt) ||
+        !envelope.cipher || envelope.cipher.name !== 'AES-GCM' || envelope.cipher.tagLength !== 128) {
+      throw new TypeError('Record is not encrypted for this vault session.');
+    }
+    const iv = base64UrlToBytes(envelope.cipher.iv);
+    const ciphertext = base64UrlToBytes(envelope.ciphertext);
+    if (iv.byteLength !== IV_BYTES || ciphertext.byteLength < 16 || ciphertext.byteLength > MAX_RECORD_BYTES + 16) {
+      throw new TypeError('Malformed vault envelope data.');
+    }
+    let plaintext;
+    try {
+      plaintext = await provider.subtle.decrypt(
+        { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+        key,
+        ciphertext
+      );
+    } catch (error) {
+      throw new Error('Unable to open session record: authentication failed.');
+    }
+    try {
+      return JSON.parse(decoder.decode(plaintext));
+    } catch (error) {
+      throw new Error('Vault record is not valid UTF-8 JSON.');
+    }
+  }
+
+  async function sealRecordWithKey(recordId, value, key, sessionSalt, provider) {
+    assertRecordId(recordId);
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
+    const plaintext = encoder.encode(serialized);
+    if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
+    const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
+    const ciphertext = await provider.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+      key,
+      plaintext
+    );
+    return {
+      version: VERSION,
+      kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(sessionSalt) },
+      cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
+      ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
+    };
+  }
+
+  function createKeySession(key, salt, provider, checkRecord) {
+    let active = true;
+    function assertActive() {
+      if (!active) throw new Error('Vault key session is locked.');
+    }
+    return Object.freeze({
+      checkRecord,
+      async seal(recordId, value) {
+        assertActive();
+        return sealRecordWithKey(recordId, value, key, salt, provider);
+      },
+      async open(recordId, envelope) {
+        assertActive();
+        return openRecordWithKey(recordId, envelope, key, salt, provider);
+      },
+      close() { active = false; }
+    });
+  }
+
   return Object.freeze({
     version: VERSION,
     kdfIterations: ITERATIONS,
     sealRecord,
-    openRecord
+    openRecord,
+    createSession
   });
 });
