@@ -11,9 +11,10 @@
     const cryptoProvider = env.crypto;
     const navigatorObject = env.navigator;
     const secureContext = env.isSecureContext === true;
+    const subtleMethods = ['importKey', 'deriveKey', 'encrypt', 'decrypt'];
     const webCrypto = Boolean(cryptoProvider && cryptoProvider.subtle &&
       typeof cryptoProvider.subtle.digest === 'function' &&
-      typeof cryptoProvider.subtle.encrypt === 'function' &&
+      subtleMethods.every((method) => typeof cryptoProvider.subtle[method] === 'function') &&
       typeof cryptoProvider.getRandomValues === 'function');
     const indexedDB = Boolean(env.indexedDB && typeof env.indexedDB.open === 'function');
     const webLocks = Boolean(navigatorObject && navigatorObject.locks &&
