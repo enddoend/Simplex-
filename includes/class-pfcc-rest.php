@@ -119,7 +119,8 @@ final class PFCC_REST {
 		$table   = $wpdb->prefix . 'pfcc_creators';
 		$page    = max( 1, min( 10000, (int) $request->get_param( 'page' ) ) );
 		$per_page = 20;
-		$search  = trim( (string) $request->get_param( 'search' ) );
+		$search  = trim( sanitize_text_field( (string) $request->get_param( 'search' ) ) );
+		$search  = function_exists( 'mb_substr' ) ? mb_substr( $search, 0, 100 ) : substr( $search, 0, 100 );
 		$offset  = ( $page - 1 ) * $per_page;
 
 		if ( '' !== $search ) {
