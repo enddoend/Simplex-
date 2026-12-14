@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product.
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.6.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -21,7 +21,7 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-pro
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
-## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Current endpoints
+## Creator directory\n\nThe `[pf_cc_creators]` shortcode renders a searchable, paginated public directory. Search is handled by the read-only REST endpoint and limited to 100 characters per request.\n\n## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Current endpoints
 
 All endpoints are under `/wp-json/pfcc/v1/`.
 
