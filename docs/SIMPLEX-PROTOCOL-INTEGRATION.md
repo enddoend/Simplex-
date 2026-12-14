@@ -76,6 +76,12 @@ This session format is intentionally separate from legacy vault records, which w
 
 This is not yet a complete agent session lifecycle. There is no cross-tab exclusive ratchet lock, visibility/idle lock policy, bounded plaintext cache, or UI ownership integration. Until those are implemented, do not run a live ratchet through multiple tabs or treat this storage layer as a complete SimpleX agent.
 
+## Cross-tab ratchet serialization
+
+The browser now has a small helper at `assets/js/protocol/ratchet-lock.js`, exported as `PFCCRatchetLock`. It requires the Web Locks API and Web Crypto. For each contact it hashes the local contact identifier with SHA-256 and requests an exclusive `ifAvailable` lock, held until the supplied asynchronous operation settles. A competing tab receives an explicit busy error; unsupported browsers fail closed rather than using a localStorage-based mutex. Raw contact IDs are not used as lock names.
+
+This helper is only a primitive and is not yet called by a ratchet implementation. The eventual agent must hold the lock across the entire critical section: load current state, construct the next ratchet state and ciphertext, atomically persist ratchet state plus retry/outbox packet, then hand off the packet to transport. Releasing the lock before durable persistence would reintroduce state races. Browser crash/recovery and network handoff semantics still need explicit design and tests.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
