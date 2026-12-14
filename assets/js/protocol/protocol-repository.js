@@ -34,7 +34,7 @@
       const settings = options || {};
       if (!settings.store || typeof settings.store.get !== 'function' ||
           typeof settings.store.put !== 'function' || typeof settings.store.list !== 'function' ||
-          typeof settings.store.delete !== 'function') {
+          typeof settings.store.delete !== 'function' || typeof settings.store.putMany !== 'function' || typeof settings.store.deleteMany !== 'function') {
         throw new TypeError('An encrypted PFCCVaultStore-compatible repository is required.');
       }
       this.store = settings.store;
@@ -112,8 +112,7 @@
       }
       const ids = records.map((record) => storageId(record.type, record.id));
       if (new Set(ids).size !== ids.length) throw new TypeError('Protocol delete batch contains duplicates.');
-      if (typeof this.store.deleteMany === 'function') await this.store.deleteMany(ids);
-      else await Promise.all(ids.map((id) => this.store.delete(id)));
+      await this.store.deleteMany(ids);
     }
 
     async deleteWhere(type, predicate, passphrase, options) {
