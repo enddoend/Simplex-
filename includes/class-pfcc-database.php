@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 final class PFCC_Database {
 
-	const SCHEMA_VERSION = '3';
+	const SCHEMA_VERSION = '4';
 
 	/**
 	 * Run schema installation when the stored version is behind.
@@ -44,6 +44,7 @@ final class PFCC_Database {
 		$contacts = $wpdb->prefix . 'pfcc_contacts';
 		$devices  = $wpdb->prefix . 'pfcc_devices';
 		$device_challenges = $wpdb->prefix . 'pfcc_device_challenges';
+		$device_nonces = $wpdb->prefix . 'pfcc_device_nonces';
 		$audit    = $wpdb->prefix . 'pfcc_audit';
 		$applications = $wpdb->prefix . 'pfcc_applications';
 
@@ -101,6 +102,17 @@ final class PFCC_Database {
 			created_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY user_device (user_id,device_uuid),
+			KEY expires_at (expires_at)
+		) ENGINE=InnoDB {$charset};";
+
+		$sql[] = "CREATE TABLE {$device_nonces} (
+			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+			device_id bigint(20) unsigned NOT NULL,
+			nonce_value varchar(64) NOT NULL,
+			expires_at datetime NOT NULL,
+			created_at datetime NOT NULL,
+			PRIMARY KEY  (id),
+			UNIQUE KEY device_nonce (device_id,nonce_value),
 			KEY expires_at (expires_at)
 		) ENGINE=InnoDB {$charset};";
 
