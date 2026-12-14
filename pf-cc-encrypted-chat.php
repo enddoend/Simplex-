@@ -21,6 +21,7 @@ define( 'PFCC_URL', plugin_dir_url( __FILE__ ) );
 define( 'PFCC_REST_NAMESPACE', 'pfcc/v1' );
 
 require_once PFCC_PATH . 'includes/class-pfcc-database.php';
+require_once PFCC_PATH . 'includes/class-pfcc-activation.php';
 require_once PFCC_PATH . 'includes/class-pfcc-membership.php';
 require_once PFCC_PATH . 'includes/class-pfcc-contacts.php';
 require_once PFCC_PATH . 'includes/class-pfcc-contacts-rest.php';
@@ -51,6 +52,7 @@ add_action( 'plugins_loaded', 'pfcc_encrypted_chat_boot' );
  */
 function pfcc_encrypted_chat_activate() {
 	PFCC_Database::install();
+	PFCC_Activation::ensure_vip_chat_page();
 }
 register_activation_hook( __FILE__, 'pfcc_encrypted_chat_activate' );
 
