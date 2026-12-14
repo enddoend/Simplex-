@@ -17,6 +17,7 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-com
 3. Activate **pF CC Encrypted Chat** in WordPress.
 4. Add `[pf_cc_encrypted_chat]` to a private page for the logged-in dashboard.
 5. Add `[pf_cc_creators]` to a public page for the Creator directory.
+6. Add `[pf_cc_creator_application]` to a logged-in page for Creator applications.
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
@@ -29,6 +30,8 @@ All endpoints are under `/wp-json/pfcc/v1/`.
 | `GET /status` | Public | Reports which product layers are and are not configured |
 | `GET /creators` | Public | Lists active public Creator profiles |
 | `GET /me` | Logged-in | Returns the current WordPress account and Creator state |
+| `POST /creator-applications` | Logged-in | Submits a Creator application; does not grant Creator status |
+| `GET /creator-applications/me` | Logged-in | Returns the current user's latest application |
 
 The account endpoint uses WordPress cookie authentication and the REST nonce supplied to the front end. Future state-changing endpoints must use capability checks, server-side membership checks, validation, rate limits and signed-device authorization where appropriate.
 
@@ -46,7 +49,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 ## Not implemented yet
 
 - Restrict Content Pro adapter integration-tested against a real installed RCP version (a fail-closed adapter draft now exists).
-- Creator application review workflow and administrator configuration.
+- Administrator can view the pending Creator application queue; approval/rejection and exact RCP level validation are not implemented yet.
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
 - Identity vault, encrypted IndexedDB repository, backup and recovery UX.
