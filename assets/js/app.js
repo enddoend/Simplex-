@@ -301,6 +301,8 @@
 		let creating = false;
 
 		function showLocked(message) {
+			const deviceManager = section.querySelector('.pfcc-device-manager');
+			if (deviceManager) deviceManager.remove();
 			form.hidden = false;
 			confirmation.hidden = !creating;
 			confirmLabel.hidden = !creating;
