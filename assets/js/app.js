@@ -437,23 +437,10 @@
 		button.disabled = true;
 		status.textContent = 'Submitting…';
 		try {
-			const response = await fetch(apiUrl('creator-applications'), {
-				method: 'POST',
-				credentials: 'same-origin',
-				headers: {
-					'Accept': 'application/json',
-					'Content-Type': 'application/json',
-					'X-WP-Nonce': config.nonce || ''
-				},
-				body: JSON.stringify({
-					proposed_name: String(values.get('proposed_name') || ''),
-					description: String(values.get('description') || '')
-				})
+			await signedApiPost('creator-applications', {
+				proposed_name: String(values.get('proposed_name') || ''),
+				description: String(values.get('description') || '')
 			});
-			const payload = await response.json().catch(() => ({}));
-			if (!response.ok) {
-				throw new Error(payload.message || 'The application could not be submitted.');
-			}
 			status.textContent = 'Application submitted. Creator access is not active until an administrator reviews it.';
 			form.reset();
 		} catch (error) {
