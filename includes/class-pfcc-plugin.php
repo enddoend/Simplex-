@@ -20,6 +20,7 @@ final class PFCC_Plugin {
 	 * @return void
 	 */
 	public function register_hooks() {
+		add_action( 'admin_notices', array( 'PFCC_Activation', 'render_activation_notice' ) );
 		add_action( 'pfcc_cleanup_device_nonces', array( 'PFCC_Device_Auth', 'cleanup_expired_nonces' ) );
 		if ( ! wp_next_scheduled( 'pfcc_cleanup_device_nonces' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'pfcc_cleanup_device_nonces' );
@@ -191,6 +192,13 @@ final class PFCC_Plugin {
 		<div class="wrap pfcc-admin">
 			<h1><?php echo esc_html__( 'pF CC Encrypted Chat', 'pf-cc-encrypted-chat' ); ?></h1>
 			<p><?php echo esc_html__( 'The standalone WordPress foundation is active.', 'pf-cc-encrypted-chat' ); ?></p>
+			<?php
+			$vip_chat_page_id = absint( get_option( PFCC_Activation::PAGE_OPTION, 0 ) );
+			$vip_chat_url     = $vip_chat_page_id ? get_permalink( $vip_chat_page_id ) : '';
+			if ( $vip_chat_url ) :
+				?>
+				<p><strong><?php echo esc_html__( 'VIP CHAT page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $vip_chat_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $vip_chat_url ); ?></a></p>
+			<?php endif; ?>
 			<table class="widefat striped" style="max-width:760px">
 				<tbody>
 					<tr><th><?php echo esc_html__( 'Account and Creator directory', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Foundation available', 'pf-cc-encrypted-chat' ); ?></td></tr>
