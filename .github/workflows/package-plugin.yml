@@ -1,0 +1,46 @@
+name: Build distributable ZIP packages
+
+on:
+  push:
+    branches:
+      - feature/chat-build-import
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out feature branch
+        uses: actions/checkout@v4
+        with:
+          ref: feature/chat-build-import
+
+      - name: Build installable WordPress plugin ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/plugin/pf-cc-encrypted-chat
+          cp pf-cc-encrypted-chat.php uninstall.php dist/plugin/pf-cc-encrypted-chat/
+          cp -R includes assets dist/plugin/pf-cc-encrypted-chat/
+          cd dist/plugin
+          zip -qr ../../pf-cc-encrypted-chat-plugin.zip pf-cc-encrypted-chat
+          cd ../..
+
+      - name: Build complete source ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          git archive --format=zip --prefix=pf-cc-encrypted-chat-source/ HEAD > pf-cc-encrypted-chat-source.zip
+
+      - name: Upload both ZIP packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf-cc-encrypted-chat-packages
+          path: |
+            pf-cc-encrypted-chat-plugin.zip
+            pf-cc-encrypted-chat-source.zip
+          if-no-files-found: error
+          retention-days: 30
