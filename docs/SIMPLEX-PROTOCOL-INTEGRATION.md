@@ -30,7 +30,7 @@ A Chat Protocol JSON object is **not encrypted by itself**. Serializing an `x.ms
 
 The official `simplex-chat/simplexmq-js` repository is a real upstream project, but its reviewed `v5` tree describes itself as under construction and implements a limited JavaScript SMP client/transport. It is not the full SimpleX Chat browser agent.
 
-The reviewed source hard-codes `ws://` in its SMP transport connection URL, which is blocked as mixed content from an HTTPS WordPress page. Its reviewed source does not demonstrate the complete Agent Protocol, Chat Protocol contact/message lifecycle or PQDR implementation required here. Its package declares AGPL-3.0-only. It must not be bundled or treated as the chat engine without a pinned-source review, secure transport work, complete protocol layers, interoperability tests and license review.
+The reviewed source implements a browser-native WebSocket transport, but `SMPTransport.connect` hard-codes `ws://` and defaults to port 80, so it is blocked as mixed content from an HTTPS WordPress page. The official SMP server can enable a WebSocket listener with `websockets: 443`, but the documented example leaves this off; availability on shared public relays is not established. The JavaScript source does not demonstrate the complete Agent Protocol, Chat Protocol contact/message lifecycle or PQDR implementation required here. Its package declares AGPL-3.0-only. It must not be bundled or treated as the chat engine without a pinned-source review, configurable WSS transport with fingerprint verification, complete protocol layers, interoperability tests and license review.
 
 The detailed upstream source assessment and decision not to vendor it prematurely are in [SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md](SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md).
 
@@ -98,3 +98,8 @@ Do not enable the chat UI until all gates are met:
 ## Current status
 
 The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. The local vault helper and IndexedDB repository provide at-rest encryption and local persistence only. WordPress endpoints remain account/application functions and must not become a message transport.
+
+
+## Browser capability preflight (plugin v0.18.0)
+
+The dashboard now runs a small browser capability check before opening the local vault. It requires a secure browser context (HTTPS or localhost), Web Crypto operations used by the vault (PBKDF2 key derivation, AES-GCM encryption/decryption, digest and secure randomness), and IndexedDB. The UI reports the specific missing prerequisite instead of surfacing an opaque storage exception. Web Locks is checked separately: if unavailable, local vault use remains possible, but future ratchet operations are explicitly marked unavailable in that browser because cross-tab mutual exclusion cannot be guaranteed. This is a prerequisite check only; it does not prove that a browser can interoperate with an SMP server.
