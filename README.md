@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.6.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.7.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -21,7 +21,7 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-pro
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
-## Creator directory\n\nThe `[pf_cc_creators]` shortcode renders a searchable, paginated public directory. Search is handled by the read-only REST endpoint and limited to 100 characters per request.\n\n## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Current endpoints
+## Creator directory\n\nThe `[pf_cc_creators]` shortcode renders a searchable, paginated public directory. Search is handled by the read-only REST endpoint and limited to 100 characters per request.\n\n## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Subscriber–Creator contact lifecycle\n\nAuthenticated contact endpoints are available under `/wp-json/pfcc/v1/contacts`. A Subscriber may request a relationship only while holding an active RCP membership for the exact level assigned to the selected active Creator. The Creator may approve or reject a pending request, revoke an approved relationship, and the Subscriber may cancel a pending request. Both parties can view relationship metadata in the dashboard. WordPress stores consent and relationship state only; this does not create a SimpleX contact or authorize message transport. Membership is rechecked at request and approval time.\n\n## Current endpoints
 
 All endpoints are under `/wp-json/pfcc/v1/`.
 
@@ -31,7 +31,7 @@ All endpoints are under `/wp-json/pfcc/v1/`.
 | `GET /creators` | Public | Lists active public Creator profiles |
 | `GET /me` | Logged-in | Returns the current WordPress account and Creator state |
 | `POST /creator-applications` | Logged-in | Submits a Creator application; does not grant Creator status |
-| `GET /creator-applications/me` | Logged-in | Returns the current user's latest application |
+| `GET /creator-applications/me` | Logged-in | Returns the current user's latest application |\n| `GET /contacts` | Logged-in participant | Lists contact relationships involving the current user |\n| `POST /contacts` | Logged-in Subscriber | Requests contact with a Creator; exact active RCP level required |\n| `POST /contacts/{id}/transition` | Logged-in participant | Approve, reject, revoke or cancel an authorized relationship |
 
 The account endpoint uses WordPress cookie authentication and the REST nonce supplied to the front end. Future state-changing endpoints must use capability checks, server-side membership checks, validation, rate limits and signed-device authorization where appropriate.
 
