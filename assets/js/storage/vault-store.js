@@ -75,6 +75,126 @@
       return this.opening;
     }
 
+    // Unlock a dedicated non-extractable in-memory key session for new protocol records.
+    // Existing legacy records remain readable through the passphrase-based API.
+    async unlockProtocolStore(passphrase) {
+      const database = await this.open();
+      const readTx = database.transaction(STORE, 'readonly');
+      const readDone = transactionDone(readTx);
+      const checkRecord = await requestResult(readTx.objectStore(STORE).get('vault/check'));
+      await readDone;
+      if (!checkRecord || !checkRecord.envelope) {
+        throw new Error('The local vault check record is missing.');
+      }
+      const keySession = await this.vaultCrypto.createSession(
+        'vault/check',
+        checkRecord.envelope,
+        passphrase,
+        this.crypto
+      );
+      if (!keySession.checkRecord || keySession.checkRecord.purpose !== 'pfcc-vault-check' ||
+          keySession.checkRecord.version !== 1) {
+        keySession.close();
+        throw new Error('The local vault check record is invalid.');
+      }
+
+      let active = true;
+      const assertActive = () => {
+        if (!active) throw new Error('Vault key session is locked.');
+      };
+      const sessionStore = {
+        async put(id, value) {
+          await this.putMany([{ id, value }]);
+          return { id };
+        },
+        async putMany(records) {
+          assertActive();
+          if (!Array.isArray(records) || records.length < 1 || records.length > 1000) {
+            throw new TypeError('Vault batch must contain between 1 and 1000 records.');
+          }
+          const seen = new Set();
+          const timestamp = new Date().toISOString();
+          const prepared = await Promise.all(records.map(async (record) => {
+            if (!record || typeof record !== 'object') throw new TypeError('Vault batch record is invalid.');
+            validateId(record.id);
+            if (record.id === 'vault/check') throw new TypeError('The vault check record is immutable in a protocol session.');
+            if (seen.has(record.id)) throw new TypeError('Vault batch contains duplicate record IDs.');
+            seen.add(record.id);
+            return {
+              id: record.id,
+              envelope: await keySession.seal(record.id, record.value),
+              updatedAt: timestamp
+            };
+          }));
+          assertActive();
+          const tx = database.transaction(STORE, 'readwrite');
+          const done = transactionDone(tx);
+          const objectStore = tx.objectStore(STORE);
+          prepared.forEach((record) => objectStore.put(record));
+          await done;
+          return prepared.map((record) => ({ id: record.id }));
+        },
+        async get(id) {
+          const rows = await this.getMany([id]);
+          return rows[0].value;
+        },
+        async getMany(ids) {
+          assertActive();
+          if (!Array.isArray(ids) || ids.length > 1000) throw new TypeError('Vault read batch is invalid.');
+          const seen = new Set();
+          ids.forEach((id) => {
+            validateId(id);
+            if (seen.has(id)) throw new TypeError('Vault read batch contains duplicate IDs.');
+            seen.add(id);
+          });
+          const tx = database.transaction(STORE, 'readonly');
+          const done = transactionDone(tx);
+          const objectStore = tx.objectStore(STORE);
+          const rows = await Promise.all(ids.map((id) => requestResult(objectStore.get(id))));
+          await done;
+          assertActive();
+          return Promise.all(ids.map(async (id, index) => ({
+            id,
+            value: rows[index] ? await keySession.open(id, rows[index].envelope) : null
+          })));
+        },
+        async list() {
+          assertActive();
+          const tx = database.transaction(STORE, 'readonly');
+          const done = transactionDone(tx);
+          const rows = await requestResult(tx.objectStore(STORE).getAll());
+          await done;
+          assertActive();
+          return rows.map((row) => ({ id: row.id, updatedAt: row.updatedAt }));
+        },
+        async delete(id) { await this.deleteMany([id]); },
+        async deleteMany(ids) {
+          assertActive();
+          if (!Array.isArray(ids) || ids.length < 1 || ids.length > 1000) throw new TypeError('Vault delete batch is invalid.');
+          const seen = new Set();
+          ids.forEach((id) => {
+            validateId(id);
+            if (id === 'vault/check') throw new TypeError('The vault check record is immutable in a protocol session.');
+            if (seen.has(id)) throw new TypeError('Vault delete batch contains duplicate IDs.');
+            seen.add(id);
+          });
+          const tx = database.transaction(STORE, 'readwrite');
+          const done = transactionDone(tx);
+          const objectStore = tx.objectStore(STORE);
+          ids.forEach((id) => objectStore.delete(id));
+          await done;
+        },
+        async close() {
+          if (!active) return;
+          active = false;
+          keySession.close();
+          await VaultStore.prototype.close.call(VaultStore.prototype.__owner);
+        }
+      };
+      Object.defineProperty(sessionStore, '__owner', { value: this });
+      return sessionStore;
+    }
+
     async put(id, value, passphrase) {
       await this.putMany([{ id, value }], passphrase);
       return { id };
