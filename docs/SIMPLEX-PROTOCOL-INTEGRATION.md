@@ -56,6 +56,16 @@ The small codec in `assets/js/protocol/chat-message.js` only constructs this sch
 
 A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. An encrypted IndexedDB repository now persists these envelopes locally. Its metadata listing returns only record IDs and timestamps. The dashboard includes a first-use initialization and passphrase-verification panel, but does not retain the passphrase after verification or create a SimpleX identity. Existing encrypted records without the vault check marker are not overwritten. Backup/recovery, passphrase-change workflow, session-key management, multi-tab coordination and lifecycle handling remain to be implemented.
 
+## Typed asynchronous protocol repository (plugin v0.13.0)
+
+The plugin now includes `assets/js/protocol/protocol-repository.js`, exported as `PFCCProtocolRepository`. It is a narrow asynchronous adapter over the encrypted vault, not a SimpleX protocol implementation.
+
+Supported record types are `queue`, `contact`, `ratchet`, `pending`, `received`, `profile` and `session`. The adapter maps each logical type and ID into a namespaced vault record ID, rejects traversal/control characters and duplicate batch keys, and keeps type boundaries when listing or scanning records. Listing returns only opaque record IDs and update timestamps.
+
+A protocol state transition that must persist both new ratchet state and an already-encrypted retry packet can use one `putMany()` call. The adapter requires the vault's atomic `putMany` and `deleteMany` operations; it fails closed rather than degrading batch deletion to non-atomic individual deletes. All durable record contents continue to pass through the vault's AES-GCM at-rest encryption before IndexedDB persistence. This AES-GCM layer is storage protection only; it does not replace SMP encryption or the SimpleX Double Ratchet.
+
+Current limitation: the adapter passes the vault passphrase into each operation because the existing vault API derives a key per operation. It does not retain the passphrase or a derived key. `lock()` closes the IndexedDB handle and rejects subsequent operations. Before a live agent can use this repository, the project still needs a dedicated unlocked session backed by a non-extractable in-memory CryptoKey, bounded plaintext state, lock lifecycle handling, and cross-tab mutual exclusion for each contact ratchet. The adapter is registered as a front-end script dependency but is not connected to transport or the chat UI.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
