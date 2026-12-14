@@ -87,9 +87,6 @@ $expired = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes
 expect( $expired instanceof WP_Error && 'pfcc_device_auth_expired' === $expired->code, 'expired signed request is rejected' );
 $short_nonce = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes( 16 ) ) ) );
 expect( $short_nonce instanceof WP_Error && 'pfcc_device_auth_headers' === $short_nonce->code, 'nonces shorter than 24 random bytes are rejected' );
-$db->device = null;
-$revoked = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ) ) );
-expect( $revoked instanceof WP_Error && 'pfcc_device_auth_revoked' === $revoked->code, 'unknown or revoked device is rejected' );
 $route_signed = signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ) );
 $route_headers = array();
 foreach ( array( 'x-pfcc-device', 'x-pfcc-timestamp', 'x-pfcc-nonce', 'x-pfcc-body-sha256', 'x-pfcc-signature' ) as $header ) {
@@ -102,4 +99,7 @@ $bad_headers['x-pfcc-nonce'] = b64u( random_bytes( 24 ) );
 $bad_headers['x-pfcc-signature'] = b64u( random_bytes( 64 ) );
 $bad_signature = $auth->verify( new MockPFCCRequest( $bad_headers, $body ) );
 expect( $bad_signature instanceof WP_Error && 'pfcc_device_auth_signature' === $bad_signature->code, 'invalid P-256 signature is rejected' );
+$db->device = null;
+$revoked = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ) ) );
+expect( $revoked instanceof WP_Error && 'pfcc_device_auth_revoked' === $revoked->code, 'unknown or revoked device is rejected' );
 echo "All signed-device verifier tests passed.\n";
