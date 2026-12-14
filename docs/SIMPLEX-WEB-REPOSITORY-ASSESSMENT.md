@@ -8,11 +8,11 @@ License declared by upstream: AGPL-3.0-only
 
 ## Executive summary
 
-This repository is directly relevant to the browser-only goal. It contains a substantial browser-side implementation of SMP wire primitives, queue/contact lifecycle, encrypted message envelopes, X448-based native-agent ratchet work, IndexedDB-like durable browser state, WebSocket transport, and an embeddable chat UI. It is much further along than the small official `simplexmq-js` transport/client slice reviewed earlier.
+This repository is directly relevant to the browser-only goal. It contains a substantial browser-side implementation of SMP wire primitives, queue/contact lifecycle, encrypted message envelopes, X448-based native-agent ratchet work, synchronous Storage-backed browser persistence, WebSocket transport, and an embeddable chat UI. It is much further along than the small official `simplexmq-js` transport/client slice reviewed earlier.
 
 However, it is **not the official SimpleX agent implementation** and must not be described as one. Its own architecture document calls the SMP core handwritten, its README says it is independent of SimpleX while implementing the same protocol concepts, and its security review explicitly excludes upstream SimpleX cryptographic protocol correctness from the reviewed scope.
 
-The repository reports a live Firefox-to-Owl Native path for browser-to-native text and file-invitation sending. That is meaningful interoperability evidence, but it is not proof of full protocol parity, complete two-way interoperability, PQDR, or production security. The project's own docs list remaining live receive/receipt/file-receive coverage and upstream-certified protocol vectors as outstanding.
+The repository reports a live Firefox-to-Owl Native path for browser-to-native text and file-invitation sending. Its live interop document separately says Owl-to-browser receive and receipt behavior are covered by deterministic protocol tests, not yet by the live Owl app pass. The committed interoperability vectors identify themselves as locally generated (`simplex-web local deterministic vectors`), not upstream-certified. This is meaningful progress, but it is not proof of full protocol parity, complete live two-way interoperability, PQDR, or production security.
 
 ## Additional source-level findings
 
@@ -69,3 +69,26 @@ The WordPress/RCP separation remains compatible with this direction: WordPress s
 - Live interop status: https://github.com/andersaamodt/simplex-web/blob/main/docs/LIVE_INTEROP.md
 - Native ratchet source: https://github.com/andersaamodt/simplex-web/blob/main/src/browser-simplex-native-ratchet.mjs
 - Browser SMP WebSocket transport: https://github.com/andersaamodt/simplex-web/blob/main/src/browser-smp-websocket-transport.mjs
+
+
+## Integration acceptance matrix (must pass before adoption)
+
+| Gate | Required evidence | Current state |
+|---|---|---|
+| Native invitation interoperability | Official SimpleX client accepts browser-created invitation and browser accepts official invitation | Partial; one live browser-to-Owl contact/send path is reported |
+| Two-way text | Live native-to-browser and browser-to-native messages across reconnect | Not established live |
+| Receipts and ACK behavior | Live receipt generation, verification, duplicate/replay behavior and restart recovery | Deterministic tests reported; live proof incomplete |
+| PQDR | Correct version negotiation, KEM setup, post-quantum ratchet transitions and native vectors | Blocked; source explicitly says native PQ ratchet params are not implemented |
+| Protocol vectors | Independently sourced upstream fixtures with provenance and version pinning | Not met; current fixture file says locally generated |
+| Local private state | All queues, contact keys, ratchets, skipped keys, pending sends and history encrypted at rest | Not met; Storage/localStorage JSON persistence is available by default |
+| Browser transport | Reviewed WSS endpoint profile, identity proof, origin/session binding and downgrade resistance | Partial; custom browser transport profile and local/limited live evidence |
+| Recovery and multi-tab | Atomic persistence, concurrent-tab safety, crash consistency, backup/restore | Not established by the reviewed docs |
+| Supply chain | Reproducible pinned build, dependency audit, release provenance | Needs independent verification |
+| Licensing | Written assessment of AGPL-3.0-only implications for plugin distribution and SaaS use | Not completed |
+| Independent security review | External cryptographic and application security audit | Not completed |
+
+### Specific implementation implication
+
+Do not integrate the upstream adapter as-is. Its default adapter path constructs a synchronous Storage-backed store; it does not provide the encrypted IndexedDB vault required by pF CC. The existing pF CC vault is asynchronous and uses WebCrypto, so a secure integration needs an explicit async encrypted persistence interface and coordinated refactoring of every consumer. Do not create a plaintext mirror or keep decrypted durable state in localStorage as a shortcut.
+
+The Haskell/WASM scaffolds are not a fallback for these gaps: the upstream status document limits them to a small local chat-state core and smoke module, not the SimpleX Agent Protocol implementation.
