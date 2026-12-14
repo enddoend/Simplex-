@@ -45,7 +45,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 
 ## Not implemented yet
 
-- Restrict Content Pro adapter verified against a real installed RCP version.
+- Restrict Content Pro adapter integration-tested against a real installed RCP version (a fail-closed adapter draft now exists).
 - Creator application review workflow and administrator configuration.
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
