@@ -133,7 +133,10 @@
 	}
 
 	async function renderContacts(rootNode) {
+		const existing = rootNode.querySelector('[data-pfcc-contacts]');
+		if (existing) existing.remove();
 		const section = element('section', 'pfcc-card');
+		section.dataset.pfccContacts = '1';
 		section.append(element('h2', '', 'Contact requests'));
 		const list = element('div', '');
 		section.append(list);
