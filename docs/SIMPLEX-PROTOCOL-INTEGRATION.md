@@ -54,7 +54,7 @@ The small codec in `assets/js/protocol/chat-message.js` only constructs this sch
 
 ## Browser-local vault
 
-A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. IndexedDB persistence, backup/recovery and lifecycle handling remain to be implemented.
+A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. An encrypted IndexedDB repository now persists these envelopes locally. Its metadata listing returns only record IDs and timestamps. Backup/recovery, passphrase-change workflow, multi-tab coordination and lifecycle handling remain to be implemented.
 
 ## Implementation gates
 
@@ -65,10 +65,10 @@ Do not enable the chat UI until all gates are met:
 - Verify Chat Protocol version and JTD schema compatibility with a reference SimpleX client.
 - Demonstrate invitation, handshake, bidirectional messaging, queue rotation, reconnect, acknowledgements and ratchet resynchronization.
 - Verify Double Ratchet/PQDR support and negotiated downgrade/upgrade behavior; do not silently fall back to weaker crypto.
-- Store agent state and local chat history in an encrypted browser database; define backup/recovery and multi-tab locking.
+- Store agent state and local chat history through the encrypted IndexedDB repository; define backup/recovery, passphrase change and multi-tab locking.
 - Add protocol test vectors, fuzzing of untrusted inbound events, interoperability tests and an independent security review.
 - Review all upstream license obligations before bundling or modifying upstream source.
 
 ## Current status
 
-The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. The local vault helper provides at-rest encryption only. WordPress endpoints remain account/application functions and must not become a message transport.
+The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. The local vault helper and IndexedDB repository provide at-rest encryption and local persistence only. WordPress endpoints remain account/application functions and must not become a message transport.
