@@ -1,0 +1,145 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCVaultCrypto = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const VERSION = 1;
+  const ITERATIONS = 600000;
+  const SALT_BYTES = 16;
+  const IV_BYTES = 12;
+  const MAX_RECORD_BYTES = 2 * 1024 * 1024;
+  const CONTEXT = 'pfcc-browser-vault:v1';
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+
+  function bytesToBase64Url(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function base64UrlToBytes(value) {
+    if (typeof value !== 'string' || !/^[A-Za-z0-9_-]+$/.test(value)) {
+      throw new TypeError('Invalid vault encoding.');
+    }
+    const base64 = value.replace(/-/g, '+').replace(/_/g, '/');
+    const binary = atob(base64 + '='.repeat((4 - (base64.length % 4)) % 4));
+    return Uint8Array.from(binary, (character) => character.charCodeAt(0));
+  }
+
+  function assertCrypto(provider) {
+    if (!provider || !provider.subtle || typeof provider.getRandomValues !== 'function') {
+      throw new Error('Web Crypto is required for the local vault.');
+    }
+  }
+
+  function assertRecordId(recordId) {
+    if (typeof recordId !== 'string' || recordId.length < 1 || recordId.length > 128) {
+      throw new TypeError('Record ID must contain between 1 and 128 characters.');
+    }
+  }
+
+  function assertPassphrase(passphrase) {
+    if (typeof passphrase !== 'string' || passphrase.length < 12) {
+      throw new TypeError('Use a passphrase with at least 12 characters.');
+    }
+  }
+
+  async function deriveKey(passphrase, salt, provider) {
+    const material = await provider.subtle.importKey(
+      'raw',
+      encoder.encode(passphrase),
+      'PBKDF2',
+      false,
+      ['deriveKey']
+    );
+    return provider.subtle.deriveKey(
+      { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+      material,
+      { name: 'AES-GCM', length: 256 },
+      false,
+      ['encrypt', 'decrypt']
+    );
+  }
+
+  function associatedData(recordId) {
+    return encoder.encode(CONTEXT + ':' + recordId);
+  }
+
+  async function sealRecord(recordId, value, passphrase, provider) {
+    assertRecordId(recordId);
+    assertPassphrase(passphrase);
+    assertCrypto(provider);
+
+    const serialized = JSON.stringify(value);
+    if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
+    const plaintext = encoder.encode(serialized);
+    if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
+
+    const salt = provider.getRandomValues(new Uint8Array(SALT_BYTES));
+    const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
+    const key = await deriveKey(passphrase, salt, provider);
+    const ciphertext = await provider.subtle.encrypt(
+      { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+      key,
+      plaintext
+    );
+
+    return {
+      version: VERSION,
+      kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(salt) },
+      cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
+      ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
+    };
+  }
+
+  async function openRecord(recordId, envelope, passphrase, provider) {
+    assertRecordId(recordId);
+    assertPassphrase(passphrase);
+    assertCrypto(provider);
+
+    if (!envelope || envelope.version !== VERSION ||
+        !envelope.kdf || envelope.kdf.name !== 'PBKDF2' ||
+        envelope.kdf.hash !== 'SHA-256' || envelope.kdf.iterations !== ITERATIONS ||
+        !envelope.cipher || envelope.cipher.name !== 'AES-GCM' ||
+        envelope.cipher.tagLength !== 128) {
+      throw new TypeError('Unsupported or malformed vault envelope.');
+    }
+
+    const salt = base64UrlToBytes(envelope.kdf.salt);
+    const iv = base64UrlToBytes(envelope.cipher.iv);
+    const ciphertext = base64UrlToBytes(envelope.ciphertext);
+    if (salt.byteLength !== SALT_BYTES || iv.byteLength !== IV_BYTES ||
+        ciphertext.byteLength < 16 || ciphertext.byteLength > MAX_RECORD_BYTES + 16) {
+      throw new TypeError('Malformed vault envelope data.');
+    }
+
+    const key = await deriveKey(passphrase, salt, provider);
+    let plaintext;
+    try {
+      plaintext = await provider.subtle.decrypt(
+        { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+        key,
+        ciphertext
+      );
+    } catch (error) {
+      throw new Error('Unable to unlock vault record: incorrect passphrase or damaged data.');
+    }
+
+    try {
+      return JSON.parse(decoder.decode(plaintext));
+    } catch (error) {
+      throw new Error('Vault record is not valid UTF-8 JSON.');
+    }
+  }
+
+  return Object.freeze({
+    version: VERSION,
+    kdfIterations: ITERATIONS,
+    sealRecord,
+    openRecord
+  });
+});
