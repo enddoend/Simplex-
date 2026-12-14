@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.18.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.19.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -67,6 +67,12 @@ WordPress cookie authentication and the REST nonce remain required. Contact muta
 - Live transport delivery, delivery receipt verification and reconnect logic. A durable local pending/outbox record and cross-tab ratchet lock primitive exist, but they are not yet driven by a live agent.
 - Full WordPress/RCP integration tests, real-browser interoperability tests, independent security review and production release validation.
 
+## Vault panel lifecycle (0.19.0)
+
+The dashboard now locks its local vault panel after five minutes without pointer/keyboard/touch activity, immediately when the page becomes hidden, and on page navigation/close. A same-account lock broadcast through `BroadcastChannel` also closes the panel in other tabs; account IDs are part of the channel namespace so unrelated WordPress users do not trigger each other's panel locks. The lifecycle controller removes the trusted-browser panel and clears visible passphrase fields when it locks, and the user must re-enter the local vault passphrase to unlock the panel again. If BroadcastChannel is unavailable, the local tab still locks on idle/visibility/pagehide, but other tabs cannot be notified.
+
+**Security scope:** this is UI lifecycle hardening, not a cryptographic session-key zeroization guarantee. The current dashboard does not keep a live SimpleX agent key session open; each sensitive vault action still requests the passphrase separately. When the real agent session is integrated, its in-memory key handle must be connected to this lifecycle and independently tested for lock/in-flight-operation cancellation.
+
 ## Browser protocol repository (0.18.0)
 
 The first engine-side storage adapter is now available at `assets/js/protocol/protocol-repository.js` as `PFCCProtocolRepository`. It exposes asynchronous typed operations for queue, contact, ratchet, pending, received, profile and session records. Logical record types are namespaced into opaque vault IDs; metadata listing exposes only IDs and timestamps. It delegates encryption and persistence to the existing Web Crypto + IndexedDB vault and requires atomic batch operations for multi-record state changes.
@@ -96,7 +102,7 @@ Do not treat the current dashboard, REST endpoints or CI syntax checks as eviden
 
 ## CI
 
-GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs 45 Node tests for the protocol codec, browser capability checks, vault crypto/storage, device enrollment and request signing, and runs `tests/php/device-auth-test.php` on each PHP version. The PHP verifier tests exercise a valid P-256 signature, nonce replay rejection, short nonce rejection, revoked-device rejection, body tampering, expired requests, route substitution and invalid signatures. These focused tests cover the verifier in isolation; they are not a full WordPress/RCP integration test or an independent security audit.
+GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs 53 Node tests for the protocol codec, browser capability checks, vault lifecycle, vault crypto/storage, device enrollment and request signing, and runs `tests/php/device-auth-test.php` on each PHP version. The PHP verifier tests exercise a valid P-256 signature, nonce replay rejection, short nonce rejection, revoked-device rejection, body tampering, expired requests, route substitution and invalid signatures. These focused tests cover the verifier in isolation; they are not a full WordPress/RCP integration test or an independent security audit.
 
 ## Development history ported from the ChatGPT design work
 
