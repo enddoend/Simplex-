@@ -32,7 +32,7 @@ final class PFCC_Plugin {
 		add_action( 'rest_api_init', array( $devices_rest, 'register_routes' ) );
 		add_action( 'rest_api_init', array( $contacts_rest, 'register_routes' ) );
 		$applications = new PFCC_Applications( $GLOBALS['wpdb'] );
-		$applications_rest = new PFCC_Applications_REST( $applications );
+		$applications_rest = new PFCC_Applications_REST( $applications, $device_auth );
 		add_action( 'rest_api_init', array( $applications_rest, 'register_routes' ) );
 		$applications_admin = new PFCC_Applications_Admin( $applications );
 		add_action( 'admin_menu', array( $applications_admin, 'register_menu' ) );
