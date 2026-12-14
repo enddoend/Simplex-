@@ -18,6 +18,18 @@ final class PFCC_Database {
 	const SCHEMA_VERSION = '2';
 
 	/**
+	 * Run schema installation when the stored version is behind.
+	 *
+	 * @return void
+	 */
+	public static function maybe_upgrade() {
+		$installed = get_option( 'pfcc_schema_version', '0' );
+		if ( version_compare( (string) $installed, self::SCHEMA_VERSION, '<' ) ) {
+			self::install();
+		}
+	}
+
+	/**
 	 * Install or upgrade tables.
 	 *
 	 * @return void
