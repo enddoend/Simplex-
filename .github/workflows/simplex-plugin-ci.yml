@@ -2,10 +2,12 @@ name: SimpleX WordPress Plugin CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/chat-build-import]
     paths:
       - "**/*.php"
       - "**/*.js"
+      - "**/*.cjs"
+      - "**/*.md"
       - "**/*.css"
       - "composer.json"
       - "composer.lock"
@@ -74,5 +76,7 @@ jobs:
             node --check "$file"
           done
           echo "Checked ${#files[@]} JavaScript files."
+      - name: Run JavaScript unit tests
+        run: node --test tests/js/*.test.cjs
       - name: Check patch whitespace
         run: git diff --check
