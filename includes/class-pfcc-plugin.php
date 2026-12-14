@@ -20,30 +20,77 @@ final class PFCC_Plugin {
 	 * @return void
 	 */
 	public function register_hooks() {
+		add_action( 'rest_api_init', array( new PFCC_REST(), 'register_routes' ) );
+		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_shortcode( 'pf_cc_encrypted_chat', array( $this, 'render_chat_shell' ) );
+		add_shortcode( 'pf_cc_creators', array( $this, 'render_directory' ) );
 		add_action( 'admin_menu', array( $this, 'register_admin_menu' ) );
 	}
 
 	/**
-	 * Render the application mount point.
+	 * Register front-end assets.
 	 *
-	 * The chat engine is intentionally not simulated here. The browser client
-	 * will be mounted only after a verified SimpleX-compatible engine is selected.
+	 * @return void
+	 */
+	public function register_assets() {
+		wp_register_style(
+			'pfcc-app',
+			PFCC_URL . 'assets/css/app.css',
+			array(),
+			PFCC_VERSION
+		);
+		wp_register_script(
+			'pfcc-app',
+			PFCC_URL . 'assets/js/app.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_localize_script(
+			'pfcc-app',
+			'PFCCConfig',
+			array(
+				'restRoot' => esc_url_raw( rest_url( PFCC_REST_NAMESPACE . '/' ) ),
+				'nonce'    => wp_create_nonce( 'wp_rest' ),
+				'loggedIn' => is_user_logged_in(),
+			)
+		);
+	}
+
+	/**
+	 * Render the app mount point.
 	 *
 	 * @return string
 	 */
 	public function render_chat_shell() {
 		if ( ! is_user_logged_in() ) {
-			return '<p>' . esc_html__( 'Please log in to access encrypted chat.', 'pf-cc-encrypted-chat' ) . '</p>';
+			return '<p>' . esc_html__( 'Please log in to access your chat dashboard.', 'pf-cc-encrypted-chat' ) . '</p>';
 		}
 
-		return '<section class="pfcc-app" data-pfcc-app="chat" aria-live="polite">'
-			. '<p>' . esc_html__( 'Encrypted chat is being initialized.', 'pf-cc-encrypted-chat' ) . '</p>'
+		wp_enqueue_style( 'pfcc-app' );
+		wp_enqueue_script( 'pfcc-app' );
+
+		return '<main class="pfcc-app" data-pfcc-app="dashboard" aria-live="polite">'
+			. '<p class="pfcc-loading">' . esc_html__( 'Loading encrypted chat workspace…', 'pf-cc-encrypted-chat' ) . '</p>'
+			. '</main>';
+	}
+
+	/**
+	 * Render the public Creator directory.
+	 *
+	 * @return string
+	 */
+	public function render_directory() {
+		wp_enqueue_style( 'pfcc-app' );
+		wp_enqueue_script( 'pfcc-app' );
+
+		return '<section class="pfcc-app pfcc-directory" data-pfcc-app="directory" aria-live="polite">'
+			. '<p class="pfcc-loading">' . esc_html__( 'Loading Creators…', 'pf-cc-encrypted-chat' ) . '</p>'
 			. '</section>';
 	}
 
 	/**
-	 * Register a minimal administration page.
+	 * Register the plugin administration page.
 	 *
 	 * @return void
 	 */
@@ -59,7 +106,7 @@ final class PFCC_Plugin {
 	}
 
 	/**
-	 * Render the plugin status page.
+	 * Render a truthful implementation status page.
 	 *
 	 * @return void
 	 */
@@ -68,9 +115,18 @@ final class PFCC_Plugin {
 			return;
 		}
 		?>
-		<div class="wrap">
+		<div class="wrap pfcc-admin">
 			<h1><?php echo esc_html__( 'pF CC Encrypted Chat', 'pf-cc-encrypted-chat' ); ?></h1>
-			<p><?php echo esc_html__( 'The standalone plugin foundation is installed. SimpleX engine integration and membership configuration are not yet enabled.', 'pf-cc-encrypted-chat' ); ?></p>
+			<p><?php echo esc_html__( 'The standalone WordPress foundation is active.', 'pf-cc-encrypted-chat' ); ?></p>
+			<table class="widefat striped" style="max-width:760px">
+				<tbody>
+					<tr><th><?php echo esc_html__( 'Account and Creator directory', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Foundation available', 'pf-cc-encrypted-chat' ); ?></td></tr>
+					<tr><th><?php echo esc_html__( 'Restrict Content Pro', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not connected — exact membership-level adapter still required', 'pf-cc-encrypted-chat' ); ?></td></tr>
+					<tr><th><?php echo esc_html__( 'SimpleX browser engine', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not selected or integrated', 'pf-cc-encrypted-chat' ); ?></td></tr>
+					<tr><th><?php echo esc_html__( 'End-to-end messaging', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not available yet', 'pf-cc-encrypted-chat' ); ?></td></tr>
+				</tbody>
+			</table>
+			<p><?php echo esc_html__( 'WordPress does not store message plaintext, private identity keys, or invitation secrets.', 'pf-cc-encrypted-chat' ); ?></p>
 		</div>
 		<?php
 	}
