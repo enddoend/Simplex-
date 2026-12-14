@@ -52,7 +52,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Administrator can view the pending Creator application queue; approval/rejection and exact RCP level validation are not implemented yet.
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
-- Identity vault IndexedDB repository, backup and recovery UX.
+- Identity vault backup/recovery UX and full browser lifecycle integration.
 - Complete official-compatible SimpleX browser agent, secure WSS transport, invitations and interoperable messaging.
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
@@ -63,7 +63,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
 - The official `simplex-chat/simplexmq-js` project has been inspected as an upstream candidate. The reviewed source is an experimental SMP client/transport, not a complete browser Chat Agent; its current `ws://` transport URL is unsuitable for HTTPS pages, and the reviewed source does not demonstrate the required Agent Protocol, Chat Protocol lifecycle or PQDR coverage.
 - The upstream source assessment and decision not to vendor it prematurely are documented in `docs/SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md`.
-- A separate browser vault crypto helper encrypts local JSON records with Web Crypto PBKDF2-HMAC-SHA-256 and AES-256-GCM. This is at-rest encryption only, not SimpleX protocol cryptography. Six Node tests cover round-trip, fresh salt/IV, wrong passphrase, record binding, tamper detection and parameter validation.
+- A browser vault repository now persists encrypted envelopes in IndexedDB through `assets/js/storage/vault-store.js`. Only record IDs and update timestamps are exposed by its listing API; values are decrypted only after a passphrase is supplied. The underlying Web Crypto helper uses PBKDF2-HMAC-SHA-256 and AES-256-GCM. This is at-rest encryption only, not SimpleX protocol cryptography. The Node suite tests crypto tamper resistance and the IndexedDB repository using a test double.
 - Five Node unit tests cover the Chat Protocol message helper.
 
 ## Security boundary
