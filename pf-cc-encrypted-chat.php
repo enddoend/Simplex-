@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pF CC Encrypted Chat
  * Description: WordPress account, Creator membership and contact-control foundation for a browser-based encrypted chat client.
- * Version: 0.8.0
+ * Version: 0.9.0
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Text Domain: pf-cc-encrypted-chat
@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFCC_VERSION', '0.8.0' );
+define( 'PFCC_VERSION', '0.9.0' );
 define( 'PFCC_FILE', __FILE__ );
 define( 'PFCC_PATH', plugin_dir_path( __FILE__ ) );
 define( 'PFCC_URL', plugin_dir_url( __FILE__ ) );
@@ -24,6 +24,7 @@ require_once PFCC_PATH . 'includes/class-pfcc-database.php';
 require_once PFCC_PATH . 'includes/class-pfcc-membership.php';
 require_once PFCC_PATH . 'includes/class-pfcc-contacts.php';
 require_once PFCC_PATH . 'includes/class-pfcc-contacts-rest.php';
+require_once PFCC_PATH . 'includes/class-pfcc-devices-rest.php';
 require_once PFCC_PATH . 'includes/class-pfcc-applications.php';
 require_once PFCC_PATH . 'includes/class-pfcc-applications-rest.php';
 require_once PFCC_PATH . 'includes/class-pfcc-applications-admin.php';
