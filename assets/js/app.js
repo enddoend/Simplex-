@@ -81,6 +81,29 @@
 						element('h3', '', creator.display_name || 'Creator'),
 						element('p', 'pfcc-muted', creator.description || 'No description provided.')
 					);
+					if (config.loggedIn) {
+						const requestButton = element('button', 'pfcc-page-button', 'Request contact');
+						requestButton.type = 'button';
+						const feedback = element('p', 'pfcc-muted', '');
+						requestButton.addEventListener('click', async () => {
+							requestButton.disabled = true;
+							feedback.textContent = 'Sending request…';
+							try {
+								const response = await fetch(apiUrl('contacts'), {
+									method: 'POST', credentials: 'same-origin',
+									headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '' },
+									body: JSON.stringify({ creator_id: Number(creator.id) })
+								});
+								const payload = await response.json().catch(() => ({}));
+								if (!response.ok) throw new Error(payload.message || 'The request could not be sent.');
+								feedback.textContent = 'Request sent. The Creator must approve it.';
+							} catch (error) {
+								feedback.textContent = error.message || 'The request could not be sent.';
+								requestButton.disabled = false;
+							}
+						});
+						card.append(requestButton, feedback);
+					}
 					list.append(card);
 				});
 			}
