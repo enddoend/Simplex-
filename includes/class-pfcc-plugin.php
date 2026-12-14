@@ -85,6 +85,13 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-vault-lifecycle',
+			PFCC_URL . 'assets/js/security/vault-lifecycle.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-browser-capabilities',
 			PFCC_URL . 'assets/js/security/browser-capabilities.js',
 			array(),
@@ -101,7 +108,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle' ),
 			PFCC_VERSION,
 			true
 		);
