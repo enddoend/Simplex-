@@ -70,7 +70,7 @@ await repository.putMany(records)
 await repository.list(type)
 await repository.scan(type)
 await repository.delete(type, id)
-await repository.deleteMany(records)
+await repository.deleteMany(ids)
 await repository.deleteWhere(type, asyncPredicate, options)
 await repository.lock()
 ```
