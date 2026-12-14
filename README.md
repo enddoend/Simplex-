@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.7.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.8.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -21,7 +21,7 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-pro
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
-## Creator directory\n\nThe `[pf_cc_creators]` shortcode renders a searchable, paginated public directory. Search is handled by the read-only REST endpoint and limited to 100 characters per request.\n\n## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Subscriber–Creator contact lifecycle\n\nAuthenticated contact endpoints are available under `/wp-json/pfcc/v1/contacts`. A Subscriber may request a relationship only while holding an active RCP membership for the exact level assigned to the selected active Creator. The Creator may approve or reject a pending request, revoke an approved relationship, and the Subscriber may cancel a pending request. Both parties can view relationship metadata in the dashboard. WordPress stores consent and relationship state only; this does not create a SimpleX contact or authorize message transport. Membership is rechecked at request and approval time.\n\n## Current endpoints
+## Creator directory\n\nThe `[pf_cc_creators]` shortcode renders a searchable, paginated public directory. Search is handled by the read-only REST endpoint and limited to 100 characters per request.\n\n## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Subscriber–Creator contact lifecycle\n\nAuthenticated contact endpoints are available under `/wp-json/pfcc/v1/contacts`. A Subscriber may request a relationship only while holding an active RCP membership for the exact level assigned to the selected active Creator. The Creator may approve or reject a pending request, revoke an approved relationship, and the Subscriber may cancel a pending request. Both parties can view relationship metadata in the dashboard. WordPress stores consent and relationship state only; this does not create a SimpleX contact or authorize message transport. Membership is rechecked at request and approval time. Contact requests are throttled per Subscriber account. The participant contact listing computes a fresh membership gate for each approved relationship; expired or mismatched membership returns can_access_chat=false so the WordPress interface can block access without deleting contact metadata.\n\n## Current endpoints
 
 All endpoints are under `/wp-json/pfcc/v1/`.
 
@@ -50,7 +50,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 
 - Restrict Content Pro adapter integration-tested against a real installed RCP version (a fail-closed adapter draft now exists).
 - Administrators can approve or reject Creator applications. Approval requires the installed RCP API to return the selected membership level; Creator profile creation/update and application status transition run in one database transaction.
-- Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
+- Contact request/approve/reject/revoke lifecycle with exact membership enforcement and live membership gating on the dashboard.
 - Device challenge and P-256 signed-request registration.
 - Identity vault backup/recovery UX and full browser lifecycle integration.
 - Complete official-compatible SimpleX browser agent, secure WSS transport, invitations and interoperable messaging.
