@@ -121,7 +121,7 @@ final class PFCC_Plugin {
 			<table class="widefat striped" style="max-width:760px">
 				<tbody>
 					<tr><th><?php echo esc_html__( 'Account and Creator directory', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Foundation available', 'pf-cc-encrypted-chat' ); ?></td></tr>
-					<tr><th><?php echo esc_html__( 'Restrict Content Pro', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not connected — exact membership-level adapter still required', 'pf-cc-encrypted-chat' ); ?></td></tr>
+					<tr><th><?php echo esc_html__( 'Restrict Content Pro', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Adapter drafted — verify against the installed RCP version before enabling access', 'pf-cc-encrypted-chat' ); ?></td></tr>
 					<tr><th><?php echo esc_html__( 'SimpleX browser engine', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not selected or integrated', 'pf-cc-encrypted-chat' ); ?></td></tr>
 					<tr><th><?php echo esc_html__( 'End-to-end messaging', 'pf-cc-encrypted-chat' ); ?></th><td><?php echo esc_html__( 'Not available yet', 'pf-cc-encrypted-chat' ); ?></td></tr>
 				</tbody>
