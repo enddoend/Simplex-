@@ -32,7 +32,7 @@ The official `simplex-chat/simplexmq-js` repository is a real upstream project, 
 
 The reviewed source hard-codes `ws://` in its SMP transport connection URL, which is blocked as mixed content from an HTTPS WordPress page. Its reviewed source does not demonstrate the complete Agent Protocol, Chat Protocol contact/message lifecycle or PQDR implementation required here. Its package declares AGPL-3.0-only. It must not be bundled or treated as the chat engine without a pinned-source review, secure transport work, complete protocol layers, interoperability tests and license review.
 
-The detailed upstream review, including the reviewed Git tree SHA and implementation gaps, is in [SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md](SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md).
+The detailed upstream source assessment and decision not to vendor it prematurely are in [SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md](SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md).
 
 ## Browser security boundary
 
@@ -52,6 +52,10 @@ The `msgId` is 12 cryptographically random bytes encoded as unpadded base64url. 
 
 The small codec in `assets/js/protocol/chat-message.js` only constructs this schema-shaped object. It does not encrypt, authenticate, ratchet, queue, transmit or persist it.
 
+## Browser-local vault
+
+A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. IndexedDB persistence, backup/recovery and lifecycle handling remain to be implemented.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
@@ -67,4 +71,4 @@ Do not enable the chat UI until all gates are met:
 
 ## Current status
 
-The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. WordPress endpoints remain account/application functions and must not become a message transport.
+The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. The local vault helper provides at-rest encryption only. WordPress endpoints remain account/application functions and must not become a message transport.
