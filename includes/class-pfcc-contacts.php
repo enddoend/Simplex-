@@ -28,7 +28,7 @@ final class PFCC_Contacts {
 		$creators = $this->db->prefix . 'pfcc_creators';
 		$rows = $this->db->get_results(
 			$this->db->prepare(
-				"SELECT c.id, c.creator_id, c.subscriber_user_id, c.status, c.created_at, c.updated_at, c.approved_at, p.display_name
+				"SELECT c.id, c.creator_id, c.subscriber_user_id, c.status, c.created_at, c.updated_at, c.approved_at, p.user_id AS creator_user_id, p.display_name
 				FROM {$contacts} c INNER JOIN {$creators} p ON p.id = c.creator_id
 				WHERE c.subscriber_user_id = %d OR p.user_id = %d
 				ORDER BY c.updated_at DESC LIMIT 200",
