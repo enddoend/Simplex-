@@ -71,6 +71,23 @@ test('rejects unsupported types, traversal IDs and duplicate batch keys', async 
   ], 'passphrase'), /duplicate/);
 });
 
+
+test('unlocks a protocol repository through the vault session API', async () => {
+  const sessionStore = makeStore();
+  let suppliedPassphrase = null;
+  const repository = await ProtocolRepository.unlock({
+    async unlockProtocolStore(passphrase) {
+      suppliedPassphrase = passphrase;
+      return sessionStore;
+    }
+  }, 'user supplied passphrase');
+  assert.equal(suppliedPassphrase, 'user supplied passphrase');
+  await repository.put('ratchet', 'contact-a', { counter: 2 }, undefined);
+  assert.deepEqual(await repository.get('ratchet', 'contact-a'), { counter: 2 });
+  await repository.lock();
+  assert.equal(sessionStore.closed, true);
+});
+
 test('lock closes storage and rejects further access', async () => {
   const store = makeStore();
   const repository = new ProtocolRepository({ store });
