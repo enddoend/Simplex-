@@ -77,6 +77,13 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-ratchet-lock',
+			PFCC_URL . 'assets/js/protocol/ratchet-lock.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-device-client',
 			PFCC_URL . 'assets/js/security/device-client.js',
 			array( 'pfcc-vault-store' ),
@@ -86,7 +93,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock' ),
 			PFCC_VERSION,
 			true
 		);
