@@ -98,6 +98,7 @@
         throw new Error('The local vault check record is invalid.');
       }
 
+      const owner = this;
       let active = true;
       const assertActive = () => {
         if (!active) throw new Error('Vault key session is locked.');
@@ -188,10 +189,9 @@
           if (!active) return;
           active = false;
           keySession.close();
-          await VaultStore.prototype.close.call(VaultStore.prototype.__owner);
+          await owner.close();
         }
       };
-      Object.defineProperty(sessionStore, '__owner', { value: this });
       return sessionStore;
     }
 
