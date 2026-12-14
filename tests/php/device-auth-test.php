@@ -84,6 +84,16 @@ $result = $auth->verify( $changed_body );
 expect( $result instanceof WP_Error && 'pfcc_device_auth_body' === $result->code, 'body tampering is rejected before signature verification' );
 $expired = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ), '/pfcc/v1/contacts', time() - 600 ) );
 expect( $expired instanceof WP_Error && 'pfcc_device_auth_expired' === $expired->code, 'expired signed request is rejected' );
-$wrong_route = $auth->verify( signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ), '/pfcc/v1/contacts/99/transition' ) );
+$route_signed = signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ) );
+$route_headers = array();
+foreach ( array( 'x-pfcc-device', 'x-pfcc-timestamp', 'x-pfcc-nonce', 'x-pfcc-body-sha256', 'x-pfcc-signature' ) as $header ) {
+	$route_headers[$header] = $route_signed->get_header( $header );
+}
+$wrong_route = $auth->verify( new MockPFCCRequest( $route_headers, $body, '/pfcc/v1/contacts/99/transition' ) );
 expect( $wrong_route instanceof WP_Error && 'pfcc_device_auth_signature' === $wrong_route->code, 'route substitution invalidates the signature' );
+$bad_headers = $route_headers;
+$bad_headers['x-pfcc-nonce'] = b64u( random_bytes( 24 ) );
+$bad_headers['x-pfcc-signature'] = b64u( random_bytes( 64 ) );
+$bad_signature = $auth->verify( new MockPFCCRequest( $bad_headers, $body ) );
+expect( $bad_signature instanceof WP_Error && 'pfcc_device_auth_signature' === $bad_signature->code, 'invalid P-256 signature is rejected' );
 echo "All signed-device verifier tests passed.\n";
