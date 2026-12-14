@@ -20,6 +20,10 @@ final class PFCC_Plugin {
 	 * @return void
 	 */
 	public function register_hooks() {
+		add_action( 'pfcc_cleanup_device_nonces', array( 'PFCC_Device_Auth', 'cleanup_expired_nonces' ) );
+		if ( ! wp_next_scheduled( 'pfcc_cleanup_device_nonces' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'pfcc_cleanup_device_nonces' );
+		}
 		add_action( 'rest_api_init', array( new PFCC_REST(), 'register_routes' ) );
 		$contacts = new PFCC_Contacts( $GLOBALS['wpdb'], new PFCC_Membership() );
 		$device_auth = new PFCC_Device_Auth( $GLOBALS['wpdb'] );
