@@ -312,6 +312,7 @@
 		lock.type = 'button';
 		lock.hidden = true;
 		let store;
+		let browserCapabilities;
 		let creating = false;
 
 		function showLocked(message) {
@@ -330,13 +331,22 @@
 		function showUnlocked() {
 			form.hidden = true;
 			lock.hidden = false;
-			status.textContent = 'Vault ready in this tab. The passphrase is requested again for each sensitive vault operation. No SimpleX identity or network connection has been created.';
+			status.textContent = browserCapabilities && !browserCapabilities.ratchetCoordinationReady
+				? 'Vault ready in this tab. Web Locks is unavailable, so future ratchet operations must remain disabled in this browser. No SimpleX identity or network connection has been created.'
+				: 'Vault ready in this tab. The passphrase is requested again for each sensitive vault operation. No SimpleX identity or network connection has been created.';
 			if (!section.querySelector('.pfcc-device-manager')) renderDeviceManager(section, store);
 		}
 
 		try {
 			if (!window.PFCCVaultStore || !window.PFCCVaultCrypto) {
 				throw new Error('Local vault components are unavailable.');
+			}
+			if (!window.PFCCBrowserCapabilities) {
+				throw new Error('Browser security diagnostics are unavailable. Reload the page or update the plugin.');
+			}
+			browserCapabilities = window.PFCCBrowserCapabilities.requireVaultSupport(window);
+			if (!browserCapabilities.ratchetCoordinationReady) {
+				intro.textContent += ' This browser does not support Web Locks; future SimpleX ratchet operations will be disabled here to prevent cross-tab state races.';
 			}
 			store = new window.PFCCVaultStore.VaultStore();
 			const records = await store.list();
