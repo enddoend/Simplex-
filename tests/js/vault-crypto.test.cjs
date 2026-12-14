@@ -19,7 +19,7 @@ test('creates a non-exportable key session from the vault check record', async (
   assert.deepEqual(session.checkRecord, check);
   const record = await session.seal('simplex/ratchet/contact-a', { counter: 9, chainKey: 'secret' });
   assert.deepEqual(await session.open('simplex/ratchet/contact-a', record), { counter: 9, chainKey: 'secret' });
-  await assert.rejects(vault.createSession('vault/check', envelope, 'wrong passphrase value', webcrypto), /incorrect passphrase/);
+  await assert.rejects(vault.createSession('vault/check', envelope, 'wrong passphrase value', webcrypto), /authentication failed/);
   session.close();
   await assert.rejects(session.open('simplex/ratchet/contact-a', record), /locked/);
 });
