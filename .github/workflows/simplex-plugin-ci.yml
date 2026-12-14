@@ -60,6 +60,8 @@ jobs:
           for file in "${files[@]}"; do php -l "$file"; done
       - name: Test signed-device request verifier
         run: php tests/php/device-auth-test.php
+      - name: Test REST route authentication policies
+        run: php tests/php/rest-route-security-test.php
 
   static-checks:
     name: JavaScript and repository checks
