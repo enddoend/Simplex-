@@ -88,6 +88,71 @@ test('unlocks a protocol repository through the vault session API', async () => 
   assert.equal(sessionStore.closed, true);
 });
 
+
+test('commits next ratchet state and pending ciphertext as one locked batch', async () => {
+  const store = makeStore();
+  let lockHeld = false;
+  let batchCalls = 0;
+  const putMany = store.putMany;
+  store.putMany = async (...args) => {
+    assert.equal(lockHeld, true, 'durable state write must remain inside the contact lock');
+    batchCalls += 1;
+    return putMany(...args);
+  };
+  const repository = new ProtocolRepository({ store });
+  const lockManager = {
+    async run(contactId, operation) {
+      assert.equal(contactId, 'contact-a');
+      lockHeld = true;
+      try { return await operation(); }
+      finally { lockHeld = false; }
+    }
+  };
+  const result = await repository.commitRatchetStep('contact-a', lockManager, async (current) => {
+    assert.equal(lockHeld, true);
+    assert.equal(current, null);
+    return {
+      nextState: { sendCounter: 1, chainKey: 'next-secret' },
+      pending: { id: 'message-1', packet: { encryptedEnvelope: 'ciphertext' } }
+    };
+  });
+  assert.deepEqual(result, { pendingId: 'message-1' });
+  assert.equal(batchCalls, 1);
+  assert.deepEqual(await repository.get('ratchet', 'contact-a'), { sendCounter: 1, chainKey: 'next-secret' });
+  assert.deepEqual(await repository.get('pending', 'message-1'), {
+    packet: { encryptedEnvelope: 'ciphertext' },
+    status: 'pending',
+    createdAt: (await repository.get('pending', 'message-1')).createdAt
+  });
+  assert.equal(lockHeld, false);
+});
+
+test('does not overwrite an existing pending packet or partially advance ratchet state', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  await repository.put('pending', 'message-existing', { packet: 'existing' });
+  let writes = 0;
+  const original = store.putMany;
+  store.putMany = async (...args) => { writes += 1; return original(...args); };
+  const lockManager = { async run(_contactId, operation) { return operation(); } };
+  await assert.rejects(repository.commitRatchetStep('contact-a', lockManager, async () => ({
+    nextState: { sendCounter: 99 },
+    pending: { id: 'message-existing', packet: 'new-packet' }
+  })), /already exists/);
+  assert.equal(writes, 0);
+  assert.equal(await repository.get('ratchet', 'contact-a'), null);
+});
+
+test('requires a cross-tab lock manager and durable packet', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await assert.rejects(repository.commitRatchetStep('contact-a', null, async () => ({})), /lock manager/);
+  const lockManager = { async run(_contactId, operation) { return operation(); } };
+  await assert.rejects(repository.commitRatchetStep('contact-a', lockManager, async () => ({
+    nextState: { sendCounter: 1 },
+    pending: { id: 'message-1' }
+  })), /outbox packet/);
+});
+
 test('lock closes storage and rejects further access', async () => {
   const store = makeStore();
   const repository = new ProtocolRepository({ store });
