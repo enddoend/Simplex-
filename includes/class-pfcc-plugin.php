@@ -65,9 +65,16 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-device-client',
+			PFCC_URL . 'assets/js/security/device-client.js',
+			array( 'pfcc-vault-store' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client' ),
 			PFCC_VERSION,
 			true
 		);
