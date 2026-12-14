@@ -54,10 +54,14 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Device challenge and P-256 signed-request registration.
 - Identity vault, encrypted IndexedDB repository, backup and recovery UX.
 - SimpleX invitation exchange and a real browser-compatible SimpleX engine.
-- A minimal Chat Protocol `x.msg.new` text-event codec exists at `assets/js/protocol/chat-message.js`; it creates the 12-byte base64url message ID and compact JSON shape only. It does not encrypt or transmit.
-- Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
+
+## SimpleX protocol work completed so far
+
+- A minimal Chat Protocol `x.msg.new` text-event codec exists at `assets/js/protocol/chat-message.js`; it creates the 12-byte base64url message ID and compact JSON shape only. It does not encrypt or transmit.
+- Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
+- Five Node unit tests cover the message shape, compact encoding, text validation and secure random provider requirement.
 
 ## Security boundary
 
