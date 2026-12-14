@@ -21,7 +21,7 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-pro
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
-## Current endpoints
+## Creator application review\n\nThe WordPress admin menu **pF CC Encrypted Chat → Creator applications** lists pending requests. An administrator can reject a request or approve it with a numeric RCP membership-level ID. Approval is fail-closed: if `rcp_get_membership_level()` is unavailable or cannot return the selected level, no Creator profile is activated. A successful approval links the Creator to that exact level and publishes the profile. This still requires validation against the RCP version installed on the target site.\n\n## Current endpoints
 
 All endpoints are under `/wp-json/pfcc/v1/`.
 
@@ -49,7 +49,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 ## Not implemented yet
 
 - Restrict Content Pro adapter integration-tested against a real installed RCP version (a fail-closed adapter draft now exists).
-- Administrator can view the pending Creator application queue; approval/rejection and exact RCP level validation are not implemented yet.
+- Administrators can approve or reject Creator applications. Approval requires the installed RCP API to return the selected membership level; Creator profile creation/update and application status transition run in one database transaction.
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
 - Identity vault backup/recovery UX and full browser lifecycle integration.
