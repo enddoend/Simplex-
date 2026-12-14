@@ -58,6 +58,8 @@ jobs:
           mapfile -d '' files < <(find . -path './.git' -prune -o -type f -name '*.php' -print0)
           test "${#files[@]}" -gt 0
           for file in "${files[@]}"; do php -l "$file"; done
+      - name: Test signed-device request verifier
+        run: php tests/php/device-auth-test.php
 
   static-checks:
     name: JavaScript and repository checks
