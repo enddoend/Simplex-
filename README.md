@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.14.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.15.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -59,7 +59,7 @@ WordPress cookie authentication and the REST nonce remain required. Contact muta
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
 
-## Browser protocol repository (0.14.0)
+## Browser protocol repository (0.15.0)
 
 The first engine-side storage adapter is now available at `assets/js/protocol/protocol-repository.js` as `PFCCProtocolRepository`. It exposes asynchronous typed operations for queue, contact, ratchet, pending, received, profile and session records. Logical record types are namespaced into opaque vault IDs; metadata listing exposes only IDs and timestamps. It delegates encryption and persistence to the existing Web Crypto + IndexedDB vault and requires atomic batch operations for multi-record state changes.
 
@@ -69,7 +69,7 @@ A ratchet update and its retry/outbox record can be submitted together with `put
 
 ### Cross-tab ratchet lock primitive
 
-Version 0.14.0 also adds `assets/js/protocol/ratchet-lock.js` as `PFCCRatchetLock`. It uses the browser Web Locks API to request an exclusive lock for a contact for the entire async operation. Contact identifiers are SHA-256 hashed before being used as lock names, so raw contact IDs are not placed in the browser lock namespace. The helper uses `ifAvailable` and fails closed if another tab owns the lock or if Web Locks is unsupported; it does not silently fall back to an unsafe localStorage mutex. The script is registered as a dashboard dependency, but no ratchet engine currently invokes it. The future agent must hold this lock across state read, ratchet transition, atomic state+outbox persistence and queue handoff.
+Version 0.14.0 also adds `assets/js/protocol/ratchet-lock.js` as `PFCCRatchetLock`. It uses the browser Web Locks API to request an exclusive lock for a contact for the entire async operation. Contact identifiers are SHA-256 hashed before being used as lock names, so raw contact IDs are not placed in the browser lock namespace. The helper uses `ifAvailable` and fails closed if another tab owns the lock or if Web Locks is unsupported; it does not silently fall back to an unsafe localStorage mutex. The script is registered as a dashboard dependency. `ProtocolRepository.commitRatchetStep(contactId, lockManager, createStep)` now composes the lock and encrypted repository: it holds the per-contact lock while reading the current ratchet state, asking the caller to create the next state and already-encrypted pending packet, checking that the outbox ID is unused, and atomically persisting both records in one vault transaction. It returns the pending packet ID only after the durable commit. It deliberately does not send the packet; transport must pick up the durable outbox separately. The helper is still not called by a live SimpleX ratchet engine.
 
 ## SimpleX protocol work completed so far
 
