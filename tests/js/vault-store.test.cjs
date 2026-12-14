@@ -98,6 +98,43 @@ test('persists only encrypted envelopes and restores values after reopening', as
   assert.equal(rows[0].id, 'identity/main');
   assert.equal('privateLabel' in rows[0], false);
   assert.deepEqual(await store.get('identity/main', passphrase), { privateLabel: 'local secret' });
+
+test('unlocks an in-memory protocol store without retaining the passphrase', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  await session.putMany([
+    { id: 'simplex/ratchet/alice', value: { sendCounter: 3, chainKey: 'private' } },
+    { id: 'simplex/pending/msg-1', value: { packet: 'ciphertext' } }
+  ]);
+  assert.deepEqual(await session.get('simplex/ratchet/alice'), { sendCounter: 3, chainKey: 'private' });
+  assert.deepEqual((await session.getMany(['simplex/ratchet/alice', 'simplex/pending/msg-1'])).map((row) => row.value), [
+    { sendCounter: 3, chainKey: 'private' },
+    { packet: 'ciphertext' }
+  ]);
+  assert.equal((await session.list()).some((row) => row.id === 'simplex/ratchet/alice'), true);
+  await assert.rejects(session.get('simplex/ratchet/alice/../vault/check'), /Record ID/);
+  await session.close();
+  await assert.rejects(session.get('simplex/ratchet/alice'), /locked/);
+});
+
+test('protocol session cannot overwrite or delete the vault check record', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  await assert.rejects(session.put('vault/check', { purpose: 'tampered' }), /immutable/);
+  await assert.rejects(session.delete('vault/check'), /immutable/);
+  await session.close();
+});
+
 });
 
 test('does not expose decrypted records in the metadata listing', async () => {
