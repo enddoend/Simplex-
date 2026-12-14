@@ -231,3 +231,50 @@
 	color: var(--pfcc-muted);
 	line-height: 1.6;
 }
+
+
+.pfcc-directory-search {
+	display: flex;
+	flex-wrap: wrap;
+	gap: .65rem;
+	max-width: 620px;
+	margin: 1.25rem 0;
+}
+
+.pfcc-directory-search input {
+	flex: 1 1 240px;
+	min-width: 0;
+	min-height: 44px;
+	padding: .7rem .95rem;
+	border: 1px solid var(--pfcc-border);
+	border-radius: 999px;
+	background: var(--pfcc-panel);
+	color: var(--pfcc-text);
+	font: inherit;
+}
+
+.pfcc-directory-search button,
+.pfcc-page-button {
+	min-height: 44px;
+	padding: .65rem 1.05rem;
+	border: 1px solid var(--pfcc-gold);
+	border-radius: 999px;
+	background: var(--pfcc-gold);
+	color: var(--pfcc-black);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.pfcc-pagination {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: .75rem;
+	margin-top: 1.25rem;
+}
+
+.pfcc-page-button:disabled {
+	opacity: .45;
+	cursor: not-allowed;
+}
