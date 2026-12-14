@@ -46,9 +46,23 @@ final class PFCC_Plugin {
 			PFCC_VERSION
 		);
 		wp_register_script(
+			'pfcc-vault-crypto',
+			PFCC_URL . 'assets/js/storage/vault-crypto.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-vault-store',
+			PFCC_URL . 'assets/js/storage/vault-store.js',
+			array( 'pfcc-vault-crypto' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array(),
+			array( 'pfcc-vault-store' ),
 			PFCC_VERSION,
 			true
 		);
