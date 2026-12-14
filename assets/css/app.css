@@ -278,3 +278,10 @@
 	opacity: .45;
 	cursor: not-allowed;
 }
+
+.pfcc-device-manager { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--pfcc-border); }
+.pfcc-device-manager label { display: grid; gap: .45rem; margin: .8rem 0; color: var(--pfcc-muted); }
+.pfcc-device-manager input { width: 100%; max-width: 460px; min-height: 44px; padding: .7rem .9rem; border: 1px solid var(--pfcc-border); border-radius: 12px; background: var(--pfcc-panel); color: var(--pfcc-text); font: inherit; }
+.pfcc-device-manager > button { min-height: 44px; padding: .65rem 1.05rem; border: 1px solid var(--pfcc-gold); border-radius: 999px; background: var(--pfcc-gold); color: var(--pfcc-black); font: inherit; font-weight: 700; cursor: pointer; }
+.pfcc-device-manager button:disabled { opacity: .55; cursor: wait; }
+.pfcc-device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .65rem; padding: .85rem 1rem; border: 1px solid var(--pfcc-border); border-radius: 14px; background: var(--pfcc-panel); }
