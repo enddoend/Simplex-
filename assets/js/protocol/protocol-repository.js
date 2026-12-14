@@ -108,6 +108,45 @@
       return values;
     }
 
+    async commitRatchetStep(contactId, lockManager, createStep) {
+      this.assertAvailable();
+      validateId(contactId);
+      if (!lockManager || typeof lockManager.run !== 'function') {
+        throw new TypeError('A cross-tab ratchet lock manager is required.');
+      }
+      if (typeof createStep !== 'function') throw new TypeError('A ratchet step factory is required.');
+
+      return lockManager.run(contactId, async () => {
+        this.assertAvailable();
+        const currentState = await this.get('ratchet', contactId);
+        const step = await createStep(currentState);
+        if (!step || !Object.prototype.hasOwnProperty.call(step, 'nextState') ||
+            !step.pending || typeof step.pending !== 'object') {
+          throw new TypeError('A ratchet step must provide nextState and a durable pending packet.');
+        }
+        validateId(step.pending.id);
+        if (!Object.prototype.hasOwnProperty.call(step.pending, 'packet') || step.pending.packet === undefined) {
+          throw new TypeError('The pending outbox packet is required.');
+        }
+        if (await this.get('pending', step.pending.id) !== null) {
+          throw new Error('Pending packet ID already exists; refusing to overwrite the outbox.');
+        }
+        await this.putMany([
+          { type: 'ratchet', id: contactId, value: step.nextState },
+          {
+            type: 'pending',
+            id: step.pending.id,
+            value: {
+              packet: step.pending.packet,
+              status: 'pending',
+              createdAt: new Date().toISOString()
+            }
+          }
+        ]);
+        return { pendingId: step.pending.id };
+      });
+    }
+
     async delete(type, id) {
       this.assertAvailable();
       await this.store.delete(storageId(type, id));
