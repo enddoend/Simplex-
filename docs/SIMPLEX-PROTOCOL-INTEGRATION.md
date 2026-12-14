@@ -1,6 +1,6 @@
 # SimpleX protocol integration notes
 
-This document records the protocol boundary for pF CC Encrypted Chat. It is based on the official specifications linked below. It is not a claim that the plugin already implements the SimpleX stack.
+This document records the protocol boundary for pF CC Encrypted Chat. It is based on official specifications and upstream source review. It is not a claim that the plugin already implements the SimpleX stack.
 
 ## Normative references
 
@@ -10,8 +10,10 @@ This document records the protocol boundary for pF CC Encrypted Chat. It is base
 - [SMP Agent Protocol](https://github.com/simplex-chat/simplexmq/blob/master/protocol/agent-protocol.md)
 - [Post-quantum Double Ratchet (PQDR)](https://github.com/simplex-chat/simplexmq/blob/master/protocol/pqdr.md)
 - [SMP security and threat model](https://github.com/simplex-chat/simplexmq/blob/master/protocol/security.md)
+- [Official SimpleXMQ reference implementation](https://github.com/simplex-chat/simplexmq)
+- [Official JavaScript SMP client project](https://github.com/simplex-chat/simplexmq-js)
 
-Upstream protocol documents evolve. Before release, record the exact upstream commit/revision implemented and run interoperability tests against a compatible reference client.
+Upstream protocol documents evolve. Before release, record the exact upstream commits/revisions implemented and run interoperability tests against a compatible reference client.
 
 ## Protocol layers
 
@@ -23,6 +25,14 @@ The integration must preserve the separation between these layers:
 4. **Cryptographic state**: per-connection key agreement and ratcheting. The agent specification describes an additional post-quantum Double Ratchet layer (PQDR) and separate per-queue encryption. This state must be owned by the trusted client-side agent implementation.
 
 A Chat Protocol JSON object is **not encrypted by itself**. Serializing an `x.msg.new` event does not provide confidentiality, authenticity, replay protection, forward secrecy or post-quantum security.
+
+## Official JavaScript source assessment
+
+The official `simplex-chat/simplexmq-js` repository is a real upstream project, but its reviewed `v5` tree describes itself as under construction and implements a limited JavaScript SMP client/transport. It is not the full SimpleX Chat browser agent.
+
+The reviewed source hard-codes `ws://` in its SMP transport connection URL, which is blocked as mixed content from an HTTPS WordPress page. Its reviewed source does not demonstrate the complete Agent Protocol, Chat Protocol contact/message lifecycle or PQDR implementation required here. Its package declares AGPL-3.0-only. It must not be bundled or treated as the chat engine without a pinned-source review, secure transport work, complete protocol layers, interoperability tests and license review.
+
+The detailed upstream review, including the reviewed Git tree SHA and implementation gaps, is in [SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md](SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md).
 
 ## Browser security boundary
 
@@ -46,14 +56,15 @@ The small codec in `assets/js/protocol/chat-message.js` only constructs this sch
 
 Do not enable the chat UI until all gates are met:
 
-- Select a browser-native agent implementation with a documented, compatible API and a compatible license.
-- Prove SMP router transport compatibility (including WSS if browser WebSocket transport is required); do not assume public SMP relays support WSS.
+- Select and pin an upstream browser-native agent implementation with a documented, compatible API and a compatible license.
+- Prove SMP router transport compatibility using secure WSS/TLS from HTTPS pages, including server authentication and protocol version negotiation; do not assume public SMP relays support WSS.
 - Verify Chat Protocol version and JTD schema compatibility with a reference SimpleX client.
 - Demonstrate invitation, handshake, bidirectional messaging, queue rotation, reconnect, acknowledgements and ratchet resynchronization.
-- Verify PQDR support and negotiated downgrade/upgrade behavior; do not silently fall back to weaker crypto.
+- Verify Double Ratchet/PQDR support and negotiated downgrade/upgrade behavior; do not silently fall back to weaker crypto.
 - Store agent state and local chat history in an encrypted browser database; define backup/recovery and multi-tab locking.
 - Add protocol test vectors, fuzzing of untrusted inbound events, interoperability tests and an independent security review.
+- Review all upstream license obligations before bundling or modifying upstream source.
 
 ## Current status
 
-The plugin currently has no SimpleX agent, no SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. WordPress endpoints remain account/application functions and must not become a message transport.
+The plugin currently has no SimpleX agent, no production-ready SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. The official JavaScript SMP project has been assessed but is not yet suitable to enable as this product's complete browser engine. WordPress endpoints remain account/application functions and must not become a message transport.
