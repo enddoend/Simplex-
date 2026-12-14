@@ -37,7 +37,31 @@ final class PFCC_Contacts {
 			),
 			ARRAY_A
 		);
-		return is_array( $rows ) ? $rows : array();
+		if ( ! is_array( $rows ) ) {
+			return array();
+		}
+		foreach ( $rows as &$row ) {
+			$row['can_access_chat'] = false;
+			if ( 'approved' !== $row['status'] ) {
+				continue;
+			}
+			$creator = $this->db->get_row(
+				$this->db->prepare(
+					"SELECT status, membership_level_id FROM {$creators} WHERE id = %d LIMIT 1",
+					(int) $row['creator_id']
+				),
+				ARRAY_A
+			);
+			if ( ! $creator || 'active' !== $creator['status'] ) {
+				continue;
+			}
+			$row['can_access_chat'] = $this->membership->has_active_membership_for_level(
+				(int) $row['subscriber_user_id'],
+				(int) $creator['membership_level_id']
+			);
+		}
+		unset( $row );
+		return $rows;
 	}
 
 	public function request( $subscriber_id, $creator_id ) {
@@ -60,6 +84,11 @@ final class PFCC_Contacts {
 		if ( ! $this->membership->has_active_membership_for_level( $subscriber_id, (int) $creator['membership_level_id'] ) ) {
 			return new WP_Error( 'pfcc_membership_required', __( 'An active membership for this exact Creator level is required.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
 		}
+		$rate_key = 'pfcc_contact_requests_' . $subscriber_id;
+		$rate_count = (int) get_transient( $rate_key );
+		if ( $rate_count >= 10 ) {
+			return new WP_Error( 'pfcc_contact_rate_limited', __( 'Too many contact requests. Please try again later.', 'pf-cc-encrypted-chat' ), array( 'status' => 429 ) );
+		}
 		$table = $this->db->prefix . 'pfcc_contacts';
 		$existing = $this->db->get_row( $this->db->prepare(
 			"SELECT id, status FROM {$table} WHERE creator_id = %d AND subscriber_user_id = %d LIMIT 1",
@@ -75,6 +104,7 @@ final class PFCC_Contacts {
 			if ( 1 !== (int) $updated ) {
 				return new WP_Error( 'pfcc_contact_race', __( 'The contact relationship changed. Refresh and try again.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
 			}
+			set_transient( $rate_key, $rate_count + 1, HOUR_IN_SECONDS );
 			return array( 'id' => (int) $existing['id'], 'status' => 'requested' );
 		}
 		$inserted = $this->db->insert( $table, array(
@@ -87,6 +117,7 @@ final class PFCC_Contacts {
 		if ( false === $inserted ) {
 			return new WP_Error( 'pfcc_contact_save_failed', __( 'The contact request could not be saved.', 'pf-cc-encrypted-chat' ), array( 'status' => 500 ) );
 		}
+		set_transient( $rate_key, $rate_count + 1, HOUR_IN_SECONDS );
 		return array( 'id' => (int) $this->db->insert_id, 'status' => 'requested' );
 	}
 
