@@ -14,12 +14,12 @@ The browser signs UTF-8 bytes of six newline-separated fields:
 2. Uppercase HTTP method
 3. Exact WordPress REST route returned by `WP_REST_Request::get_route()`, including namespace, without query string or fragment (for example `/pfcc/v1/contacts`)
 4. Unix timestamp in seconds
-5. Cryptographically random 24-byte base64url nonce
+5. Cryptographically random 24-byte base64url nonce (exactly 32 unpadded base64url characters; the server rejects other lengths)
 6. Base64url SHA-256 digest of the exact HTTP request body bytes; an empty body uses the SHA-256 digest of zero bytes
 
 ECDSA P-256 / SHA-256 signature is base64url-encoded 64-byte IEEE-P1363. Headers: `X-PFCC-Device`, `X-PFCC-Timestamp`, `X-PFCC-Nonce`, `X-PFCC-Body-SHA256`, `X-PFCC-Signature`.
 
-The server verifies WordPress login, active device ownership by the current user, a five-minute timestamp window, exact raw-body digest and ECDSA signature. It inserts the nonce into a table with a unique (device_id, nonce_value) key after signature verification and before the REST handler runs. A duplicate insert is rejected, including concurrent replay attempts. A daily WP-Cron task removes expired nonce rows.
+The server verifies WordPress login, active device ownership by the current user, a five-minute timestamp window, exactly 24 decoded nonce bytes, exact raw-body digest and ECDSA signature. It inserts the nonce into a table with a unique (device_id, nonce_value) key after signature verification and before the REST handler runs. A duplicate insert is rejected, including concurrent replay attempts. A daily WP-Cron task removes expired nonce rows.
 
 ## Browser behavior
 
