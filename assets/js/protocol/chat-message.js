@@ -49,7 +49,7 @@
 		if (typeof text !== 'string' || text.length === 0) {
 			throw new TypeError('Chat Protocol text content must be a non-empty string.');
 		}
-		const provider = cryptoProvider || (typeof globalThis !== 'undefined' ? globalThis.crypto : null);
+		const provider = arguments.length > 1 ? cryptoProvider : (typeof globalThis !== 'undefined' ? globalThis.crypto : null);
 		return {
 			event: 'x.msg.new',
 			msgId: createMessageId(provider),
