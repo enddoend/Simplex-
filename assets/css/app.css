@@ -174,3 +174,60 @@
 	min-height: 1.5em;
 	color: var(--pfcc-muted);
 }
+
+
+.pfcc-vault {
+	margin-top: 1.5rem;
+}
+
+.pfcc-vault-form {
+	display: grid;
+	gap: .85rem;
+	max-width: 520px;
+}
+
+.pfcc-vault-form label {
+	display: grid;
+	gap: .4rem;
+	color: var(--pfcc-text);
+	font-weight: 600;
+}
+
+.pfcc-vault-form input {
+	width: 100%;
+	padding: .8rem .95rem;
+	border: 1px solid var(--pfcc-border);
+	border-radius: 10px;
+	background: var(--pfcc-black);
+	color: var(--pfcc-text);
+	font: inherit;
+}
+
+.pfcc-vault-form input:focus {
+	outline: 2px solid var(--pfcc-gold);
+	outline-offset: 2px;
+}
+
+.pfcc-vault-form button,
+.pfcc-vault-lock {
+	justify-self: start;
+	min-height: 42px;
+	padding: .65rem 1.1rem;
+	border: 1px solid var(--pfcc-gold);
+	border-radius: 999px;
+	background: var(--pfcc-gold);
+	color: var(--pfcc-black);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.pfcc-vault-form button:disabled {
+	opacity: .6;
+	cursor: wait;
+}
+
+.pfcc-vault-status {
+	color: var(--pfcc-muted);
+	line-height: 1.6;
+}
