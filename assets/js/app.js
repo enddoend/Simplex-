@@ -313,9 +313,11 @@
 		lock.hidden = true;
 		let store;
 		let browserCapabilities;
+		let lifecycle = null;
 		let creating = false;
 
 		function showLocked(message) {
+			if (lifecycle && !lifecycle.isLocked()) lifecycle.lock('manual');
 			const deviceManager = section.querySelector('.pfcc-device-manager');
 			if (deviceManager) deviceManager.remove();
 			form.hidden = false;
@@ -329,6 +331,7 @@
 		}
 
 		function showUnlocked() {
+			if (lifecycle) lifecycle.unlock();
 			form.hidden = true;
 			lock.hidden = false;
 			status.textContent = browserCapabilities && !browserCapabilities.ratchetCoordinationReady
@@ -344,7 +347,24 @@
 			if (!window.PFCCBrowserCapabilities) {
 				throw new Error('Browser security diagnostics are unavailable. Reload the page or update the plugin.');
 			}
+			if (!window.PFCCVaultLifecycle || !currentUserId) {
+				throw new Error('Account-scoped vault lifecycle controls are unavailable. Reload the page or sign in again.');
+			}
 			browserCapabilities = window.PFCCBrowserCapabilities.requireVaultSupport(window);
+			lifecycle = window.PFCCVaultLifecycle.create({
+				accountId: currentUserId,
+				onLock: (reason) => {
+					const messages = {
+						'idle-timeout': 'Vault panel locked after inactivity. Enter your passphrase to continue.',
+						'page-hidden': 'Vault panel locked because this page became hidden.',
+						'pagehide': 'Vault panel locked as this page was closed or navigated away from.',
+						'another-tab-locked': 'Vault panel locked because another tab locked this account vault.',
+						'manual': 'Vault panel closed.'
+					};
+					showLocked(messages[reason] || 'Vault panel locked.');
+				}
+			});
+			lifecycle.start();
 			if (!browserCapabilities.ratchetCoordinationReady) {
 				intro.textContent += ' This browser does not support Web Locks; future SimpleX ratchet operations will be disabled here to prevent cross-tab state races.';
 			}
