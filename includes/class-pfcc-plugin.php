@@ -21,6 +21,12 @@ final class PFCC_Plugin {
 	 */
 	public function register_hooks() {
 		add_action( 'rest_api_init', array( new PFCC_REST(), 'register_routes' ) );
+		$applications = new PFCC_Applications( $GLOBALS['wpdb'] );
+		$applications_rest = new PFCC_Applications_REST( $applications );
+		add_action( 'rest_api_init', array( $applications_rest, 'register_routes' ) );
+		$applications_admin = new PFCC_Applications_Admin( $applications );
+		add_action( 'admin_menu', array( $applications_admin, 'register_menu' ) );
+		add_shortcode( 'pf_cc_creator_application', array( $this, 'render_application_form' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_shortcode( 'pf_cc_encrypted_chat', array( $this, 'render_chat_shell' ) );
 		add_shortcode( 'pf_cc_creators', array( $this, 'render_directory' ) );
@@ -87,6 +93,27 @@ final class PFCC_Plugin {
 		return '<section class="pfcc-app pfcc-directory" data-pfcc-app="directory" aria-live="polite">'
 			. '<p class="pfcc-loading">' . esc_html__( 'Loading Creators…', 'pf-cc-encrypted-chat' ) . '</p>'
 			. '</section>';
+	}
+
+	/**
+	 * Render the Creator application form.
+	 *
+	 * @return string
+	 */
+	public function render_application_form() {
+		if ( ! is_user_logged_in() ) {
+			return '<p>' . esc_html__( 'Please log in to apply as a Creator.', 'pf-cc-encrypted-chat' ) . '</p>';
+		}
+		wp_enqueue_style( 'pfcc-app' );
+		wp_enqueue_script( 'pfcc-app' );
+		return '<section class="pfcc-app" data-pfcc-application-form="1">'
+			. '<h2>' . esc_html__( 'Apply to become a Creator', 'pf-cc-encrypted-chat' ) . '</h2>'
+			. '<form class="pfcc-application-form">'
+			. '<label>' . esc_html__( 'Public Creator name', 'pf-cc-encrypted-chat' ) . '<input name="proposed_name" type="text" minlength="2" maxlength="80" required></label>'
+			. '<label>' . esc_html__( 'Description', 'pf-cc-encrypted-chat' ) . '<textarea name="description" maxlength="1000" rows="5"></textarea></label>'
+			. '<button type="submit">' . esc_html__( 'Submit application', 'pf-cc-encrypted-chat' ) . '</button>'
+			. '<p class="pfcc-application-status" role="status" aria-live="polite"></p>'
+			. '</form></section>';
 	}
 
 	/**
