@@ -130,8 +130,31 @@
 		}
 	}
 
+	async function loadApplicationState(rootNode) {
+		const form = rootNode.querySelector('.pfcc-application-form');
+		if (!form) return;
+		const status = form.querySelector('.pfcc-application-status');
+		const button = form.querySelector('button[type="submit"]');
+		try {
+			const result = await api('creator-applications/me');
+			const application = result.application;
+			if (!application) return;
+			if (application.status === 'pending') {
+				status.textContent = 'Your application is awaiting administrator review.';
+				button.disabled = true;
+			} else {
+				status.textContent = 'Your latest application status: ' + String(application.status);
+			}
+		} catch (error) {
+			status.textContent = 'Application status could not be loaded.';
+		}
+	}
+
 	function bootApplicationForms() {
-		document.querySelectorAll('[data-pfcc-application-form] form').forEach((form) => {
+		document.querySelectorAll('[data-pfcc-application-form]').forEach((rootNode) => {
+			loadApplicationState(rootNode);
+			const form = rootNode.querySelector('form');
+			if (!form) return;
 			form.addEventListener('submit', (event) => {
 				event.preventDefault();
 				submitApplication(form);
