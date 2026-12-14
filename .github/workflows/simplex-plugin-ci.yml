@@ -1,0 +1,78 @@
+name: SimpleX WordPress Plugin CI
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "**/*.php"
+      - "**/*.js"
+      - "**/*.css"
+      - "composer.json"
+      - "composer.lock"
+      - "phpunit.xml*"
+      - "package.json"
+      - "package-lock.json"
+      - ".github/workflows/simplex-plugin-ci.yml"
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simplex-plugin-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php-lint:
+    name: PHP syntax (PHP ${{ matrix.php }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.2", "8.3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Require a WordPress plugin entry point
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -t entries < <(grep -RIl --include='*.php' -E '^[[:space:]]*\*[[:space:]]*Plugin Name:' . --exclude-dir=.git || true)
+          if [ "${#entries[@]}" -eq 0 ]; then
+            echo "::error::No WordPress plugin header found. Add the standalone SimpleX plugin entry file."
+            exit 1
+          fi
+          printf 'Plugin entry candidate: %s\n' "${entries[@]}"
+      - name: Lint PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find . -path './.git' -prune -o -type f -name '*.php' -print0)
+          test "${#files[@]}" -gt 0
+          for file in "${files[@]}"; do php -l "$file"; done
+
+  static-checks:
+    name: JavaScript and repository checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check JavaScript syntax when files exist
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find . -path './.git' -prune -o -type f -name '*.js' -print0)
+          for file in "${files[@]}"; do
+            echo "Checking $file"
+            node --check "$file"
+          done
+          echo "Checked ${#files[@]} JavaScript files."
+      - name: Check patch whitespace
+        run: git diff --check
