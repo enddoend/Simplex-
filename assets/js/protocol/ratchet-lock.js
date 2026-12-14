@@ -7,8 +7,7 @@
   'use strict';
 
   function validateContactId(contactId) {
-    if (typeof contactId !== 'string' || contactId.length < 1 || contactId.length > 128 ||
-        /[\u0000-\u001F\u007F]/.test(contactId)) {
+    if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(contactId)) {
       throw new TypeError('Invalid contact identifier for ratchet locking.');
     }
   }
