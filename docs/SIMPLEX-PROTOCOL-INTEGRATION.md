@@ -54,7 +54,7 @@ The small codec in `assets/js/protocol/chat-message.js` only constructs this sch
 
 ## Browser-local vault
 
-A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. An encrypted IndexedDB repository now persists these envelopes locally. Its metadata listing returns only record IDs and timestamps. Backup/recovery, passphrase-change workflow, multi-tab coordination and lifecycle handling remain to be implemented.
+A separate helper at `assets/js/storage/vault-crypto.js` encrypts JSON records for local-at-rest protection with Web Crypto (PBKDF2-HMAC-SHA-256 and AES-256-GCM). It is deliberately not a SimpleX protocol implementation and must not be used to wrap, replace or alter SimpleX wire-protocol cryptography. An encrypted IndexedDB repository now persists these envelopes locally. Its metadata listing returns only record IDs and timestamps. The dashboard includes a first-use initialization and passphrase-verification panel, but does not retain the passphrase after verification or create a SimpleX identity. Existing encrypted records without the vault check marker are not overwritten. Backup/recovery, passphrase-change workflow, session-key management, multi-tab coordination and lifecycle handling remain to be implemented.
 
 ## Implementation gates
 
