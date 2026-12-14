@@ -30,6 +30,14 @@
   }
 
   class ProtocolRepository {
+    static async unlock(vaultStore, passphrase) {
+      if (!vaultStore || typeof vaultStore.unlockProtocolStore !== 'function') {
+        throw new TypeError('A PFCCVaultStore with protocol session support is required.');
+      }
+      const sessionStore = await vaultStore.unlockProtocolStore(passphrase);
+      return new ProtocolRepository({ store: sessionStore });
+    }
+
     constructor(options) {
       const settings = options || {};
       if (!settings.store || typeof settings.store.get !== 'function' ||
