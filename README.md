@@ -52,7 +52,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Administrator can view the pending Creator application queue; approval/rejection and exact RCP level validation are not implemented yet.
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
-- Identity vault, encrypted IndexedDB repository, backup and recovery UX.
+- Identity vault IndexedDB repository, backup and recovery UX.
 - Complete official-compatible SimpleX browser agent, secure WSS transport, invitations and interoperable messaging.
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
@@ -63,7 +63,8 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
 - The official `simplex-chat/simplexmq-js` project has been inspected as an upstream candidate. The reviewed source is an experimental SMP client/transport, not a complete browser Chat Agent; its current `ws://` transport URL is unsuitable for HTTPS pages, and the reviewed source does not demonstrate the required Agent Protocol, Chat Protocol lifecycle or PQDR coverage.
 - The upstream source assessment and decision not to vendor it prematurely are documented in `docs/SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md`.
-- Five Node unit tests cover the message shape, compact encoding, text validation and secure random provider requirement.
+- A separate browser vault crypto helper encrypts local JSON records with Web Crypto PBKDF2-HMAC-SHA-256 and AES-256-GCM. This is at-rest encryption only, not SimpleX protocol cryptography. Six Node tests cover round-trip, fresh salt/IV, wrong passphrase, record binding, tamper detection and parameter validation.
+- Five Node unit tests cover the Chat Protocol message helper.
 
 ## Security boundary
 
@@ -73,7 +74,7 @@ Do not treat the current dashboard, REST endpoints or CI syntax checks as eviden
 
 ## CI
 
-GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs the protocol codec's Node test suite and verifies the repository contains a WordPress plugin entry point. These are baseline checks, not functional or security tests.
+GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs the protocol codec and vault crypto Node test suites and verifies the repository contains a WordPress plugin entry point. These are baseline checks, not functional or security tests.
 
 ## Development history ported from the ChatGPT design work
 
