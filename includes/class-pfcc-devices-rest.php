@@ -17,6 +17,11 @@ final class PFCC_Devices_REST {
 	}
 
 	public function register_routes() {
+		register_rest_route( PFCC_REST_NAMESPACE, '/devices', array(
+			'methods' => WP_REST_Server::READABLE,
+			'callback' => array( $this, 'list_devices' ),
+			'permission_callback' => array( $this, 'require_login' ),
+		) );
 		register_rest_route( PFCC_REST_NAMESPACE, '/devices/challenge', array(
 			'methods' => WP_REST_Server::CREATABLE,
 			'callback' => array( $this, 'challenge' ),
@@ -93,6 +98,12 @@ final class PFCC_Devices_REST {
 		$point = "\x04" . $x . $y;
 		$spki = hex2bin( '3059301306072A8648CE3D020106082A8648CE3D030107034200' ) . $point;
 		return "-----BEGIN PUBLIC KEY-----\n" . chunk_split( base64_encode( $spki ), 64, "\n" ) . "-----END PUBLIC KEY-----";
+	}
+
+	public function list_devices() {
+		$table = $this->db->prefix . 'pfcc_devices';
+		$rows = $this->db->get_results( $this->db->prepare( "SELECT id, device_uuid, status, created_at, last_seen_at, revoked_at FROM {$table} WHERE user_id = %d ORDER BY created_at DESC LIMIT 100", get_current_user_id() ), ARRAY_A );
+		return rest_ensure_response( array( 'items' => is_array( $rows ) ? $rows : array() ) );
 	}
 
 	public function challenge( $request ) {
