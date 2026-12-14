@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-compatible, end-to-end encrypted one-to-one chat product.
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product.
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -44,7 +44,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - A Creator maps to one exact Restrict Content Pro membership level. A Subscriber must hold an active membership for that exact Creator level.
 - A user may be both a Creator and a Subscriber.
 - Membership expiry blocks this WordPress chat interface; it must not delete local identity material, contacts or history.
-- The plugin must not invent protocol APIs or cryptographic primitives. A real, interoperable and reviewed browser engine must be selected before messaging is enabled.
+- The plugin must use the official SimpleX protocol semantics and a compatible upstream implementation; it must not invent protocol APIs or cryptographic primitives.
 
 ## Not implemented yet
 
@@ -53,7 +53,7 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 - Contact request/approve/reject/revoke lifecycle with exact membership enforcement.
 - Device challenge and P-256 signed-request registration.
 - Identity vault, encrypted IndexedDB repository, backup and recovery UX.
-- SimpleX invitation exchange and a real browser-compatible SimpleX engine.
+- Complete official-compatible SimpleX browser agent, secure WSS transport, invitations and interoperable messaging.
 - Encrypted message outbox, delivery receipt verification, reconnect logic and cross-tab coordination.
 - WordPress integration tests, browser tests, security review and release packaging.
 
@@ -61,6 +61,8 @@ The account endpoint uses WordPress cookie authentication and the REST nonce sup
 
 - A minimal Chat Protocol `x.msg.new` text-event codec exists at `assets/js/protocol/chat-message.js`; it creates the 12-byte base64url message ID and compact JSON shape only. It does not encrypt or transmit.
 - Protocol layer boundaries and implementation gates are documented in `docs/SIMPLEX-PROTOCOL-INTEGRATION.md`.
+- The official `simplex-chat/simplexmq-js` project has been inspected as an upstream candidate. The reviewed source is an experimental SMP client/transport, not a complete browser Chat Agent; its current `ws://` transport URL is unsuitable for HTTPS pages, and the reviewed source does not demonstrate the required Agent Protocol, Chat Protocol lifecycle or PQDR coverage.
+- The upstream source assessment and decision not to vendor it prematurely are documented in `docs/SIMPLEX-UPSTREAM-IMPLEMENTATION-REVIEW.md`.
 - Five Node unit tests cover the message shape, compact encoding, text validation and secure random provider requirement.
 
 ## Security boundary
