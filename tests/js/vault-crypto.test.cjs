@@ -11,6 +11,7 @@ test('seals and opens a JSON vault record', async () => {
   assert.equal(envelope.version, 1);
   assert.equal(envelope.kdf.iterations, 600000);
   assert.deepEqual(await vault.openRecord('identity/main', envelope, passphrase, webcrypto), value);
+});
 
 test('creates a non-exportable key session from the vault check record', async () => {
   const check = { purpose: 'pfcc-vault-check', version: 1 };
@@ -35,8 +36,7 @@ test('session records are bound to their record ID and session salt', async () =
   session.close();
   otherSession.close();
 });
-
-});
+ 
 
 test('uses a fresh salt and IV for every sealed record', async () => {
   const first = await vault.sealRecord('identity/main', { x: 1 }, passphrase, webcrypto);
