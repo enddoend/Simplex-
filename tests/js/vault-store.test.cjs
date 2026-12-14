@@ -98,6 +98,7 @@ test('persists only encrypted envelopes and restores values after reopening', as
   assert.equal(rows[0].id, 'identity/main');
   assert.equal('privateLabel' in rows[0], false);
   assert.deepEqual(await store.get('identity/main', passphrase), { privateLabel: 'local secret' });
+});
 
 test('unlocks an in-memory protocol store without retaining the passphrase', async () => {
   const store = new VaultStore({
@@ -134,8 +135,7 @@ test('protocol session cannot overwrite or delete the vault check record', async
   await assert.rejects(session.delete('vault/check'), /immutable/);
   await session.close();
 });
-
-});
+ 
 
 test('does not expose decrypted records in the metadata listing', async () => {
   const store = new VaultStore({
