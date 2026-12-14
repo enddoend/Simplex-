@@ -151,6 +151,9 @@
 				const isCreator = Number(contact.creator_user_id) === currentUserId;
 				const otherParty = isCreator ? 'Subscriber #' + contact.subscriber_user_id : (contact.display_name || 'Creator');
 				row.append(element('h3', '', otherParty), element('p', 'pfcc-muted', 'Status: ' + contact.status));
+				if (contact.status === 'approved') {
+					row.append(element('p', contact.can_access_chat ? 'pfcc-notice' : 'pfcc-notice pfcc-notice-error', contact.can_access_chat ? 'Membership verified. Chat access can be enabled when the SimpleX engine is connected.' : 'Chat access is blocked: the required Creator membership is not currently active.'));
+				}
 				const actions = element('div', 'pfcc-pagination');
 				const choices = contact.status === 'requested'
 					? (isCreator ? [['approve', 'Approve'], ['reject', 'Reject']] : [['cancel', 'Cancel request']])
