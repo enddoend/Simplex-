@@ -1,0 +1,59 @@
+# SimpleX protocol integration notes
+
+This document records the protocol boundary for pF CC Encrypted Chat. It is based on the official specifications linked below. It is not a claim that the plugin already implements the SimpleX stack.
+
+## Normative references
+
+- [SimpleX Chat Protocol](https://github.com/simplex-chat/simplex-chat/blob/stable/docs/protocol/simplex-chat.md)
+- [SimpleX Chat Protocol JTD schema](https://github.com/simplex-chat/simplex-chat/blob/stable/docs/protocol/simplex-chat.schema.json)
+- [SimpleX Messaging Protocol (SMP)](https://github.com/simplex-chat/simplexmq/blob/master/protocol/simplex-messaging.md)
+- [SMP Agent Protocol](https://github.com/simplex-chat/simplexmq/blob/master/protocol/agent-protocol.md)
+- [Post-quantum Double Ratchet (PQDR)](https://github.com/simplex-chat/simplexmq/blob/master/protocol/pqdr.md)
+- [SMP security and threat model](https://github.com/simplex-chat/simplexmq/blob/master/protocol/security.md)
+
+Upstream protocol documents evolve. Before release, record the exact upstream commit/revision implemented and run interoperability tests against a compatible reference client.
+
+## Protocol layers
+
+The integration must preserve the separation between these layers:
+
+1. **Chat Protocol**: application-level events such as `x.contact`, `x.info`, `x.msg.new`, `x.msg.update` and `x.msg.del`. The JSON message schema is defined by the upstream JTD schema.
+2. **SMP Agent Protocol**: duplex connection lifecycle, invitation/join handshake, queue management, delivery sequencing, message integrity and end-to-end ratchet management. The documented API includes operations such as `createConnection`, `joinConnection`, `allowConnection`, `sendMessage`, `ackMessage` and `subscribeConnection`; the protocol document explicitly says the API list is informational and the exact API is implementation-specific.
+3. **SMP**: unidirectional queues, router command authorization, encrypted message envelopes and transport security.
+4. **Cryptographic state**: per-connection key agreement and ratcheting. The agent specification describes an additional post-quantum Double Ratchet layer (PQDR) and separate per-queue encryption. This state must be owned by the trusted client-side agent implementation.
+
+A Chat Protocol JSON object is **not encrypted by itself**. Serializing an `x.msg.new` event does not provide confidentiality, authenticity, replay protection, forward secrecy or post-quantum security.
+
+## Browser security boundary
+
+The SMP Agent Protocol states that its API does not provide security between the agent and client; the reference model assumes the agent executes in a trusted, secure environment. For this product, the agent and its persistent cryptographic state therefore must remain in the browser trust boundary. WordPress must not proxy plaintext Chat Protocol payloads or hold private keys, ratchet state, invitation secrets or decrypted history.
+
+This also means a compromised WordPress origin can serve malicious JavaScript that steals plaintext or keys. Browser-side encryption does not defend against an actively compromised application origin. Production deployment needs a documented origin/script supply-chain threat model, strict CSP, minimal third-party scripts and a reproducible, reviewed client build.
+
+## Chat Protocol text message shape
+
+A new text chat item uses the application-level event shape:
+
+```json
+{"event":"x.msg.new","msgId":"<12-byte-base64url>","params":{"content":{"type":"text","text":"hello"}}}
+```
+
+The `msgId` is 12 cryptographically random bytes encoded as unpadded base64url. The message object is application plaintext intended to be passed to a conforming local agent API. It must never be posted to a WordPress endpoint.
+
+The small codec in `assets/js/protocol/chat-message.js` only constructs this schema-shaped object. It does not encrypt, authenticate, ratchet, queue, transmit or persist it.
+
+## Implementation gates
+
+Do not enable the chat UI until all gates are met:
+
+- Select a browser-native agent implementation with a documented, compatible API and a compatible license.
+- Prove SMP router transport compatibility (including WSS if browser WebSocket transport is required); do not assume public SMP relays support WSS.
+- Verify Chat Protocol version and JTD schema compatibility with a reference SimpleX client.
+- Demonstrate invitation, handshake, bidirectional messaging, queue rotation, reconnect, acknowledgements and ratchet resynchronization.
+- Verify PQDR support and negotiated downgrade/upgrade behavior; do not silently fall back to weaker crypto.
+- Store agent state and local chat history in an encrypted browser database; define backup/recovery and multi-tab locking.
+- Add protocol test vectors, fuzzing of untrusted inbound events, interoperability tests and an independent security review.
+
+## Current status
+
+The plugin currently has no SimpleX agent, no SMP transport, no cryptographic ratchet and no end-to-end messaging. The Chat Protocol codec is a schema helper only. WordPress endpoints remain account/application functions and must not become a message transport.
