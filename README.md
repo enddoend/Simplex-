@@ -67,6 +67,10 @@ A ratchet update and its retry/outbox record can be submitted together with `put
 
 **Important limitations:** legacy records created by the original passphrase-per-record API are not transparently migrated into this session format; they remain readable through the original vault API. The session is currently a single-tab primitive, not a cross-tab ratchet lock. The UI does not yet keep an agent session alive or apply visibility/idle lock policy, and the repository is not connected to a live SimpleX transport or chat UI.
 
+### Cross-tab ratchet lock primitive
+
+Version 0.14.0 also adds `assets/js/protocol/ratchet-lock.js` as `PFCCRatchetLock`. It uses the browser Web Locks API to request an exclusive lock for a contact for the entire async operation. Contact identifiers are SHA-256 hashed before being used as lock names, so raw contact IDs are not placed in the browser lock namespace. The helper uses `ifAvailable` and fails closed if another tab owns the lock or if Web Locks is unsupported; it does not silently fall back to an unsafe localStorage mutex. The script is registered as a dashboard dependency, but no ratchet engine currently invokes it. The future agent must hold this lock across state read, ratchet transition, atomic state+outbox persistence and queue handoff.
+
 ## SimpleX protocol work completed so far
 
 - A minimal Chat Protocol `x.msg.new` text-event codec exists at `assets/js/protocol/chat-message.js`; it creates the 12-byte base64url message ID and compact JSON shape only. It does not encrypt or transmit.
