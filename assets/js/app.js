@@ -36,9 +36,10 @@
 		try {
 			const check = await store.get('vault/check', passphrase);
 			if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) throw new Error('The local vault passphrase is incorrect.');
-			const records = await store.list();
-			const keyRecord = records.find((record) => record.id.startsWith('device/p256/'));
-			if (!keyRecord) throw new Error('Register this browser under Trusted browsers before sending contact requests.');
+			const [records, deviceResponse] = await Promise.all([store.list(), api('devices')]);
+			const activeIds = new Set((deviceResponse.items || []).filter((device) => device.status === 'active').map((device) => String(device.device_uuid).toLowerCase()));
+			const keyRecord = records.find((record) => record.id.startsWith('device/p256/') && activeIds.has(record.id.slice('device/p256/'.length).toLowerCase()));
+			if (!keyRecord) throw new Error('Register this browser under Trusted browsers before sending contact requests. A revoked or other-account device key cannot authorize this action.');
 			const deviceUuid = keyRecord.id.slice('device/p256/'.length);
 			const body = JSON.stringify(value || {});
 			const signed = await window.PFCCDeviceClient.signRequest({ store, passphrase, deviceUuid, method: 'POST', route: '/pfcc/v1/' + path, body });
