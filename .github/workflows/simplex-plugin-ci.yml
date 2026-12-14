@@ -15,6 +15,7 @@ on:
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/simplex-plugin-ci.yml"
+      - ".github/workflows/package-plugin.yml"
   pull_request:
     branches: [main]
   workflow_dispatch:
