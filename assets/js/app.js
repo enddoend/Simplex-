@@ -2,6 +2,7 @@
 	'use strict';
 
 	const config = window.PFCCConfig || {};
+	const currentUserId = Number(config.userId) || 0;
 	const root = typeof config.restRoot === 'string' ? config.restRoot : '';
 
 	function apiUrl(path) {
@@ -129,6 +130,56 @@
 		});
 		rootNode.replaceChildren(heading, intro, searchForm, summary, list, pagination);
 		await load(1, '');
+	}
+
+	async function renderContacts(rootNode) {
+		const section = element('section', 'pfcc-card');
+		section.append(element('h2', '', 'Contact requests'));
+		const list = element('div', '');
+		section.append(list);
+		try {
+			const result = await api('contacts');
+			const items = Array.isArray(result.items) ? result.items : [];
+			if (!items.length) {
+				list.append(element('p', 'pfcc-muted', 'No contact requests or active relationships yet.'));
+			}
+			items.forEach((contact) => {
+				const row = element('article', 'pfcc-card');
+				const isCreator = Number(contact.creator_user_id) === currentUserId;
+				const otherParty = isCreator ? 'Subscriber #' + contact.subscriber_user_id : (contact.display_name || 'Creator');
+				row.append(element('h3', '', otherParty), element('p', 'pfcc-muted', 'Status: ' + contact.status));
+				const actions = element('div', 'pfcc-pagination');
+				const choices = contact.status === 'requested'
+					? (isCreator ? [['approve', 'Approve'], ['reject', 'Reject']] : [['cancel', 'Cancel request']])
+					: (isCreator && contact.status === 'approved' ? [['revoke', 'Revoke contact']] : []);
+				choices.forEach(([decision, label]) => {
+					const button = element('button', 'pfcc-page-button', label);
+					button.type = 'button';
+					button.addEventListener('click', async () => {
+						button.disabled = true;
+						try {
+							const response = await fetch(apiUrl('contacts/' + Number(contact.id) + '/transition'), {
+								method: 'POST', credentials: 'same-origin',
+								headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '' },
+								body: JSON.stringify({ decision })
+							});
+							const payload = await response.json().catch(() => ({}));
+							if (!response.ok) throw new Error(payload.message || 'The contact action failed.');
+							await renderContacts(rootNode);
+						} catch (error) {
+							button.disabled = false;
+							row.append(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'The contact action failed.'));
+						}
+					});
+					actions.append(button);
+				});
+				row.append(actions);
+				list.append(row);
+			});
+		} catch (error) {
+			list.append(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'Contact requests could not be loaded.'));
+		}
+		rootNode.append(section);
 	}
 
 	async function renderLocalVault(rootNode) {
@@ -269,6 +320,7 @@
 
 		rootNode.replaceChildren(header, grid, note, link);
 		renderLocalVault(rootNode);
+		renderContacts(rootNode);
 	}
 
 	async function submitApplication(form) {
