@@ -112,9 +112,16 @@ final class PFCC_Devices_REST {
 			return new WP_Error( 'pfcc_invalid_device', __( 'A valid device UUID is required.', 'pf-cc-encrypted-chat' ), array( 'status' => 400 ) );
 		}
 		$user_id = get_current_user_id();
+		$rate_key = 'pfcc_device_ch_rate_' . $user_id;
+		$rate_count = (int) get_transient( $rate_key );
+		if ( $rate_count >= 20 ) {
+			return new WP_Error( 'pfcc_device_rate_limited', __( 'Too many device challenges. Please try again later.', 'pf-cc-encrypted-chat' ), array( 'status' => 429 ) );
+		}
+		set_transient( $rate_key, $rate_count + 1, 10 * MINUTE_IN_SECONDS );
 		$challenge = rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' );
 		$key = 'pfcc_device_ch_' . hash( 'sha256', $user_id . ':' . $uuid );
-		set_transient( $key, $challenge, 5 * MINUTE_IN_SECONDS );
+		delete_option( $key );
+		add_option( $key, array( 'value' => $challenge, 'expires' => time() + 300 ), '', false );
 		return rest_ensure_response( array( 'challenge' => $challenge, 'expires_in' => 300, 'signed_message' => $challenge . "\n" . $uuid ) );
 	}
 
@@ -128,10 +135,15 @@ final class PFCC_Devices_REST {
 		}
 		$user_id = get_current_user_id();
 		$key = 'pfcc_device_ch_' . hash( 'sha256', $user_id . ':' . $uuid );
-		$challenge = get_transient( $key );
-		if ( ! is_string( $challenge ) || '' === $challenge ) {
+		$challenge_record = get_option( $key );
+		if ( ! is_array( $challenge_record ) || empty( $challenge_record['value'] ) || empty( $challenge_record['expires'] ) || (int) $challenge_record['expires'] < time() ) {
+			delete_option( $key );
 			return new WP_Error( 'pfcc_challenge_expired', __( 'Request a new device challenge and try again.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
 		}
+		if ( ! delete_option( $key ) ) {
+			return new WP_Error( 'pfcc_challenge_replayed', __( 'This device challenge has already been used. Request a new challenge.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
+		}
+		$challenge = (string) $challenge_record['value'];
 		$public_pem = $this->public_key_from_jwk( $jwk );
 		$der_signature = $this->raw_signature_to_der( $signature );
 		if ( false === $public_pem || false === $der_signature ) {
@@ -141,7 +153,6 @@ final class PFCC_Devices_REST {
 		if ( false === $public_key || 1 !== openssl_verify( $challenge . "\n" . $uuid, $der_signature, $public_key, OPENSSL_ALGO_SHA256 ) ) {
 			return new WP_Error( 'pfcc_device_signature_failed', __( 'The device signature could not be verified.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
 		}
-		delete_transient( $key );
 		$table = $this->db->prefix . 'pfcc_devices';
 		$existing = $this->db->get_row( $this->db->prepare( "SELECT id, user_id, status FROM {$table} WHERE device_uuid = %s LIMIT 1", $uuid ), ARRAY_A );
 		$now = current_time( 'mysql', true );
