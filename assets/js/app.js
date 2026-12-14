@@ -28,6 +28,31 @@
 		return payload;
 	}
 
+	async function signedApiPost(path, value) {
+		if (!window.PFCCVaultStore || !window.PFCCDeviceClient) throw new Error('Device signing components are unavailable. Reload the page and try again.');
+		const passphrase = window.prompt('Enter your local vault passphrase to authorize this contact action.');
+		if (!passphrase) throw new Error('The contact action was cancelled.');
+		const store = new window.PFCCVaultStore.VaultStore();
+		try {
+			const check = await store.get('vault/check', passphrase);
+			if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) throw new Error('The local vault passphrase is incorrect.');
+			const records = await store.list();
+			const keyRecord = records.find((record) => record.id.startsWith('device/p256/'));
+			if (!keyRecord) throw new Error('Register this browser under Trusted browsers before sending contact requests.');
+			const deviceUuid = keyRecord.id.slice('device/p256/'.length);
+			const body = JSON.stringify(value || {});
+			const signed = await window.PFCCDeviceClient.signRequest({ store, passphrase, deviceUuid, method: 'POST', route: '/pfcc/v1/' + path, body });
+			const response = await fetch(apiUrl(path), {
+				method: 'POST', credentials: 'same-origin',
+				headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '', ...signed.headers },
+				body: signed.body
+			});
+			const payload = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(payload.message || 'The signed request could not be completed.');
+			return payload;
+		} finally { store.close(); }
+	}
+
 	function element(tag, className, text) {
 		const node = document.createElement(tag);
 		if (className) node.className = className;
@@ -90,13 +115,7 @@
 							requestButton.disabled = true;
 							feedback.textContent = 'Sending request…';
 							try {
-								const response = await fetch(apiUrl('contacts'), {
-									method: 'POST', credentials: 'same-origin',
-									headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '' },
-									body: JSON.stringify({ creator_id: Number(creator.id) })
-								});
-								const payload = await response.json().catch(() => ({}));
-								if (!response.ok) throw new Error(payload.message || 'The request could not be sent.');
+								await signedApiPost('contacts', { creator_id: Number(creator.id) });
 								feedback.textContent = 'Request sent. The Creator must approve it.';
 							} catch (error) {
 								feedback.textContent = error.message || 'The request could not be sent.';
@@ -164,13 +183,7 @@
 					button.addEventListener('click', async () => {
 						button.disabled = true;
 						try {
-							const response = await fetch(apiUrl('contacts/' + Number(contact.id) + '/transition'), {
-								method: 'POST', credentials: 'same-origin',
-								headers: { 'Accept': 'application/json', 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce || '' },
-								body: JSON.stringify({ decision })
-							});
-							const payload = await response.json().catch(() => ({}));
-							if (!response.ok) throw new Error(payload.message || 'The contact action failed.');
+							await signedApiPost('contacts/' + Number(contact.id) + '/transition', { decision });
 							await renderContacts(rootNode);
 						} catch (error) {
 							button.disabled = false;
