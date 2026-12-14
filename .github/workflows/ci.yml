@@ -1,0 +1,79 @@
+name: SimpleX Plugin CI
+
+on:
+  push:
+    branches: [main, "develop/**", "release/**"]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: simplex-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  php:
+    name: PHP ${{ matrix.php }} syntax
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.1", "8.2", "8.3"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - name: Lint PHP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mapfile -d '' files < <(find . -path './.git' -prune -o -type f -name '*.php' -print0)
+          test "${#files[@]}" -gt 0
+          for file in "${files[@]}"; do php -l "$file"; done
+
+  javascript:
+    name: JavaScript syntax
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          while IFS= read -r -d '' file; do
+            node --check "$file"
+          done < <(find . -path './.git' -prune -o -type f -name '*.js' -print0)
+
+  package:
+    name: Build installable plugin ZIP
+    runs-on: ubuntu-latest
+    needs: [php, javascript]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate plugin entry point
+        run: |
+          test -f pf-cc-encrypted-chat.php
+          grep -q "Plugin Name: pF CC Encrypted Chat" pf-cc-encrypted-chat.php
+      - name: Build plugin ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          zip -qr dist/pfcc-encrypted-chat.zip \
+            pf-cc-encrypted-chat.php includes assets readme.txt \
+            -x '*/.DS_Store' '*/tests/*' '*/node_modules/*'
+          unzip -t dist/pfcc-encrypted-chat.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pfcc-encrypted-chat
+          path: dist/pfcc-encrypted-chat.zip
+          if-no-files-found: error
+          retention-days: 14
