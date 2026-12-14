@@ -76,7 +76,7 @@ Do not treat the current dashboard, REST endpoints or CI syntax checks as eviden
 
 ## CI
 
-GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs 22 Node tests for the protocol codec, vault crypto/storage, device enrollment and request signing, and runs `tests/php/device-auth-test.php` on each PHP version. The PHP verifier tests exercise a valid P-256 signature, nonce replay rejection, body tampering, expired requests, route substitution and invalid signatures. These focused tests cover the verifier in isolation; they are not a full WordPress/RCP integration test or an independent security audit.
+GitHub Actions checks PHP syntax on PHP 8.1, 8.2 and 8.3, checks JavaScript syntax with Node 20, runs 22 Node tests for the protocol codec, vault crypto/storage, device enrollment and request signing, and runs `tests/php/device-auth-test.php` on each PHP version. The PHP verifier tests exercise a valid P-256 signature, nonce replay rejection, short nonce rejection, revoked-device rejection, body tampering, expired requests, route substitution and invalid signatures. These focused tests cover the verifier in isolation; they are not a full WordPress/RCP integration test or an independent security audit.
 
 ## Development history ported from the ChatGPT design work
 
