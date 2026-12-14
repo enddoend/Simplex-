@@ -76,29 +76,66 @@
     }
 
     async put(id, value, passphrase) {
-      validateId(id);
-      const envelope = await this.vaultCrypto.sealRecord(id, value, passphrase, this.crypto);
-      const database = await this.open();
-      const transaction = database.transaction(STORE, 'readwrite');
-      const done = transactionDone(transaction);
-      transaction.objectStore(STORE).put({
-        id,
-        envelope,
-        updatedAt: new Date().toISOString()
-      });
-      await done;
+      await this.putMany([{ id, value }], passphrase);
       return { id };
     }
 
+    // Encrypt every value before opening the IndexedDB transaction, then commit
+    // all envelopes in one read-write transaction. This is required when a
+    // protocol operation advances ratchet state and persists its retry packet.
+    async putMany(records, passphrase) {
+      if (!Array.isArray(records) || records.length < 1 || records.length > 1000) {
+        throw new TypeError('Vault batch must contain between 1 and 1000 records.');
+      }
+      const seen = new Set();
+      const timestamp = new Date().toISOString();
+      const prepared = await Promise.all(records.map(async (record) => {
+        if (!record || typeof record !== 'object') throw new TypeError('Vault batch record is invalid.');
+        validateId(record.id);
+        if (seen.has(record.id)) throw new TypeError('Vault batch contains duplicate record IDs.');
+        seen.add(record.id);
+        return {
+          id: record.id,
+          envelope: await this.vaultCrypto.sealRecord(record.id, record.value, passphrase, this.crypto),
+          updatedAt: timestamp
+        };
+      }));
+      const database = await this.open();
+      const transaction = database.transaction(STORE, 'readwrite');
+      const done = transactionDone(transaction);
+      const objectStore = transaction.objectStore(STORE);
+      prepared.forEach((record) => objectStore.put(record));
+      await done;
+      return prepared.map((record) => ({ id: record.id }));
+    }
+
     async get(id, passphrase) {
-      validateId(id);
+      const values = await this.getMany([id], passphrase);
+      return values[0].value;
+    }
+
+    async getMany(ids, passphrase) {
+      if (!Array.isArray(ids) || ids.length > 1000) {
+        throw new TypeError('Vault read batch must contain no more than 1000 record IDs.');
+      }
+      const seen = new Set();
+      ids.forEach((id) => {
+        validateId(id);
+        if (seen.has(id)) throw new TypeError('Vault read batch contains duplicate record IDs.');
+        seen.add(id);
+      });
       const database = await this.open();
       const transaction = database.transaction(STORE, 'readonly');
       const done = transactionDone(transaction);
-      const record = await requestResult(transaction.objectStore(STORE).get(id));
+      const objectStore = transaction.objectStore(STORE);
+      const records = await Promise.all(ids.map((id) => requestResult(objectStore.get(id))));
       await done;
-      if (!record) return null;
-      return this.vaultCrypto.openRecord(id, record.envelope, passphrase, this.crypto);
+      return Promise.all(ids.map(async (id, index) => ({
+        id,
+        value: records[index]
+          ? await this.vaultCrypto.openRecord(id, records[index].envelope, passphrase, this.crypto)
+          : null
+      })));
     }
 
     async list() {
@@ -114,11 +151,24 @@
     }
 
     async delete(id) {
-      validateId(id);
+      await this.deleteMany([id]);
+    }
+
+    async deleteMany(ids) {
+      if (!Array.isArray(ids) || ids.length < 1 || ids.length > 1000) {
+        throw new TypeError('Vault delete batch must contain between 1 and 1000 record IDs.');
+      }
+      const seen = new Set();
+      ids.forEach((id) => {
+        validateId(id);
+        if (seen.has(id)) throw new TypeError('Vault delete batch contains duplicate record IDs.');
+        seen.add(id);
+      });
       const database = await this.open();
       const transaction = database.transaction(STORE, 'readwrite');
       const done = transactionDone(transaction);
-      transaction.objectStore(STORE).delete(id);
+      const objectStore = transaction.objectStore(STORE);
+      ids.forEach((id) => objectStore.delete(id));
       await done;
     }
 
