@@ -18,11 +18,7 @@ This review evaluates official upstream source code for a browser-only integrati
 
 The official `simplex-chat/simplexmq-js` repository is a genuine upstream project, but its own README describes it as under construction: “SimpleXMQ - JavaScript SMP protocol client and agent”.
 
-The reviewed `v5` tree has Git tree SHA:
-
-`ca6ef4562532cac0b1027d67436704152f3b7c37`
-
-Its package metadata identifies version `0.0.1`, license `AGPL-3.0-only`, TypeScript source, and a small set of SMP-level modules (client, transport, protocol, parser, queue and crypto). The `src/index.ts` entry point in this tree is empty.
+The reviewed `v5` tree has Git tree SHA `ca6ef4562532cac0b1027d67436704152f3b7c37`. Its package metadata identifies version `0.0.1`, license `AGPL-3.0-only`, TypeScript source, and a small set of SMP-level modules. The `src/index.ts` entry point in this tree is empty.
 
 ### What it demonstrates
 
@@ -51,6 +47,12 @@ Do not vendor or enable `simplexmq-js` as the product's chat engine yet. Keep it
 - completing an AGPL-3.0 compliance review and independent security review.
 
 The official Haskell `simplexmq` repository remains the reference implementation for SMP and SMP Agent. The official SimpleX Chat repository remains the reference application for Chat Protocol behavior. A browser port must preserve those normative protocol semantics; it must not invent a parallel wire protocol.
+
+## Local browser vault work
+
+The plugin now has a standalone Web Crypto helper at `assets/js/storage/vault-crypto.js` for encrypting arbitrary local JSON records at rest. It uses PBKDF2-HMAC-SHA-256 (600,000 iterations) to derive a non-extractable AES-256-GCM key, a fresh 16-byte salt and 12-byte IV per record, and record-ID-bound authenticated additional data. It enforces a 12-character minimum passphrase and a 2 MiB record limit.
+
+This helper is **local storage encryption only**. It is not part of the SimpleX wire protocol, does not create SimpleX identities or ratchet keys, and is not a substitute for SimpleX E2EE. It does not yet provide IndexedDB persistence, passphrase change, recovery or key backup. Browser memory cannot guarantee zeroization of passphrases or plaintext.
 
 ## Product boundary retained
 
