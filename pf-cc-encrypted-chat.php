@@ -22,6 +22,9 @@ define( 'PFCC_REST_NAMESPACE', 'pfcc/v1' );
 
 require_once PFCC_PATH . 'includes/class-pfcc-database.php';
 require_once PFCC_PATH . 'includes/class-pfcc-membership.php';
+require_once PFCC_PATH . 'includes/class-pfcc-applications.php';
+require_once PFCC_PATH . 'includes/class-pfcc-applications-rest.php';
+require_once PFCC_PATH . 'includes/class-pfcc-applications-admin.php';
 require_once PFCC_PATH . 'includes/class-pfcc-rest.php';
 require_once PFCC_PATH . 'includes/class-pfcc-plugin.php';
 
