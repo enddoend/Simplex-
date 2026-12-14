@@ -62,3 +62,21 @@ This helper is **local storage encryption only**. It is not part of the SimpleX 
 - No plaintext chat event, private key, ratchet state, invitation secret or decrypted history may be sent to WordPress.
 - A membership expiry can block the WordPress UI and new authorized actions; it cannot revoke or erase an already established SimpleX connection at the relay/network layer.
 - No chat UI may claim messaging is active until the full engine passes the gates above.
+
+## Additional source-level findings (2026-12-14)
+
+The `v5` branch currently resolves to commit `ca6ef4562532cac0b1027d67436704152f3b7c37` (tree `97b7fbfcff50bca62be1e0f5216d73a4698275ff`). This is an old, explicitly experimental snapshot; it must not be confused with a current supported SDK. The package metadata at that revision says version `0.0.1` and `AGPL-3.0-only`.
+
+The source review confirms a useful but narrow distinction:
+
+- `WSTransport` uses the browser's native `WebSocket` API and accepts a URL.
+- `SMPTransport.connect` itself constructs `ws://<host>:<port>` (default port 80), so the public SMP client path is not usable from an HTTPS page as-is.
+- The SMP transport handshake obtains the server public key and only validates its SHA-256 fingerprint when a `keyHash` value is supplied. A browser integration must require and verify the expected server fingerprint; it must never silently omit that check.
+- The code negotiates an SMP transport version and uses RSA-OAEP to establish per-session AES-GCM transport keys. These are transport-layer mechanisms, not evidence of the SimpleX Agent Protocol's connection-level Double Ratchet or PQDR.
+- `SMPClient` exposes low-level queue operations (NEW, SUB, KEY, SEND, ACK, OFF, DEL). These primitives do not by themselves implement the agent's duplex connection lifecycle, invitation semantics, ratchet state, contact model or Chat Protocol events.
+
+### Browser transport decision
+
+Do not merely replace `ws://` with `wss://` in a local fork and declare it secure. A deployable browser path needs a documented WSS endpoint that faithfully transports the SMP byte stream to a compatible SMP server, plus verified server identity/fingerprint handling, version negotiation, reconnect and backpressure behavior. The official SMP server's documented transport is TLS over TCP; a WebSocket-to-SMP gateway would be an additional transport component and must be reviewed and tested as such. It must not terminate or inspect application plaintext, and it must not weaken the SMP server authentication model.
+
+**Current engineering decision:** keep `simplexmq-js` as a source of protocol research and possible low-level SMP reference code only. Do not bundle it, fork it into production, or expose a "Connect" button until the transport bridge and complete official-compatible agent/crypto layers are implemented and interoperability-tested. The current plugin remains intentionally messaging-disabled.
