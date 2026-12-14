@@ -17,11 +17,15 @@ final class PFCC_Applications_REST {
 	/** @var PFCC_Applications */
 	private $applications;
 
+	/** @var PFCC_Device_Auth */
+	private $device_auth;
+
 	/**
 	 * @param PFCC_Applications $applications Application service.
 	 */
-	public function __construct( $applications ) {
+	public function __construct( $applications, $device_auth ) {
 		$this->applications = $applications;
+		$this->device_auth = $device_auth;
 	}
 
 	/**
@@ -36,7 +40,7 @@ final class PFCC_Applications_REST {
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
 				'callback'            => array( $this, 'submit' ),
-				'permission_callback' => array( $this, 'require_login' ),
+				'permission_callback' => array( $this, 'require_signed_device' ),
 				'args'                => array(
 					'proposed_name' => array(
 						'required'          => true,
@@ -73,6 +77,20 @@ final class PFCC_Applications_REST {
 			return new WP_Error( 'pfcc_login_required', __( 'Please log in.', 'pf-cc-encrypted-chat' ), array( 'status' => 401 ) );
 		}
 		return true;
+	}
+
+	/**
+	 * Require a logged-in account and a valid signature from an active device.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return bool|WP_Error
+	 */
+	public function require_signed_device( $request ) {
+		$login = $this->require_login();
+		if ( is_wp_error( $login ) ) {
+			return $login;
+		}
+		return $this->device_auth->verify( $request );
 	}
 
 	/**
