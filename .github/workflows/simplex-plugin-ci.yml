@@ -76,7 +76,7 @@ jobs:
             node --check "$file"
           done
           echo "Checked ${#files[@]} JavaScript files."
-      - name: Run protocol codec unit tests
+      - name: Run JavaScript unit tests
         run: node --test tests/js/*.test.cjs
       - name: Check patch whitespace
         run: git diff --check
