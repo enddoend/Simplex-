@@ -131,4 +131,124 @@ final class PFCC_Applications {
 		);
 		return is_array( $rows ) ? $rows : array();
 	}
+
+	/**
+	 * Approve or reject a pending application.
+	 *
+	 * Approval is fail-closed: the selected RCP membership level must exist
+	 * through the installed Restrict Content Pro API before a Creator is made active.
+	 *
+	 * @param int    $application_id Application ID.
+	 * @param string $decision       approve or reject.
+	 * @param int    $level_id       RCP membership level ID for approval.
+	 * @param int    $reviewer_id    Administrator user ID.
+	 * @return true|WP_Error
+	 */
+	public function review( $application_id, $decision, $level_id, $reviewer_id ) {
+		$application_id = absint( $application_id );
+		$level_id       = absint( $level_id );
+		$reviewer_id    = absint( $reviewer_id );
+
+		if ( ! $application_id || ! $reviewer_id || ! in_array( $decision, array( 'approve', 'reject' ), true ) ) {
+			return new WP_Error( 'pfcc_invalid_review', __( 'The review request is invalid.', 'pf-cc-encrypted-chat' ) );
+		}
+
+		if ( 'approve' === $decision ) {
+			if ( ! $level_id || ! function_exists( 'rcp_get_membership_level' ) ) {
+				return new WP_Error( 'pfcc_rcp_unavailable', __( 'Approval requires Restrict Content Pro and a valid membership level.', 'pf-cc-encrypted-chat' ) );
+			}
+
+			try {
+				$level = rcp_get_membership_level( $level_id );
+			} catch ( Throwable $error ) {
+				$level = false;
+			}
+
+			if ( ! is_object( $level ) ) {
+				return new WP_Error( 'pfcc_invalid_rcp_level', __( 'The selected RCP membership level could not be verified. No changes were made.', 'pf-cc-encrypted-chat' ) );
+			}
+		}
+
+		$applications_table = $this->db->prefix . 'pfcc_applications';
+		$creators_table     = $this->db->prefix . 'pfcc_creators';
+		$application        = $this->db->get_row(
+			$this->db->prepare(
+				"SELECT id, user_id, proposed_name, description FROM {$applications_table} WHERE id = %d AND status = 'pending' LIMIT 1",
+				$application_id
+			),
+			ARRAY_A
+		);
+
+		if ( ! $application ) {
+			return new WP_Error( 'pfcc_application_not_pending', __( 'This application is no longer pending.', 'pf-cc-encrypted-chat' ) );
+		}
+
+		$this->db->query( 'START TRANSACTION' );
+		$now = current_time( 'mysql', true );
+
+		if ( 'approve' === $decision ) {
+			$existing_creator = $this->db->get_var(
+				$this->db->prepare( "SELECT id FROM {$creators_table} WHERE user_id = %d LIMIT 1", (int) $application['user_id'] )
+			);
+
+			if ( $existing_creator ) {
+				$creator_result = $this->db->update(
+					$creators_table,
+					array(
+						'membership_level_id' => $level_id,
+						'display_name'        => $application['proposed_name'],
+						'description'         => $application['description'],
+						'status'              => 'active',
+						'updated_at'          => $now,
+					),
+					array( 'user_id' => (int) $application['user_id'] ),
+					array( '%d', '%s', '%s', '%s', '%s' ),
+					array( '%d' )
+				);
+			} else {
+				$creator_result = $this->db->insert(
+					$creators_table,
+					array(
+						'user_id'             => (int) $application['user_id'],
+						'membership_level_id' => $level_id,
+						'display_name'        => $application['proposed_name'],
+						'description'         => $application['description'],
+						'status'              => 'active',
+						'created_at'          => $now,
+						'updated_at'          => $now,
+					),
+					array( '%d', '%d', '%s', '%s', '%s', '%s', '%s' )
+				);
+			}
+
+			if ( false === $creator_result ) {
+				$this->db->query( 'ROLLBACK' );
+				return new WP_Error( 'pfcc_creator_save_failed', __( 'The Creator profile could not be saved. The application remains pending.', 'pf-cc-encrypted-chat' ) );
+			}
+		}
+
+		$new_status = 'approve' === $decision ? 'approved' : 'rejected';
+		$updated = $this->db->update(
+			$applications_table,
+			array(
+				'status'          => $new_status,
+				'pending_user_id' => null,
+				'reviewed_by'     => $reviewer_id,
+				'reviewed_at'     => $now,
+				'updated_at'      => $now,
+			),
+			array( 'id' => $application_id, 'status' => 'pending' ),
+			array( '%s', '%d', '%d', '%s', '%s' ),
+			array( '%d', '%s' )
+		);
+
+		if ( 1 !== (int) $updated ) {
+			$this->db->query( 'ROLLBACK' );
+			return new WP_Error( 'pfcc_review_race', __( 'The application changed during review. Refresh the page and try again.', 'pf-cc-encrypted-chat' ) );
+		}
+
+		$this->db->query( 'COMMIT' );
+		return true;
+	}
+
 }
