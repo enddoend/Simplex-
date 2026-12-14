@@ -77,7 +77,7 @@ final class PFCC_Applications {
 
 		if ( false === $inserted ) {
 			// The unique nullable pending_user_id index is the concurrency guard.
-			if ( 'Duplicate entry' === substr( (string) $this->db->last_error, 0, 14 ) ) {
+			if ( false !== strpos( (string) $this->db->last_error, 'Duplicate entry' ) ) {
 				return new WP_Error( 'pfcc_application_pending', __( 'You already have a pending Creator application.', 'pf-cc-encrypted-chat' ), array( 'status' => 409 ) );
 			}
 			return new WP_Error( 'pfcc_application_save_failed', __( 'The application could not be saved.', 'pf-cc-encrypted-chat' ), array( 'status' => 500 ) );
