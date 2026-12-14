@@ -124,6 +124,58 @@ test('supports deletion and returns null for missing records', async () => {
   assert.deepEqual(await store.list(), []);
 });
 
+test('commits multiple encrypted protocol records in one vault transaction', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.putMany([
+    { id: 'contact/alice', value: { state: 'active' } },
+    { id: 'ratchet/alice', value: { sendCounter: 7, chainKey: 'secret' } },
+    { id: 'queue/alice/out', value: { queueId: 'opaque-id' } }
+  ], passphrase);
+
+  const values = await store.getMany([
+    'contact/alice',
+    'ratchet/alice',
+    'queue/alice/out'
+  ], passphrase);
+  assert.deepEqual(values.map((row) => row.value), [
+    { state: 'active' },
+    { sendCounter: 7, chainKey: 'secret' },
+    { queueId: 'opaque-id' }
+  ]);
+  assert.equal((await store.list()).length, 3);
+});
+
+test('rejects duplicate IDs in a batch before writing anything', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await assert.rejects(store.putMany([
+    { id: 'ratchet/alice', value: { counter: 1 } },
+    { id: 'ratchet/alice', value: { counter: 2 } }
+  ], passphrase), /duplicate record IDs/);
+  assert.deepEqual(await store.list(), []);
+});
+
+test('deletes multiple records in one vault transaction', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.putMany([
+    { id: 'contact/alice', value: { state: 'active' } },
+    { id: 'ratchet/alice', value: { counter: 1 } }
+  ], passphrase);
+  await store.deleteMany(['contact/alice', 'ratchet/alice']);
+  assert.deepEqual(await store.list(), []);
+});
+
 test('rejects invalid identifiers and missing browser primitives', async () => {
   assert.throws(() => new VaultStore({}), /IndexedDB, Web Crypto/);
   const store = new VaultStore({
