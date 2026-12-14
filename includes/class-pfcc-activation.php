@@ -27,6 +27,31 @@ final class PFCC_Activation {
 		if ( $saved_id ) {
 			$saved_page = get_post( $saved_id );
 			if ( $saved_page && 'page' === $saved_page->post_type && 'trash' !== $saved_page->post_status ) {
+				$needs_update = (
+					'VIP CHAT' !== $saved_page->post_title ||
+					! has_shortcode( $saved_page->post_content, 'pf_cc_encrypted_chat' ) ||
+					'publish' !== $saved_page->post_status
+				);
+				if ( $needs_update ) {
+					$content = $saved_page->post_content;
+					if ( ! has_shortcode( $content, 'pf_cc_encrypted_chat' ) ) {
+						$content = trim( $content . "\\n\\n[pf_cc_encrypted_chat]" );
+					}
+					$updated = wp_update_post(
+						array(
+							'ID'           => $saved_id,
+							'post_title'   => 'VIP CHAT',
+							'post_content' => $content,
+							'post_status'  => 'publish',
+						),
+						true
+					);
+					if ( is_wp_error( $updated ) ) {
+						self::store_notice( $updated->get_error_message() );
+						return;
+					}
+				}
+				delete_option( self::NOTICE_OPTION );
 				return;
 			}
 		}
