@@ -10,6 +10,7 @@ class WP_Error {
 	public $code; public $message; public $data;
 	public function __construct( $code, $message = '', $data = array() ) { $this->code = $code; $this->message = $message; $this->data = $data; }
 }
+function __( $message, $domain = null ) { return $message; }
 function is_user_logged_in() { return true; }
 function get_current_user_id() { return 77; }
 function current_time( $type, $gmt = false ) { return gmdate( 'Y-m-d H:i:s' ); }
