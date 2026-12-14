@@ -2,7 +2,7 @@ name: SimpleX WordPress Plugin CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/chat-build-import]
     paths:
       - "**/*.php"
       - "**/*.js"
