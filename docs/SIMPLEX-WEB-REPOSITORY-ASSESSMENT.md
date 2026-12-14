@@ -14,6 +14,18 @@ However, it is **not the official SimpleX agent implementation** and must not be
 
 The repository reports a live Firefox-to-Owl Native path for browser-to-native text and file-invitation sending. That is meaningful interoperability evidence, but it is not proof of full protocol parity, complete two-way interoperability, PQDR, or production security. The project's own docs list remaining live receive/receipt/file-receive coverage and upstream-certified protocol vectors as outstanding.
 
+## Additional source-level findings
+
+The deeper source review identifies two hard blockers against the current pF CC requirements:
+
+- `src/browser-simplex-store.mjs` is synchronous and writes JSON records through a caller-provided Storage-like API. Its own comments explicitly say browser deployments can pass `localStorage`. The records include queue, contact, ratchet and pending-task state; there is no encryption layer in this store.
+- `src/session-store.js` stores drafts, recent message text and upload rows as JSON in browser storage. It explicitly says it does not store keys, but it does store message continuity data in plaintext. This must not be used for private chat history under our requirements.
+- The default adapter creates `createBrowserSimplexStore()` without supplying an encrypted backend. The adapter therefore does not meet our encrypted-at-rest requirement by default.
+- A simple wrapper around IndexedDB is not a drop-in fix: the current store API is synchronous, while IndexedDB and WebCrypto are asynchronous. Meeting our requirement likely needs an asynchronous encrypted repository contract and changes throughout the contact client, scheduler and adapter, or a carefully designed in-memory decrypted cache backed by an async encrypted persistence layer.
+- `src/browser-simplex-agent.mjs` explicitly rejects native E2E versions >= 3 when PQ KEM parameters are supplied, with the error “native PQ ratchet params are not implemented yet”. This is direct source evidence that the current native path is not PQDR-complete.
+- The README and `docs/LIVE_INTEROP.md` distinguish the live browser-to-Owl send path from deterministic tests for Owl-to-browser receive and receipt generation. Live two-way native interoperability is therefore not yet established.
+- The Haskell/WASM status document says its WASM modules currently cover only a small chat-state core and smoke tests, not the SimpleX protocol or cryptographic agent. It cannot currently be used as an official Haskell agent compiled for the browser.
+
 ## What appears useful
 
 - Framework-free browser UI and embeddable integration surface.
