@@ -62,6 +62,109 @@
 		});
 	}
 
+
+	async function renderLocalVault(rootNode) {
+		const section = element('section', 'pfcc-card pfcc-vault');
+		const heading = element('h2', '', 'Local encrypted vault');
+		const intro = element('p', 'pfcc-muted', 'Create a separate passphrase for encrypted data stored in this browser. This is not your WordPress password and does not create a SimpleX identity.');
+		const status = element('p', 'pfcc-vault-status', 'Checking local browser storage…');
+		const form = element('form', 'pfcc-vault-form');
+		const passphraseLabel = element('label', '', 'Vault passphrase');
+		const passphrase = element('input');
+		passphrase.type = 'password';
+		passphrase.name = 'passphrase';
+		passphrase.minLength = 12;
+		passphrase.required = true;
+		passphrase.autocomplete = 'current-password';
+		passphraseLabel.append(passphrase);
+		const confirmLabel = element('label', '', 'Confirm passphrase');
+		const confirmation = element('input');
+		confirmation.type = 'password';
+		confirmation.name = 'confirm';
+		confirmation.minLength = 12;
+		confirmation.required = true;
+		confirmation.autocomplete = 'new-password';
+		confirmLabel.append(confirmation);
+		const submit = element('button', '', 'Unlock vault');
+		submit.type = 'submit';
+		const lock = element('button', 'pfcc-vault-lock', 'Lock vault');
+		lock.type = 'button';
+		lock.hidden = true;
+		let store;
+		let unlockedPassphrase = null;
+		let creating = false;
+
+		function showLocked(message) {
+			unlockedPassphrase = null;
+			form.hidden = false;
+			confirmation.hidden = !creating;
+			confirmLabel.hidden = !creating;
+			submit.textContent = creating ? 'Create local vault' : 'Unlock vault';
+			lock.hidden = true;
+			passphrase.value = '';
+			confirmation.value = '';
+			status.textContent = message || (creating ? 'Choose a strong passphrase of at least 12 characters.' : 'Enter your local vault passphrase to unlock it in this tab.');
+		}
+
+		function showUnlocked() {
+			form.hidden = true;
+			lock.hidden = false;
+			status.textContent = 'Vault unlocked in this tab. Your passphrase is held only in page memory; lock it before leaving a shared device. No SimpleX identity or network connection has been created.';
+		}
+
+		try {
+			if (!window.PFCCVaultStore || !window.PFCCVaultCrypto) {
+				throw new Error('Local vault components are unavailable.');
+			}
+			store = new window.PFCCVaultStore.VaultStore();
+			const records = await store.list();
+			creating = !records.some((record) => record.id === 'vault/check');
+			confirmation.hidden = !creating;
+			confirmLabel.hidden = !creating;
+			submit.textContent = creating ? 'Create local vault' : 'Unlock vault';
+			status.textContent = creating ? 'Choose a separate passphrase to initialize encrypted local storage.' : 'Enter your local vault passphrase to unlock this browser vault.';
+		} catch (error) {
+			form.hidden = true;
+			status.textContent = error.message || 'Local encrypted storage is unavailable in this browser.';
+		}
+
+		form.append(passphraseLabel, confirmLabel, submit);
+		lock.addEventListener('click', () => showLocked('Vault locked in this tab.'));
+		form.addEventListener('submit', async (event) => {
+			event.preventDefault();
+			const value = passphrase.value;
+			if (value.length < 12) {
+				status.textContent = 'Use a passphrase with at least 12 characters.';
+				return;
+			}
+			submit.disabled = true;
+			status.textContent = creating ? 'Creating encrypted local vault…' : 'Unlocking local vault…';
+			try {
+				if (creating) {
+					if (value !== confirmation.value) {
+						throw new Error('The passphrases do not match.');
+					}
+					await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, value);
+				} else {
+					const check = await store.get('vault/check', value);
+					if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) {
+						throw new Error('The local vault check record is missing or invalid.');
+					}
+				}
+				unlockedPassphrase = value;
+				passphrase.value = '';
+				confirmation.value = '';
+				showUnlocked();
+			} catch (error) {
+				status.textContent = error.message || 'The local vault could not be unlocked.';
+			} finally {
+				submit.disabled = false;
+			}
+		});
+		section.append(heading, intro, status, form, lock);
+		rootNode.append(section);
+	}
+
 	async function renderDashboard(rootNode) {
 		rootNode.replaceChildren(element('p', 'pfcc-loading', 'Loading your workspace…'));
 		const [me, status] = await Promise.all([api('me'), api('status')]);
@@ -95,6 +198,7 @@
 		});
 
 		rootNode.replaceChildren(header, grid, note, link);
+		renderLocalVault(rootNode);
 	}
 
 	async function submitApplication(form) {
