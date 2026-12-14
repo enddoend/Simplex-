@@ -120,3 +120,57 @@
 .pfcc-admin .widefat th {
 	width: 38%;
 }
+
+
+.pfcc-application-form {
+	display: grid;
+	gap: 1rem;
+	max-width: 680px;
+}
+
+.pfcc-application-form label {
+	display: grid;
+	gap: .45rem;
+	color: var(--pfcc-text);
+	font-weight: 600;
+}
+
+.pfcc-application-form input,
+.pfcc-application-form textarea {
+	width: 100%;
+	padding: .85rem 1rem;
+	border: 1px solid var(--pfcc-border);
+	border-radius: 10px;
+	background: var(--pfcc-panel);
+	color: var(--pfcc-text);
+	font: inherit;
+}
+
+.pfcc-application-form input:focus,
+.pfcc-application-form textarea:focus {
+	outline: 2px solid var(--pfcc-gold);
+	outline-offset: 2px;
+}
+
+.pfcc-application-form button {
+	justify-self: start;
+	min-height: 44px;
+	padding: .7rem 1.2rem;
+	border: 1px solid var(--pfcc-gold);
+	border-radius: 999px;
+	background: var(--pfcc-gold);
+	color: var(--pfcc-black);
+	font: inherit;
+	font-weight: 700;
+	cursor: pointer;
+}
+
+.pfcc-application-form button:disabled {
+	opacity: .6;
+	cursor: wait;
+}
+
+.pfcc-application-status {
+	min-height: 1.5em;
+	color: var(--pfcc-muted);
+}
