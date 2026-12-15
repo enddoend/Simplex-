@@ -1,0 +1,122 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSimpleXPQDRKEMState = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const MODE = Object.freeze({ DISABLED: 'disabled', AWAITING_PEER: 'awaiting_peer', ACTIVE: 'active' });
+  const HEADER_KEM = Object.freeze({ NONE: 'none', PROPOSED: 'proposed', ACCEPTED: 'accepted' });
+
+  function fail(message) { throw new Error('SimpleX PQDR KEM state: ' + message); }
+
+  function createState(options) {
+    const input = options || {};
+    const mode = input.mode || MODE.DISABLED;
+    if (!Object.values(MODE).includes(mode)) throw new TypeError('Unsupported local PQDR KEM mode.');
+    const pqEnabled = input.pqEnabled !== false;
+    const allowDowngrade = input.allowDowngrade === true;
+    const hasPendingKemPrivateKey = input.hasPendingKemPrivateKey === true;
+    if (mode === MODE.ACTIVE && !hasPendingKemPrivateKey) {
+      throw new TypeError('Active PQDR state requires a pending local KEM private key for the next peer ciphertext.');
+    }
+    if (mode === MODE.AWAITING_PEER && !hasPendingKemPrivateKey) {
+      throw new TypeError('Awaiting-peer PQDR state requires a pending local KEM private key.');
+    }
+    if (mode === MODE.DISABLED && hasPendingKemPrivateKey) {
+      throw new TypeError('Disabled PQDR state cannot retain a pending KEM private key.');
+    }
+    return Object.freeze({ mode, pqEnabled, allowDowngrade, hasPendingKemPrivateKey });
+  }
+
+  function validateHeader(header) {
+    if (!header || typeof header !== 'object') throw new TypeError('An authenticated decoded PQDR header is required.');
+    if (!Object.values(HEADER_KEM).includes(header.kem)) throw new TypeError('Unsupported incoming PQDR KEM header state.');
+    if (header.kem === HEADER_KEM.PROPOSED) {
+      if (!(header.kemEncapsulationKey instanceof Uint8Array) || header.kemEncapsulationKey.length !== 1158 || header.kemCiphertext != null) {
+        throw new TypeError('Proposed PQDR header must contain only a valid SNTRUP761 encapsulation key.');
+      }
+    } else if (header.kem === HEADER_KEM.ACCEPTED) {
+      if (!(header.kemEncapsulationKey instanceof Uint8Array) || header.kemEncapsulationKey.length !== 1158 ||
+          !(header.kemCiphertext instanceof Uint8Array) || header.kemCiphertext.length !== 1039) {
+        throw new TypeError('Accepted PQDR header must contain a valid SNTRUP761 ciphertext and encapsulation key.');
+      }
+    } else if (header.kemEncapsulationKey != null || header.kemCiphertext != null) {
+      throw new TypeError('No-KEM header must not contain KEM material.');
+    }
+  }
+
+  function applyInbound(current, header) {
+    const state = current && Object.isFrozen(current) ? current : createState(current);
+    validateHeader(header);
+
+    if (header.kem === HEADER_KEM.NONE) {
+      if (state.mode !== MODE.DISABLED && !state.allowDowngrade) {
+        fail('unexpected no-KEM header would downgrade an enabled or negotiating PQ session.');
+      }
+      return Object.freeze({
+        state: createState({ mode: MODE.DISABLED, pqEnabled: state.pqEnabled, allowDowngrade: state.allowDowngrade }),
+        action: state.mode === MODE.DISABLED ? 'continue_classical_ratchet' : 'explicitly_disable_pq',
+        requiresKEM: false
+      });
+    }
+
+    if (!state.pqEnabled) fail('peer supplied PQ KEM parameters while local PQ policy is disabled.');
+
+    if (header.kem === HEADER_KEM.PROPOSED) {
+      return Object.freeze({
+        state: createState({
+          mode: MODE.AWAITING_PEER,
+          pqEnabled: true,
+          allowDowngrade: state.allowDowngrade,
+          hasPendingKemPrivateKey: true
+        }),
+        action: 'encapsulate_and_reply_accepted',
+        peerEncapsulationKey: new Uint8Array(header.kemEncapsulationKey),
+        requiresKEM: true
+      });
+    }
+
+    if (!state.hasPendingKemPrivateKey) {
+      fail('accepted header cannot be decapsulated: no matching pending local KEM private key is recorded.');
+    }
+
+    return Object.freeze({
+      state: createState({
+        mode: MODE.ACTIVE,
+        pqEnabled: true,
+        allowDowngrade: state.allowDowngrade,
+        hasPendingKemPrivateKey: true
+      }),
+      action: 'decapsulate_then_advance_hybrid_ratchet',
+      ciphertext: new Uint8Array(header.kemCiphertext),
+      peerEncapsulationKey: new Uint8Array(header.kemEncapsulationKey),
+      requiresKEM: true
+    });
+  }
+
+  function markLocalKemKeyRotated(current) {
+    const state = current && Object.isFrozen(current) ? current : createState(current);
+    if (!state.pqEnabled || state.mode === MODE.DISABLED) fail('cannot rotate a KEM key while PQ mode is disabled.');
+    return createState({
+      mode: state.mode,
+      pqEnabled: state.pqEnabled,
+      allowDowngrade: state.allowDowngrade,
+      hasPendingKemPrivateKey: true
+    });
+  }
+
+  function disableByPolicy(current) {
+    const state = current && Object.isFrozen(current) ? current : createState(current);
+    if (!state.allowDowngrade) fail('PQ disable requires an explicit downgrade policy.');
+    return createState({
+      mode: MODE.DISABLED,
+      pqEnabled: false,
+      allowDowngrade: true,
+      hasPendingKemPrivateKey: false
+    });
+  }
+
+  return Object.freeze({ MODE, HEADER_KEM, createState, applyInbound, markLocalKemKeyRotated, disableByPolicy });
+});
