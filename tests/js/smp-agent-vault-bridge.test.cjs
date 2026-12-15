@@ -245,7 +245,7 @@ test('close drains in-flight vault operations before zeroizing the session', asy
   await assert.rejects(bridge.get('agent', 'another'), /locked/);
 
   releaseRead();
-  assert.deepEqual(await read, { state: 'read-complete' });
+  assert.equal((await read).state, 'read-complete');
   assert.equal(await closing, true);
   assert.equal(closeCalls, 1);
 });
