@@ -61,8 +61,7 @@
         break;
       case 'ratchet_key_received':
         requireAuthenticatedEvent(event);
-        if (state === STATES.AGREED) next = state;
-        else next = STATES.AGREED;
+        next = STATES.AGREED;
         break;
       case 'message_decrypted':
         requireAuthenticatedEvent(event);
