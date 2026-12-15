@@ -96,3 +96,27 @@ test('copies all returned fields and preserves exact command tail bytes', () => 
   assert.deepEqual(decoded.entityId, bytes('queue'));
   assert.deepEqual(decoded.command, bytes('SEND '));
 });
+
+test('rejects accessor-backed and inherited transmission fields without invoking getters', () => {
+  let invoked = false;
+  const fields = { command: bytes('PING') };
+  Object.defineProperty(fields, 'authorization', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  assert.throws(() => codec.encode(fields), /accessor properties/);
+  assert.equal(invoked, false);
+
+  const inherited = Object.create({ command: bytes('PING') });
+  assert.throws(() => codec.encode(inherited), /plain object/);
+});
+
+test('rejects accessor-backed service signature options without invoking getters', () => {
+  let invoked = false;
+  const options = {};
+  Object.defineProperty(options, 'serviceSig', {
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => codec.decode(codec.encode({ command: bytes('PING') }), options), /accessor properties/);
+  assert.equal(invoked, false);
+});
