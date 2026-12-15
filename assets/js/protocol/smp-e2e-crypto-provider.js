@@ -105,12 +105,17 @@
     }
 
     async function call(method, args) {
-      assertReady();
       let finishOperation;
-      const trackedOperation = new Promise((resolve) => { finishOperation = resolve; });
-      activeOperations.add(trackedOperation);
+      let trackedOperation = null;
+      let operationStarted = false;
       let result;
       try {
+        // Validate readiness before registering work, but still enter finally
+        // so wrapper-owned input copies are erased when the provider is locked.
+        assertReady();
+        trackedOperation = new Promise((resolve) => { finishOperation = resolve; });
+        activeOperations.add(trackedOperation);
+        operationStarted = true;
         result = await provider[method].apply(provider, args);
         // A primitive may finish after destroy() has locked the backend. Reject
         // its result and erase any returned key material before it can escape.
@@ -120,16 +125,19 @@
         }
         return result;
       } catch (error) {
+        if (!operationStarted) throw error;
         // Destruction takes precedence over backend errors from an operation
         // that was still pending when the owner locked the provider.
         if (destroyed) throw providerError('backend has been destroyed.');
         throw providerError(method + ' operation failed.');
       } finally {
         // args contains wrapper-owned copies, never the caller's buffers.
-        // Clear those copies before releasing the destruction barrier.
+        // Clear those copies even if readiness validation rejected the call.
         for (const argument of args) wipeLateOutput(argument);
-        activeOperations.delete(trackedOperation);
-        finishOperation();
+        if (trackedOperation) {
+          activeOperations.delete(trackedOperation);
+          finishOperation();
+        }
       }
     }
 
