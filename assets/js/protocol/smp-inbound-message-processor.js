@@ -12,6 +12,7 @@
     const lockManager = settings.lockManager;
     const decryptAndValidate = settings.decryptAndValidate;
     const agentMessageChain = settings.agentMessageChain;
+    const eReadyValidator = settings.eReadyValidator;
     if (!repository || typeof repository.commitInboundRatchetStep !== 'function') {
       throw new TypeError('An encrypted protocol repository with inbound ratchet commit support is required.');
     }
@@ -20,6 +21,9 @@
     }
     if (typeof decryptAndValidate !== 'function') {
       throw new TypeError('A reviewed router decryptor, agent validator and E2EE ratchet processor are required.');
+    }
+    if (!eReadyValidator || typeof eReadyValidator.validate !== 'function') {
+      throw new TypeError('The SimpleX EREADY validator is required.');
     }
     if (!agentMessageChain || typeof agentMessageChain.validateAndHash !== 'function') {
       throw new TypeError('The SimpleX agent message-chain validator is required.');
@@ -39,7 +43,7 @@
         contactId,
         lockManager,
         { messageRecordId: 'msg-' + id, ledgerRecordId: 'ack-' + id },
-        async (ratchetState, storedDelivery, chainState) => {
+        async (ratchetState, storedDelivery, chainState, ratchetSyncState) => {
           if (storedDelivery.messageId !== id) {
             throw new Error('Inbound delivery ID does not match its persisted router message ID.');
           }
@@ -60,11 +64,16 @@
             throw new TypeError('Authenticated decryptor must return nextState, decoded message and parsed agentMessage.');
           }
           const chain = await agentMessageChain.validateAndHash(result.agentMessage, chainState);
-          return {
+          const step = {
             nextState: result.nextState,
             message: result.message,
+            agentMessage: result.agentMessage,
             chainState: { nextMessageId: chain.nextMessageId, previousHash: chain.previousHash, hashAlgorithm: chain.hashAlgorithm }
           };
+          if (result.agentMessage.type === 'ratchet_ready') {
+            step.ereadyCompletion = eReadyValidator.validate(result.agentMessage, ratchetSyncState);
+          }
+          return step;
         }
       );
     }
