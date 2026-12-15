@@ -106,3 +106,114 @@ test('rejects extra custom function descriptor fields', () => {
     customFunctions: [{ name: 'simplex_xor_md5_combine', arity: 2, trusted: true }]
   }), REVISION), /exactly the required fields/);
 });
+
+
+function liveObservations(overrides = {}) {
+  return {
+    sqliteVersion: '3.46.1',
+    cipherVersion: '4.7.0',
+    vfsName: 'pfcc-opfs-v1',
+    pragmas: { ...api.requiredPragmas },
+    compileOptions: ['SQLITE_HAS_CODEC', 'THREADSAFE=1'],
+    customFunctions: [{ name: 'simplex_xor_md5_combine', arity: 2 }],
+    ...overrides
+  };
+}
+
+function admittedProfile() {
+  return api.create(fixture(), REVISION);
+}
+
+test('verifies live SQLite runtime observations against the admitted profile', async () => {
+  const profile = admittedProfile();
+  const result = await api.verifyRuntime(profile, { inspect: async () => liveObservations() });
+  assert.equal(result.verified, true);
+  assert.equal(result.vfsName, 'pfcc-opfs-v1');
+  assert.equal(result.assurance, 'adapter-reported-runtime-observations-not-independent-cryptographic-proof');
+});
+
+test('rejects a runtime inspector without an own data method', async () => {
+  const adapter = {};
+  Object.defineProperty(adapter, 'inspect', { get() { throw new Error('getter executed'); } });
+  await assert.rejects(api.verifyRuntime(admittedProfile(), adapter), /own inspect data method/);
+});
+
+test('rejects thenable objects rather than invoking foreign thenables', async () => {
+  let invoked = false;
+  const adapter = { inspect: () => ({ then() { invoked = true; } }) };
+  await assert.rejects(api.verifyRuntime(admittedProfile(), adapter), /native Promise/);
+  assert.equal(invoked, false);
+});
+
+test('rejects live SQLite version mismatch', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ sqliteVersion: '3.45.0' }) }),
+    /Live SQLite version does not match/
+  );
+});
+
+test('rejects live SQLCipher mismatch', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ cipherVersion: '4.6.0' }) }),
+    /Live SQLCipher version does not match/
+  );
+});
+
+test('rejects live VFS mismatch', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ vfsName: 'unix' }) }),
+    /Live SQLite VFS does not match/
+  );
+});
+
+test('rejects live PRAGMA values that differ from the SimpleX Agent requirements', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ pragmas: { ...api.requiredPragmas, foreign_keys: 0 } }) }),
+    /Live SQLite pragma does not match.*foreign_keys/
+  );
+});
+
+test('rejects live SQLite without codec support', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ compileOptions: ['THREADSAFE=1'] }) }),
+    /does not report SQLCipher codec support/
+  );
+});
+
+test('rejects missing live SimpleX custom SQL function', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => liveObservations({ customFunctions: [] }) }),
+    /missing simplex_xor_md5_combine\/2/
+  );
+});
+
+test('rejects accessor-backed live observations without invoking getters', async () => {
+  const observations = liveObservations();
+  let invoked = false;
+  Object.defineProperty(observations, 'cipherVersion', { get() { invoked = true; return '4.7.0'; } });
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => observations }),
+    /own data property/
+  );
+  assert.equal(invoked, false);
+});
+
+test('rejects extra live observation fields', async () => {
+  await assert.rejects(
+    api.verifyRuntime(admittedProfile(), { inspect: async () => ({ ...liveObservations(), buildClaim: true }) }),
+    /exactly the required fields/
+  );
+});
+
+
+test('rejects a forged profile object that bypasses this module instance admission', async () => {
+  const forged = {
+    ...admittedProfile(),
+    assurance: 'runtime-profile-claims-not-independently-verified'
+  };
+  await assert.rejects(
+    api.verifyRuntime(forged, { inspect: async () => liveObservations() }),
+    /was not admitted by this module instance/
+  );
+});
+
