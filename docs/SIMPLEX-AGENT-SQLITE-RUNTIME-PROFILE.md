@@ -58,3 +58,24 @@ already exists.
 This is a metadata admission module and regression suite only. It does not
 bundle SQLCipher, SQLite, OPFS, a WASM build, a VFS, key derivation, key
 handling, migrations or the SimpleX Agent.
+
+
+## Live runtime introspection gate
+
+The profile module also exposes
+`PFCCSimplexAgentSqliteProfile.verifyRuntime(profile, adapter)`. The adapter
+must provide an own, data-valued `inspect` method returning a native Promise
+of a strict observation object. The gate compares the live-reported SQLite
+version, SQLCipher version, VFS name, required PRAGMAs, codec compile option,
+and registered `simplex_xor_md5_combine/2` function with the admitted profile.
+
+The gate rejects accessors, unexpected fields, sparse/duplicate entries,
+thenable impostors, version drift and missing runtime features. Its result is
+labelled `adapter-reported-runtime-observations-not-independent-cryptographic-proof`.
+
+This is stronger than accepting build-time declarations, but it is still not
+a trusted measurement: the inspector adapter could lie or be compromised.
+The future WASM adapter must source these values from the actual open SQLite
+connection and the build must bind the inspector to the audited binary. The
+gate does not test page encryption, key correctness, OPFS durability, locking,
+WAL behavior, crash recovery or migrations.
