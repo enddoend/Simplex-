@@ -12,6 +12,9 @@
   const SNTRUP761_PUBLIC_KEY_BYTES = 1158;
   const SNTRUP761_CIPHERTEXT_BYTES = 1039;
   const PADDED_HEADER_BYTES = Object.freeze({ legacy: 88, pq: 2310 });
+  // Largest current PQDR plaintext header: accepted KEM state, including both
+  // length-prefixed SNTRUP761 values and the two message counters.
+  const MAX_PLAINTEXT_HEADER_BYTES = 2282;
   const KEM = Object.freeze({ NONE: 'none', PROPOSED: 'proposed', ACCEPTED: 'accepted' });
 
   function bytesOf(value, label) {
@@ -66,7 +69,9 @@
   }
 
   function parse(input) {
-    const bytes = bytesOf(input, 'PQDR plaintext header').slice();
+    const source = bytesOf(input, 'PQDR plaintext header');
+    if (source.length > MAX_PLAINTEXT_HEADER_BYTES) throw new RangeError('PQDR plaintext header exceeds the maximum supported wire size.');
+    const bytes = source.slice();
     if (bytes.length < 2 + 1 + 1 + 8) throw new RangeError('PQDR plaintext header is too short.');
     let offset = 0;
     const maxVersion = readU16(bytes, offset, 'Maximum E2E version'); offset += 2;
@@ -164,6 +169,6 @@
   return Object.freeze({
     parse, encode, parsePadded, encodePadded,
     X448_SPKI_BYTES, KEM, SNTRUP761_PUBLIC_KEY_BYTES, SNTRUP761_CIPHERTEXT_BYTES,
-    PADDED_HEADER_BYTES
+    PADDED_HEADER_BYTES, MAX_PLAINTEXT_HEADER_BYTES
   });
 });
