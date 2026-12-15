@@ -75,10 +75,10 @@ PFCC_Activation::ensure_chat_page();
 $page_id = get_option( PFCC_Activation::PAGE_OPTION );
 $page = get_post( $page_id );
 expect_page( $page && 'page' === $page->post_type, 'activation creates a WordPress page' );
-expect_page( 'Chatten' === $page->post_title, 'page title is Chatten' );
-expect_page( 'publish' === $page->post_status, 'Chatten page is published' );
+expect_page( 'VIP CHAT' === $page->post_title, 'page title is VIP CHAT' );
+expect_page( 'publish' === $page->post_status, 'VIP CHAT page is published' );
 expect_page( '[pf_cc_chat]' === $page->post_content, 'page contains the actual dashboard shortcode' );
-expect_page( 'chatten' === $page->post_name, 'page uses the Chatten slug' );
+expect_page( 'vip-chat' === $page->post_name, 'page uses the VIP CHAT slug' );
 
 PFCC_Activation::ensure_chat_page();
 expect_page( 1 === count( $GLOBALS['pfcc_test_pages'] ), 'repeated activation does not create a duplicate page' );
@@ -90,14 +90,14 @@ $GLOBALS['pfcc_test_pages'] = array(
 		'post_type' => 'page',
 		'post_status' => 'draft',
 		'post_title' => 'Old title',
-		'post_name' => 'chatten',
+		'post_name' => 'vip-chat',
 		'post_content' => '[pf_cc_chat]',
 	),
 );
 PFCC_Activation::ensure_chat_page();
-expect_page( 7 === get_option( PFCC_Activation::PAGE_OPTION ), 'existing Chatten shortcode page is reused' );
+expect_page( 7 === get_option( PFCC_Activation::PAGE_OPTION ), 'existing VIP CHAT shortcode page is reused' );
 expect_page( 'publish' === $GLOBALS['pfcc_test_pages'][7]->post_status, 'matching draft page is published' );
-expect_page( 'Chatten' === $GLOBALS['pfcc_test_pages'][7]->post_title, 'matching page title is normalized' );
+expect_page( 'VIP CHAT' === $GLOBALS['pfcc_test_pages'][7]->post_title, 'matching page title is normalized' );
 
 $GLOBALS['pfcc_test_options'] = array( PFCC_Activation::PAGE_OPTION => 9 );
 $GLOBALS['pfcc_test_pages'] = array(
@@ -105,15 +105,15 @@ $GLOBALS['pfcc_test_pages'] = array(
 		'ID' => 9,
 		'post_type' => 'page',
 		'post_status' => 'draft',
-		'post_title' => 'VIP Chat old',
-		'post_name' => 'chatten',
+		'post_title' => 'Old VIP CHAT title',
+		'post_name' => 'vip-chat',
 		'post_content' => 'Custom introduction retained.',
 	),
 );
 PFCC_Activation::ensure_chat_page();
-expect_page( 'publish' === $GLOBALS['pfcc_test_pages'][9]->post_status, 'saved Chatten page is republished on reactivation' );
-expect_page( 'Chatten' === $GLOBALS['pfcc_test_pages'][9]->post_title, 'saved Chatten page title is repaired' );
-expect_page( false !== strpos( $GLOBALS['pfcc_test_pages'][9]->post_content, 'Custom introduction retained.' ), 'saved Chatten custom content is preserved' );
+expect_page( 'publish' === $GLOBALS['pfcc_test_pages'][9]->post_status, 'saved VIP CHAT page is republished on reactivation' );
+expect_page( 'VIP CHAT' === $GLOBALS['pfcc_test_pages'][9]->post_title, 'saved VIP CHAT page title is repaired' );
+expect_page( false !== strpos( $GLOBALS['pfcc_test_pages'][9]->post_content, 'Custom introduction retained.' ), 'saved VIP CHAT custom content is preserved' );
 expect_page( has_shortcode( $GLOBALS['pfcc_test_pages'][9]->post_content, 'pf_cc_chat' ), 'missing dashboard shortcode is restored on the saved page' );
 
 $GLOBALS['pfcc_test_options'] = array();
@@ -123,14 +123,14 @@ $GLOBALS['pfcc_test_pages'] = array(
 		'post_type' => 'page',
 		'post_status' => 'publish',
 		'post_title' => 'My unrelated page',
-		'post_name' => 'chatten',
+		'post_name' => 'vip-chat',
 		'post_content' => 'Do not overwrite this page.',
 	),
 );
 PFCC_Activation::ensure_chat_page();
 expect_page( 'Do not overwrite this page.' === $GLOBALS['pfcc_test_pages'][8]->post_content, 'an unrelated existing page is not overwritten' );
 $new_id = get_option( PFCC_Activation::PAGE_OPTION );
-expect_page( $new_id && $new_id !== 8, 'a separate Chatten page is created when the slug is occupied' );
+expect_page( $new_id && $new_id !== 8, 'a separate VIP CHAT page is created when the slug is occupied' );
 
 $GLOBALS['pfcc_test_options'] = array();
 $GLOBALS['pfcc_test_pages'] = array();
@@ -143,7 +143,7 @@ $GLOBALS['pfcc_test_pages'] = array();
 $GLOBALS['pfcc_insert_error'] = false;
 PFCC_Activation::maybe_upgrade_chat_page();
 expect_page( get_option( PFCC_Activation::PAGE_SETUP_VERSION_OPTION ) === PFCC_Activation::PAGE_SETUP_VERSION, 'upgrade repair records completion after successful page setup' );
-expect_page( get_post( get_option( PFCC_Activation::PAGE_OPTION ) ) !== null, 'upgrade repair creates Chatten without plugin reactivation' );
+expect_page( get_post( get_option( PFCC_Activation::PAGE_OPTION ) ) !== null, 'upgrade repair creates VIP CHAT without plugin reactivation' );
 
 $GLOBALS['pfcc_test_options'] = array();
 $GLOBALS['pfcc_test_pages'] = array();
