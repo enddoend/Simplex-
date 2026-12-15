@@ -24,7 +24,7 @@
     if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(message.deliveryState)) throw new TypeError('Delivery state is invalid.');
   }
   function recordId(contactId, messageId) {
-    return 'chat/thread/' + contactId + '/' + messageId;
+    return 'simplex/thread/' + contactId + '/' + messageId;
   }
   function toBase64(bytes) {
     let binary = '';
@@ -91,7 +91,7 @@
         seen.add(message.messageId);
       });
       return this.withLock('chat-contact-' + contactId, async () => {
-        const prefix = 'chat/thread/' + contactId + '/';
+        const prefix = 'simplex/thread/' + contactId + '/';
         const rows = (await this.store.list()).filter((row) => row.id.startsWith(prefix));
         const existingIds = new Set(rows.map((row) => row.id.slice(prefix.length)));
         const additions = messages.filter((message) => !existingIds.has(message.messageId));
