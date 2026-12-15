@@ -16,7 +16,7 @@ final class PFCC_Activation {
 
 	const PAGE_OPTION  = 'pfcc_chat_page_id';
 	const PAGE_SETUP_VERSION_OPTION = 'pfcc_chat_page_setup_version';
-	const PAGE_SETUP_VERSION = '1';
+	const PAGE_SETUP_VERSION = '2';
 	const SHORTCODE = 'pf_cc_chat';
 	const NOTICE_OPTION = 'pfcc_activation_page_notice';
 
