@@ -314,9 +314,19 @@
 		let store;
 		let browserCapabilities;
 		let lifecycle = null;
+		let protocolSession = null;
 		let creating = false;
 
+		function closeProtocolSession() {
+			const activeSession = protocolSession;
+			protocolSession = null;
+			if (activeSession && typeof activeSession.close === 'function') {
+				activeSession.close().catch(() => { /* Lock state is already closed locally. */ });
+			}
+		}
+
 		function showLocked(message) {
+			closeProtocolSession();
 			if (lifecycle && !lifecycle.isLocked()) lifecycle.lock('manual');
 			const deviceManager = section.querySelector('.pfcc-device-manager');
 			if (deviceManager) deviceManager.remove();
@@ -340,8 +350,8 @@
 			form.hidden = true;
 			lock.hidden = false;
 			status.textContent = browserCapabilities && !browserCapabilities.ratchetCoordinationReady
-				? 'Vault ready in this tab. Web Locks is unavailable, so future ratchet operations must remain disabled in this browser. No SimpleX identity or network connection has been created.'
-				: 'Vault ready in this tab. The passphrase is requested again for each sensitive vault operation. No SimpleX identity or network connection has been created.';
+				? 'Encrypted vault session is open in this tab. Web Locks is unavailable, so ratchet operations remain disabled. No SimpleX identity or network connection has been created.'
+				: 'Encrypted vault session is open in this tab and will close on timeout, page hiding, navigation, or a lock from another tab. No SimpleX identity or network connection has been created.';
 			if (!section.querySelector('.pfcc-device-manager')) renderDeviceManager(section, store);
 		}
 
@@ -407,12 +417,10 @@
 					}
 					await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, value);
 					creating = false;
-				} else {
-					const check = await store.get('vault/check', value);
-					if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) {
-						throw new Error('The local vault check record is missing or invalid.');
-					}
 				}
+				// Keep decrypted protocol records available only through the vault's
+				// non-extractable in-memory key session. The lifecycle callback closes it.
+				protocolSession = await store.unlockProtocolStore(value);
 				passphrase.value = '';
 				confirmation.value = '';
 				showUnlocked();
