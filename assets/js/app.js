@@ -439,12 +439,17 @@
 		let browserCapabilities;
 		let lifecycle = null;
 		let protocolSession = null;
+		let agentVaultBridge = null;
 		let creating = false;
 
 		function closeProtocolSession() {
+			const activeBridge = agentVaultBridge;
 			const activeSession = protocolSession;
+			agentVaultBridge = null;
 			protocolSession = null;
-			if (activeSession && typeof activeSession.close === 'function') {
+			if (activeBridge && typeof activeBridge.close === 'function') {
+				activeBridge.close().catch(() => { /* The bridge drains admitted operations before closing the key session. */ });
+			} else if (activeSession && typeof activeSession.close === 'function') {
 				activeSession.close().catch(() => { /* Lock state is already closed locally. */ });
 			}
 		}
@@ -553,6 +558,16 @@
 				// Keep decrypted protocol records available only through the vault's
 				// non-extractable in-memory key session. The lifecycle callback closes it.
 				protocolSession = await store.unlockProtocolStore(value);
+				// The Agent bridge owns shutdown of this key-bearing session and
+				// serializes its namespaced records across same-origin tabs.
+				if (window.PFCCSimplexWebLockProvider && window.PFCCSimplexAgentVaultBridge &&
+					browserCapabilities.ratchetCoordinationReady) {
+					const lockProvider = window.PFCCSimplexWebLockProvider.create();
+					agentVaultBridge = window.PFCCSimplexAgentVaultBridge.create({
+						sessionStore: protocolSession,
+						withLock: lockProvider.withLock
+					});
+				}
 				passphrase.value = '';
 				confirmation.value = '';
 				showUnlocked();
