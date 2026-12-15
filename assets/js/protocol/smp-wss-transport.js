@@ -40,7 +40,7 @@
       ? Math.min(Math.max(settings.maxFrameBytes, 1), MAX_FRAME_BYTES)
       : MAX_FRAME_BYTES;
     const connectionTimeoutMs = Number.isInteger(settings.connectionTimeoutMs)
-      ? Math.min(Math.max(settings.connectionTimeoutMs, 1000), 60000)
+      ? Math.min(Math.max(settings.connectionTimeoutMs, 1), 60000)
       : 15000;
     const maxBufferedBytes = Number.isInteger(settings.maxBufferedBytes)
       ? Math.min(Math.max(settings.maxBufferedBytes, 1024), 16 * 1024 * 1024)
