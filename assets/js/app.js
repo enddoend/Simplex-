@@ -202,6 +202,69 @@
 		rootNode.append(section);
 	}
 
+	async function renderConversationPanel(section, sessionStore, browserCapabilities) {
+		const panel = element('section', 'pfcc-card pfcc-conversation-panel');
+		panel.dataset.pfccConversationPanel = '1';
+		panel.append(element('h2', '', 'Conversations'));
+		panel.append(element('p', 'pfcc-muted', 'Only approved contacts with an active membership gate are listed here. Messages remain hidden until the original SimpleX decryption engine is connected.'));
+		const feedback = element('p', 'pfcc-vault-status', 'Loading approved conversations…');
+		const selector = element('div', 'pfcc-conversation-list');
+		const thread = element('div', 'pfcc-thread-view');
+		panel.append(feedback, selector, thread);
+		section.append(panel);
+
+		if (!browserCapabilities || !browserCapabilities.ratchetCoordinationReady || !window.PFCCRatchetLock || !window.PFCCEncryptedThreadStore || !window.PFCCThreadView) {
+			feedback.textContent = 'Conversation storage is unavailable in this browser. Ratchet operations remain disabled until exclusive Web Locks support is available.';
+			return;
+		}
+
+		let threadStore;
+		try {
+			const lock = new window.PFCCRatchetLock.RatchetLock();
+			threadStore = new window.PFCCEncryptedThreadStore.EncryptedThreadStore({
+				sessionStore,
+					withLock: (name, operation) => lock.run(name, operation)
+			});
+			const response = await api('contacts');
+			const contacts = Array.isArray(response.items) ? response.items.filter((contact) =>
+				contact && contact.status === 'approved' && contact.can_access_chat === true &&
+					Number.isSafeInteger(Number(contact.id)) && Number(contact.id) > 0
+			) : [];
+			selector.replaceChildren();
+			if (!contacts.length) {
+				feedback.textContent = 'No approved conversations currently have active membership access.';
+				return;
+			}
+			feedback.textContent = 'Select an approved contact. No message can be sent until the SimpleX engine is connected.';
+			async function openContact(contact, button) {
+				selector.querySelectorAll('button').forEach((item) => { item.disabled = false; });
+				button.disabled = true;
+				thread.replaceChildren(element('p', 'pfcc-muted', 'Loading encrypted local thread…'));
+				try {
+					const records = await threadStore.list(Number(contact.id), 100);
+					if (!records.length) {
+						thread.replaceChildren(element('p', 'pfcc-muted', 'No messages are stored locally for this contact yet.'));
+						return;
+					}
+					await window.PFCCThreadView.render(thread, records, null);
+				} catch (error) {
+					thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'The encrypted thread could not be opened.'));
+				}
+			}
+			contacts.forEach((contact) => {
+				const button = element('button', 'pfcc-page-button pfcc-conversation-contact',
+					Number(contact.creator_user_id) === currentUserId
+						? 'Subscriber #' + String(contact.subscriber_user_id)
+						: (contact.display_name || 'Creator'));
+				button.type = 'button';
+				button.addEventListener('click', () => openContact(contact, button));
+				selector.append(button);
+			});
+		} catch (error) {
+			feedback.textContent = error.message || 'Approved conversations could not be loaded.';
+		}
+	}
+
 	async function renderDeviceManager(section, store) {
 		const manager = element('div', 'pfcc-device-manager');
 		manager.append(element('h3', '', 'Trusted browsers'));
@@ -330,6 +393,8 @@
 			if (lifecycle && !lifecycle.isLocked()) lifecycle.lock('manual');
 			const deviceManager = section.querySelector('.pfcc-device-manager');
 			if (deviceManager) deviceManager.remove();
+			const conversationPanel = section.querySelector('[data-pfcc-conversation-panel]');
+			if (conversationPanel) conversationPanel.remove();
 			form.hidden = false;
 			confirmation.hidden = !creating;
 			confirmLabel.hidden = !creating;
@@ -353,6 +418,12 @@
 				? 'Encrypted vault session is open in this tab. Web Locks is unavailable, so ratchet operations remain disabled. No SimpleX identity or network connection has been created.'
 				: 'Encrypted vault session is open in this tab and will close on timeout, page hiding, navigation, or a lock from another tab. No SimpleX identity or network connection has been created.';
 			if (!section.querySelector('.pfcc-device-manager')) renderDeviceManager(section, store);
+			if (!section.querySelector('[data-pfcc-conversation-panel]') && protocolSession) {
+				renderConversationPanel(section, protocolSession, browserCapabilities).catch((error) => {
+					const panel = section.querySelector('[data-pfcc-conversation-panel]');
+					if (panel) panel.append(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'Conversation panel initialization failed.'));
+				});
+			}
 		}
 
 		try {
