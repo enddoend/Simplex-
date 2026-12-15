@@ -178,6 +178,7 @@
             const stored = await repository.get('queue', queueStorageId(key));
             if (stored === null || stored === undefined) records.delete(key);
             else records.set(key, decodeStoredValue(queueStorageId(key), stored).record);
+            staleKeys.delete(key);
           }
         const previous = records.get(key);
         if (previous && sequence <= previous.sequence) {
