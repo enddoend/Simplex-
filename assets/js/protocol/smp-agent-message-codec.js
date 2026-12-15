@@ -50,11 +50,12 @@
     if (tag === 'E') {
       let readyId = 0n;
       for (let i = 1; i < 9; i += 1) readyId = (readyId << 8n) | BigInt(body[i]);
-      return Object.freeze({ messageId: id, previousHash: previousHash.value, type, readyMessageId: readyId });
+      return Object.freeze({ messageId: id, previousHash: previousHash.value, serializedMessage: bytes.slice(), type, readyMessageId: readyId });
     }
     return Object.freeze({
       messageId: id,
       previousHash: previousHash.value,
+      serializedMessage: bytes.slice(),
       type,
       command: tag,
       payload: body.slice(tag.length)
