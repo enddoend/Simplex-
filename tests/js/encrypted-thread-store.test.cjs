@@ -69,6 +69,8 @@ test('snapshots single-message bytes and metadata before waiting for the contact
 test('snapshots every batch message before waiting for the contact lock', async () => {
   const records = new Map();
   const sessionStore = {
+    async get(id) { return records.get(id) || null; },
+    async put(id, value) { records.set(id, structuredClone(value)); },
     async list() { return [...records.keys()].map((id) => ({ id })); },
     async putMany(items) {
       items.forEach((item) => records.set(item.id, structuredClone(item.value)));
