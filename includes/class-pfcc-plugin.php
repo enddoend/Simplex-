@@ -416,7 +416,7 @@ final class PFCC_Plugin {
 			$chat_page_url = $chat_page_id ? get_permalink( $chat_page_id ) : '';
 			if ( $chat_page_url ) :
 				?>
-				<p><strong><?php echo esc_html__( 'Chatten page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $chat_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( get_the_title( $chat_page_id ) ); ?></a></p>
+				<p><strong><?php echo esc_html__( 'VIP CHAT page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $chat_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( get_the_title( $chat_page_id ) ); ?></a></p>
 			<?php endif; ?>
 			<table class="widefat striped" style="max-width:760px">
 				<tbody>
