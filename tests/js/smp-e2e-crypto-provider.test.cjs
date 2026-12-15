@@ -101,6 +101,28 @@ test('rejects later invalid inputs before invoking a backend operation', async (
   assert.equal(privateKey.every((byte) => byte === 7), true);
 });
 
+
+test('bounds message and cryptographic context buffers before backend invocation', async () => {
+  const { backend, calls } = makeBackend();
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(
+    crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array(1048577), new Uint8Array(0)),
+    /must not exceed 1048576 bytes/
+  );
+  await assert.rejects(
+    crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array(1), new Uint8Array(16), new Uint8Array(65537)),
+    /must not exceed 65536 bytes/
+  );
+  await assert.rejects(
+    crypto.hkdfSha512(new Uint8Array(1), new Uint8Array(65537), new Uint8Array(0), 32),
+    /must not exceed 65536 bytes/
+  );
+  assert.equal(calls.includes('aes256GcmEncrypt'), false);
+  assert.equal(calls.includes('aes256GcmDecrypt'), false);
+  assert.equal(calls.includes('hkdfSha512'), false);
+});
+
 test('copies byte inputs and prevents use after backend destruction', async () => {
   const { backend, calls } = makeBackend();
   const crypto = factory.create(backend);
