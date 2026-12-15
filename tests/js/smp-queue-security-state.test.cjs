@@ -9,6 +9,30 @@ function event(type, queueId, sequence) {
   return { type, queueId, sequence, proof: proof() };
 }
 
+
+function makeBroadcastChannelBus() {
+  const peers = new Set();
+  return {
+    createChannel() {
+      const listeners = new Set();
+      const channel = {
+        addEventListener(type, listener) { if (type === 'message') listeners.add(listener); },
+        removeEventListener(type, listener) { if (type === 'message') listeners.delete(listener); },
+        postMessage(data) {
+          for (const peer of peers) {
+            if (peer === channel) continue;
+            queueMicrotask(() => peer.listeners.forEach(listener => listener({ data: structuredClone(data) })));
+          }
+        },
+        listeners,
+        close() { peers.delete(channel); }
+      };
+      peers.add(channel);
+      return channel;
+    }
+  };
+}
+
 function makeQueueLockManager() {
   const tails = new Map();
   return {
@@ -183,14 +207,15 @@ test('restores queue security state from the encrypted protocol repository befor
     }
   };
   const lockManager = makeQueueLockManager();
-  const first = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  const channelBus = makeBroadcastChannelBus();
+  const first = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
   assert.throws(() => first.getState(id()), /await its ready promise/);
   await first.ready;
   await first.applyEvent(event('sender_queue_created', id(), 1));
   await first.applyEvent(event('sender_queue_secured', id(), 2));
   assert.equal(first.getState(id()), 'secured');
 
-  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
   await restored.ready;
   assert.equal(restored.getState(id()), 'secured');
   await assert.rejects(restored.applyEvent(event('sender_queue_created', id(), 3)), /cannot replace/);
@@ -208,7 +233,7 @@ test('persists a verified queue transition before publishing it to synchronous r
       await writeGate;
     }
   };
-  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager() });
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager(), channel: makeBroadcastChannelBus().createChannel() });
   await state.ready;
   const pending = state.applyEvent(event('sender_queue_created', id(), 1));
   await new Promise(resolve => setImmediate(resolve));
@@ -234,6 +259,7 @@ test('does not publish a queue transition when encrypted persistence fails', asy
 test('requires a cross-tab lock manager when persistent queue state is enabled', () => {
   const repository = { scan: async () => [], get: async () => null, put: async () => {} };
   assert.throws(() => queueStateApi.create({ verifyEvent: async () => true, repository }), /cross-tab lock manager/);
+  assert.throws(() => queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager() }), /cross-tab invalidation channel/);
 });
 
 test('re-reads queue state under a cross-tab lock before accepting the next transition', async () => {
@@ -244,8 +270,9 @@ test('re-reads queue state under a cross-tab lock before accepting the next tran
     async put(_type, id, value) { records.set(id, structuredClone(value)); }
   };
   const lockManager = makeQueueLockManager();
-  const firstTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
-  const secondTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  const channelBus = makeBroadcastChannelBus();
+  const firstTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
+  const secondTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
   await Promise.all([firstTab.ready, secondTab.ready]);
   await firstTab.applyEvent(event('sender_queue_created', id(), 1));
   // The second tab's in-memory cache is still empty. It must re-read the
@@ -253,10 +280,10 @@ test('re-reads queue state under a cross-tab lock before accepting the next tran
   await assert.rejects(secondTab.applyEvent(event('sender_queue_created', id(), 2)), /cannot replace/);
   assert.equal(secondTab.getState(id()), 'unsecured');
   await secondTab.applyEvent(event('sender_queue_secured', id(), 2));
-  assert.equal(firstTab.getState(id()), 'unsecured');
-  // The first tab is stale for reads until its next authenticated event;
-  // a new instance restores the authoritative encrypted state.
-  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(firstTab.getState(id()), null, 'cross-tab changes must invalidate stale synchronous SEND state');
+  // A new instance restores the authoritative encrypted state.
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
   await restored.ready;
   assert.equal(restored.getState(id()), 'secured');
 });
