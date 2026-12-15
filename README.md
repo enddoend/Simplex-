@@ -379,3 +379,10 @@ The A_RCVD parser and receipt correlator now require each message hash to be exa
 A dedicated binary codec now parses and encodes the SimpleX PQDR plaintext ratchet header. It validates the X448 public-key field boundary, the no-KEM / proposed-KEM / accepted-KEM marker state, the exact SNTRUP761 encapsulation-key (1158-byte) and ciphertext (1039-byte) sizes, 32-bit message counters, and the fixed 88-byte legacy / 2310-byte PQ padded header blocks. Malformed or trailing data is rejected.
 
 This is a wire-format and validation component only. It does **not** generate X448 keys, run SNTRUP761 encapsulation/decapsulation, derive ratchet keys, encrypt/decrypt messages, or establish interoperability with the official SimpleX client. Those cryptographic operations remain blocked until a reviewed and tested browser/WASM implementation is integrated.
+
+
+## Fail-closed E2EE cryptographic backend contract (0.58.16)
+
+A browser-side adapter contract now defines the primitive boundary expected from a reviewed WASM/native cryptographic backend: X448, SNTRUP761, HKDF-SHA512, AES-256-GCM, and a cryptographically secure random source. It validates the protocol-specific key, shared-secret, ciphertext, IV, tag, and output sizes; requires an explicit successful backend self-test before any primitive can be called; and refuses unknown algorithm profiles or use after teardown.
+
+This module is an integration boundary, **not a cryptographic implementation**. It does not contain X448 or SNTRUP761 code, does not claim a provider has been audited, and is not connected to message encryption yet. No fallback to WebCrypto curves or a different KEM is permitted. A vetted, reproducibly built WASM backend and official SimpleX test vectors are still required before E2EE can be enabled.
