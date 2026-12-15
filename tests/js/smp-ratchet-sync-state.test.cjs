@@ -102,3 +102,28 @@ test('keeps healthy state unchanged for repeated recoverable desync events', () 
   assert.equal(second.state, S.ALLOWED);
   assert.equal(second.changed, false);
 });
+
+
+test('application sending policy is explicit for every synchronization state', () => {
+  assert.equal(sync.canSendApplicationMessage(S.OK), true);
+  assert.equal(sync.canSendApplicationMessage(S.ALLOWED), true);
+  assert.equal(sync.canSendApplicationMessage(S.REQUIRED), false);
+  assert.equal(sync.canSendApplicationMessage(S.STARTED), false);
+  assert.equal(sync.canSendApplicationMessage(S.AGREED), false);
+  assert.throws(() => sync.canSendApplicationMessage('unknown'), /Unknown/);
+});
+
+test('rejects completion before agreement while resynchronization is active', () => {
+  assert.throws(
+    () => sync.transition(S.STARTED, { type: 'message_decrypted' }),
+    /cannot complete synchronization before ratchet agreement/
+  );
+});
+
+test('rejects a second local resynchronization start after initiation', () => {
+  const started = sync.transition(S.ALLOWED, { type: 'start' });
+  assert.throws(
+    () => sync.transition(started.state, { type: 'start' }),
+    /only from RSAllowed or RSRequired/
+  );
+});
