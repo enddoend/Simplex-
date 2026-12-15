@@ -70,7 +70,8 @@ function signed_request( $key, $uuid, $body, $nonce, $route = '/pfcc/v1/contacts
 }
 $body = '{"creator_id":42}';
 $nonce = b64u( random_bytes( 24 ) );
-expect( true === $auth->verify( signed_request( $key, $uuid, $body, $nonce ) ), 'valid active-device signature is accepted' );
+$valid_signature_result = $auth->verify( signed_request( $key, $uuid, $body, $nonce ) );
+expect( true === $valid_signature_result, 'valid active-device signature is accepted' . ( $valid_signature_result instanceof WP_Error ? ' (rejected: ' . $valid_signature_result->code . ')' : ' (returned ' . gettype( $valid_signature_result ) . ')' ) );
 $replay = $auth->verify( signed_request( $key, $uuid, $body, $nonce ) );
 expect( $replay instanceof WP_Error && 'pfcc_device_auth_replay' === $replay->code, 'reused nonce is rejected' );
 $changed = signed_request( $key, $uuid, $body, b64u( random_bytes( 24 ) ) );
