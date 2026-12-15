@@ -34,6 +34,13 @@
     return new Uint8Array(result);
   }
 
+  function binaryLength(value, label) {
+    if (value instanceof Uint8Array) return value.byteLength;
+    if (value instanceof ArrayBuffer) return value.byteLength;
+    if (ArrayBuffer.isView(value)) return value.byteLength;
+    throw new TypeError(label + ' must be binary data.');
+  }
+
   function providerError(message) {
     return new Error('SimpleX E2EE crypto provider: ' + message);
   }
@@ -236,6 +243,10 @@
     }
 
     async function aes256GcmEncrypt(key, iv, plaintext, associatedData) {
+      const plaintextLength = binaryLength(plaintext, 'AES-GCM plaintext');
+      if (plaintextLength > SIZES.MAX_MESSAGE_BYTES) {
+        throw new RangeError('AES-GCM plaintext must not exceed ' + SIZES.MAX_MESSAGE_BYTES + ' bytes.');
+      }
       const result = await callBytes('aes256GcmEncrypt', [
         { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
         { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
@@ -245,7 +256,7 @@
       if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
       try {
         return Object.freeze({
-          ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext', undefined, SIZES.MAX_MESSAGE_BYTES),
+          ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext', plaintextLength, SIZES.MAX_MESSAGE_BYTES),
           tag: bytes(result.tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG)
         });
       } finally {
