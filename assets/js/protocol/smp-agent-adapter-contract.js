@@ -98,8 +98,8 @@
     }
 
     function invokeConnected(name, args) {
-      requireConnected();
       try {
+        requireConnected();
         return Promise.resolve(methods[name].apply(adapter, args));
       } catch (error) {
         return Promise.reject(error);
