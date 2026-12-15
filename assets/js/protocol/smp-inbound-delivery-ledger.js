@@ -62,6 +62,10 @@
           if (!(storedMessage.ciphertext instanceof Uint8Array)) {
             throw new Error('Stored inbound ciphertext is invalid; refusing to acknowledge.');
           }
+          if (storedMessage.ciphertext.byteLength !== message.ciphertext.byteLength ||
+              storedMessage.ciphertext.some((byte, index) => byte !== message.ciphertext[index])) {
+            throw new Error('Duplicate SMP message ID has different ciphertext; refusing to acknowledge.');
+          }
         }
 
         if (ledger.status === 'acknowledged') {
@@ -77,7 +81,7 @@
           receivedAt: ledger.receivedAt,
           acknowledgedAt: new Date().toISOString()
         });
-        return Object.freeze({ status: storedMessage.receivedAt === ledger.receivedAt ? 'acknowledged' : 'acknowledged', ackSent: true, messageId: key });
+        return Object.freeze({ status: 'acknowledged', ackSent: true, messageId: key });
       });
     }
 
