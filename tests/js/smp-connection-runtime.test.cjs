@@ -110,3 +110,24 @@ test('passes the configured atomic queue SEND gate into the wire pipeline', () =
   const f = fixture(gate);
   assert.equal(f.getQueueSendGate(), gate);
 });
+
+
+test('blocks SEND at the connection runtime boundary when no atomic gate is configured', async () => {
+  const f = fixture();
+  await f.runtime.connect();
+  assert.throws(() => f.runtime.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(3), authorization: new Uint8Array([1]) }
+  ), /atomic cross-tab queue SEND gate/);
+});
+
+test('allows SEND to reach the wire pipeline only when a queue gate is injected', async () => {
+  const gate = { async run() {} };
+  const f = fixture(gate);
+  await f.runtime.connect();
+  const request = f.runtime.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(5), authorization: new Uint8Array([1]) }
+  );
+  assert.equal(new TextDecoder().decode(request.command), 'SEND T ciphertext');
+});
