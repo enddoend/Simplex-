@@ -208,9 +208,15 @@
 		panel.append(element('h2', '', 'Conversations'));
 		panel.append(element('p', 'pfcc-muted', 'Only approved contacts with an active membership gate are listed here. Messages remain hidden until the original SimpleX decryption engine is connected.'));
 		const feedback = element('p', 'pfcc-vault-status', 'Loading approved conversations…');
+		const search = element('input', 'pfcc-conversation-search');
+		search.type = 'search';
+		search.placeholder = 'Search approved contacts';
+		search.setAttribute('aria-label', 'Search approved conversations');
+		search.hidden = true;
+		const count = element('p', 'pfcc-conversation-count', '');
 		const selector = element('div', 'pfcc-conversation-list');
 		const thread = element('div', 'pfcc-thread-view');
-		panel.append(feedback, selector, thread);
+		panel.append(feedback, search, count, selector, thread);
 		section.append(panel);
 
 		if (!browserCapabilities || !browserCapabilities.ratchetCoordinationReady || !window.PFCCRatchetLock || !window.PFCCEncryptedThreadStore || !window.PFCCThreadView) {
@@ -236,6 +242,18 @@
 				return;
 			}
 			feedback.textContent = 'Select an approved contact. No message can be sent until the SimpleX engine is connected.';
+			search.hidden = false;
+			function filterContacts() {
+				const query = search.value.trim().toLocaleLowerCase();
+				let visible = 0;
+				selector.querySelectorAll('button').forEach((button) => {
+					const matches = button.dataset.searchLabel.includes(query);
+					button.hidden = !matches;
+					if (matches) visible += 1;
+				});
+				count.textContent = query ? visible + ' of ' + contacts.length + ' contacts' : contacts.length + (contacts.length === 1 ? ' approved contact' : ' approved contacts');
+			}
+			search.addEventListener('input', filterContacts);
 			async function openContact(contact, button) {
 				selector.querySelectorAll('button').forEach((item) => { item.disabled = false; });
 				button.disabled = true;
@@ -271,9 +289,11 @@
 						? 'Subscriber #' + String(contact.subscriber_user_id)
 						: (contact.display_name || 'Creator'));
 				button.type = 'button';
+				button.dataset.searchLabel = button.textContent.toLocaleLowerCase();
 				button.addEventListener('click', () => openContact(contact, button));
 				selector.append(button);
 			});
+			filterContacts();
 		} catch (error) {
 			feedback.textContent = error.message || 'Approved conversations could not be loaded.';
 		}
