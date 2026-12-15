@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.51.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.55.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -279,3 +279,10 @@ The frontend stylesheet now treats responsive layout as the default: fluid width
 Added a binary parser/encoder for the decrypted agent message header: the `M` envelope, 64-bit sequential agent message ID, length-prefixed previous-message hash, and command discriminator. It recognizes the protocol command families and validates `HELLO` and `EREADY` framing. It does not yet verify the previous-message hash chain, parse delivery receipt lists, implement PQDR/Double Ratchet, or connect to live SMP sessions. These functions must be completed and interoperably tested before live messaging is claimed.
 
 Protocol reference: [SimpleX SMP agent protocol v7](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/agent-protocol.md).
+
+
+## Agent message chain validation (0.55.0)
+
+Added a fail-closed chain validator for parsed agent messages. It checks the exact expected unsigned 64-bit sequential message ID and compares the received previous-message hash against an expected hash supplied by the protocol-state owner. Comparison processes all bytes when lengths match. The validator does not invent or calculate the SimpleX hash algorithm: the caller must derive and persist the expected hash using the protocol-defined authenticated message representation. It does not mutate stored state and rejects sequence exhaustion. The module is registered in the browser asset graph after the agent message codec.
+
+This is a validation boundary only. It is not yet wired into inbound/outbound processing, and no hash-chain interoperability claim is made until the official hash semantics and test vectors are implemented and verified.
