@@ -603,3 +603,40 @@
 @media (prefers-reduced-motion: reduce) {
 	.pfcc-app *, .pfcc-admin * { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+
+/* Membership-gated local conversation selector and fail-closed thread surface. */
+.pfcc-conversation-panel { display: grid; gap: .75rem; margin-top: .9rem; }
+.pfcc-conversation-list { display: flex; flex-wrap: wrap; gap: .5rem; }
+.pfcc-conversation-contact { min-width: 0; width: auto; padding-inline: 1rem; }
+.pfcc-conversation-contact:disabled { opacity: .72; cursor: default; }
+.pfcc-thread-view {
+	min-height: 4rem;
+	max-height: min(48vh, 28rem);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	display: grid;
+	align-content: start;
+	gap: .55rem;
+	padding: .65rem;
+	border: 1px solid var(--pfcc-border, rgba(255,255,255,.12));
+	border-radius: 12px;
+	background: rgba(0,0,0,.16);
+}
+.pfcc-thread-view .pfcc-message {
+	max-width: min(88%, 42rem);
+	padding: .65rem .8rem;
+	border: 1px solid var(--pfcc-border, rgba(255,255,255,.12));
+	border-radius: 12px;
+	min-width: 0;
+}
+.pfcc-thread-view .pfcc-message-inbound { justify-self: start; }
+.pfcc-thread-view .pfcc-message-outbound { justify-self: end; }
+.pfcc-thread-view .pfcc-message-body { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pfcc-thread-view .pfcc-message-meta { font-size: .75rem; opacity: .72; margin-bottom: 0; }
+@media (max-width: 520px) {
+	.pfcc-conversation-list { display: grid; grid-template-columns: minmax(0, 1fr); }
+	.pfcc-conversation-contact { width: 100%; }
+	.pfcc-thread-view { max-height: 52vh; padding: .5rem; }
+	.pfcc-thread-view .pfcc-message { max-width: 94%; }
+}
