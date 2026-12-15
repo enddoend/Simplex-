@@ -297,3 +297,38 @@ test('copies and zeroizes backend output buffers across KEM, HKDF, AES-GCM and R
   assert.equal(random[0], 23);
   assert.equal(captured.random.every((byte) => byte === 0), true);
 });
+
+
+test('waits for active crypto calls and input zeroization before backend teardown', async () => {
+  let releaseOperation;
+  let notifyStarted;
+  let backendDestroyed = false;
+  let backendPrivateKey;
+  const started = new Promise((resolve) => { notifyStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseOperation = resolve; });
+  const { backend, calls } = makeBackend({
+    async x448DiffieHellman(privateKey) {
+      backendPrivateKey = privateKey;
+      notifyStarted();
+      await gate;
+      return new Uint8Array(56).fill(31);
+    },
+    async destroy() {
+      assert.equal(backendPrivateKey.every((byte) => byte === 0), true);
+      backendDestroyed = true;
+      calls.push('destroy');
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const operation = crypto.x448DiffieHellman(new Uint8Array(56).fill(5), new Uint8Array(56).fill(6));
+  await started;
+  const teardown = crypto.destroy();
+  assert.equal(crypto.isReady(), false);
+  assert.equal(backendDestroyed, false);
+  releaseOperation();
+  await assert.rejects(operation, /destroyed/);
+  await teardown;
+  assert.equal(backendDestroyed, true);
+  assert.equal(calls.at(-1), 'destroy');
+});
