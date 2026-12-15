@@ -200,7 +200,8 @@ test('commits inbound ratchet state, decoded message and processed ledger atomic
       assert.deepEqual(Array.from(stored.ciphertext), [9, 8, 7]);
       return {
         nextState: { receiveCounter: 1, chainKey: 'next-chain-secret' },
-        message: { format: 'chat-message-v1', body: 'hello', sender: 'creator' }
+        message: { format: 'chat-message-v1', body: 'hello', sender: 'creator' },
+        chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32).fill(3), hashAlgorithm: 'SHA-256' }
       };
     }
   );
