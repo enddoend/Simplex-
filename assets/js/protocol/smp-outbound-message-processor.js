@@ -13,6 +13,7 @@
     const runtime = settings.runtime;
     const outboxState = settings.outboxState;
     const commandBuilder = settings.commandBuilder;
+    const responseParser = settings.responseParser;
     const encodeAndEncrypt = settings.encodeAndEncrypt;
 
     if (!repository || typeof repository.commitRatchetStep !== 'function' ||
@@ -28,6 +29,7 @@
       throw new TypeError('The SMP outbox state machine is required.');
     }
     if (!commandBuilder || typeof commandBuilder.send !== 'function') throw new TypeError('The SMP SEND command builder is required.');
+    if (!responseParser || typeof responseParser.parse !== 'function') throw new TypeError('The SMP router response parser is required.');
     if (typeof encodeAndEncrypt !== 'function') {
       throw new TypeError('A reviewed SimpleX agent encoder and E2EE ratchet encryptor is required.');
     }
@@ -68,7 +70,7 @@
         if (!envelope || typeof envelope.command !== 'string' || !/^ACK(?:\s|$)/.test(envelope.command)) {
           throw new Error('SMP did not return the expected ACK response.');
         }
-        record = outboxState.deliveryOutcome(record, 'acknowledged', 'SMP ACK response received');
+        record = outboxState.deliveryOutcome(record, 'acknowledged', 'SMP OK response received');
         await repository.put('pending', record.id, { ...pending, status: 'acknowledged', acknowledgedAt: record.updatedAt });
         return Object.freeze({ status: 'acknowledged', pendingId: record.id });
       } catch (error) {
