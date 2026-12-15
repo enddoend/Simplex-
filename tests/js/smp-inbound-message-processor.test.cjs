@@ -176,3 +176,58 @@ test('fails closed if authenticated A_RCVD is received without receipt processor
   });
   await assert.rejects(instance.process({ contactId: 'contact-receipts', messageId }), /receipt processor is required/);
 });
+
+
+test('passes authenticated E2EE ciphertext into the same inbound ratchet commit for the WordPress thread', async () => {
+  const messageId = new Uint8Array(24).fill(3);
+  let captured;
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+        captured = await createStep({ counter: 1 }, {
+          messageId: '03'.repeat(24), queueId: '66'.repeat(16), ciphertext: new Uint8Array([1, 2, 3])
+        }, chainState, null);
+        return { status: 'processed' };
+      }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    decryptAndValidate: async () => ({
+      nextState: { counter: 2 },
+      message: { type: 'text', body: 'test plaintext is not copied into thread storage' },
+      agentMessage,
+      threadCiphertext: new Uint8Array([8, 7, 6, 5]),
+      createdAt: 1700000000000
+    })
+  });
+  const result = await instance.process({ contactId: 'simplex-contact-creator-7', threadContactId: 42, messageId });
+  assert.equal(result.status, 'processed');
+  assert.equal(captured.threadRecord.contactId, 42);
+  assert.deepEqual(Array.from(captured.threadRecord.ciphertext), [8, 7, 6, 5]);
+  assert.equal(captured.threadRecord.createdAt, 1700000000000);
+  assert.equal(Object.hasOwn(captured.threadRecord, 'body'), false);
+});
+
+test('refuses partial thread persistence configuration', async () => {
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+        return createStep({}, {
+          messageId: '04'.repeat(24), queueId: '77'.repeat(16), ciphertext: new Uint8Array([1])
+        }, chainState, null);
+      }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    decryptAndValidate: async () => ({
+      nextState: {}, message: { type: 'text' }, agentMessage,
+      threadCiphertext: new Uint8Array([1, 2])
+    })
+  });
+  await assert.rejects(instance.process({
+    contactId: 'simplex-contact-creator-7', threadContactId: 42,
+    messageId: new Uint8Array(24).fill(4)
+  }), /Thread persistence requires/);
+});
