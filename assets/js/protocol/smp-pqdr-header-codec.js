@@ -1,0 +1,161 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSimpleXPQDRHeaderCodec = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  // SimpleX PQDR wire constants from simplexmq/protocol/pqdr.md.
+  const SNTRUP761_PUBLIC_KEY_BYTES = 1158;
+  const SNTRUP761_CIPHERTEXT_BYTES = 1039;
+  const PADDED_HEADER_BYTES = Object.freeze({ legacy: 88, pq: 2310 });
+  const KEM = Object.freeze({ NONE: 'none', PROPOSED: 'proposed', ACCEPTED: 'accepted' });
+
+  function bytesOf(value, label) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    throw new TypeError(label + ' must be binary data.');
+  }
+  function readU16(bytes, offset, label) {
+    if (offset + 2 > bytes.length) throw new RangeError(label + ' is truncated.');
+    return (bytes[offset] << 8) | bytes[offset + 1];
+  }
+  function readU32(bytes, offset, label) {
+    if (offset + 4 > bytes.length) throw new RangeError(label + ' is truncated.');
+    return (((bytes[offset] * 0x1000000) + (bytes[offset + 1] << 16) +
+      (bytes[offset + 2] << 8) + bytes[offset + 3]) >>> 0);
+  }
+  function writeU16(value, label) {
+    if (!Number.isInteger(value) || value < 0 || value > 0xffff) throw new RangeError(label + ' must be an unsigned 16-bit integer.');
+    return new Uint8Array([value >>> 8, value & 0xff]);
+  }
+  function writeU32(value, label) {
+    if (!Number.isInteger(value) || value < 0 || value > 0xffffffff) throw new RangeError(label + ' must be an unsigned 32-bit integer.');
+    return new Uint8Array([value >>> 24, value >>> 16, value >>> 8, value]);
+  }
+  function concat(parts) {
+    const length = parts.reduce((sum, part) => sum + part.length, 0);
+    const out = new Uint8Array(length);
+    let offset = 0;
+    for (const part of parts) { out.set(part, offset); offset += part.length; }
+    return out;
+  }
+  function readLargeBytes(bytes, offset, expectedLength, label) {
+    const length = readU16(bytes, offset, label + ' length');
+    const start = offset + 2;
+    const end = start + length;
+    if (end > bytes.length) throw new RangeError(label + ' is truncated.');
+    if (length !== expectedLength) throw new RangeError(label + ' must contain exactly ' + expectedLength + ' bytes.');
+    return { value: bytes.slice(start, end), nextOffset: end };
+  }
+  function encodeLargeBytes(value, expectedLength, label) {
+    const bytes = bytesOf(value, label);
+    if (bytes.length !== expectedLength) throw new RangeError(label + ' must contain exactly ' + expectedLength + ' bytes.');
+    return concat([writeU16(bytes.length, label + ' length'), bytes]);
+  }
+
+  function parse(input) {
+    const bytes = bytesOf(input, 'PQDR plaintext header').slice();
+    if (bytes.length < 2 + 1 + 1 + 8) throw new RangeError('PQDR plaintext header is too short.');
+    let offset = 0;
+    const maxVersion = readU16(bytes, offset, 'Maximum E2E version'); offset += 2;
+    const dhLength = bytes[offset++];
+    if (dhLength < 1 || offset + dhLength > bytes.length) throw new RangeError('X448 DH public key is missing or truncated.');
+    const dhPublicKey = bytes.slice(offset, offset + dhLength); offset += dhLength;
+
+    if (offset >= bytes.length) throw new RangeError('PQDR KEM state marker is missing.');
+    let kem;
+    let kemEncapsulationKey = null;
+    let kemCiphertext = null;
+    const marker = bytes[offset++];
+    if (marker === 0x30) {
+      kem = KEM.NONE;
+    } else if (marker === 0x31) {
+      if (offset >= bytes.length) throw new RangeError('PQDR KEM state subtype is missing.');
+      const subtype = bytes[offset++];
+      if (subtype === 0x50) {
+        const parsed = readLargeBytes(bytes, offset, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key');
+        kemEncapsulationKey = parsed.value; offset = parsed.nextOffset; kem = KEM.PROPOSED;
+      } else if (subtype === 0x41) {
+        const ciphertext = readLargeBytes(bytes, offset, SNTRUP761_CIPHERTEXT_BYTES, 'SNTRUP761 ciphertext');
+        kemCiphertext = ciphertext.value; offset = ciphertext.nextOffset;
+        const key = readLargeBytes(bytes, offset, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key');
+        kemEncapsulationKey = key.value; offset = key.nextOffset; kem = KEM.ACCEPTED;
+      } else {
+        throw new SyntaxError('Unsupported PQDR KEM state subtype.');
+      }
+    } else {
+      throw new SyntaxError('Unsupported PQDR KEM state marker.');
+    }
+
+    const prevMsgCount = readU32(bytes, offset, 'Previous sending-chain message count'); offset += 4;
+    const msgCount = readU32(bytes, offset, 'Current sending-chain message count'); offset += 4;
+    if (offset !== bytes.length) throw new SyntaxError('PQDR plaintext header contains trailing bytes.');
+    return Object.freeze({
+      maxVersion, dhPublicKey, kem,
+      kemEncapsulationKey, kemCiphertext,
+      prevMsgCount, msgCount
+    });
+  }
+
+  function encode(header) {
+    if (!header || typeof header !== 'object') throw new TypeError('PQDR header fields are required.');
+    const dh = bytesOf(header.dhPublicKey, 'X448 DH public key');
+    if (dh.length < 1 || dh.length > 255) throw new RangeError('X448 DH public key must fit the one-byte protocol length.');
+    const parts = [writeU16(header.maxVersion, 'Maximum E2E version'), new Uint8Array([dh.length]), dh];
+    if (header.kem === KEM.NONE) {
+      if (header.kemEncapsulationKey != null || header.kemCiphertext != null) throw new TypeError('No-KEM state must not contain KEM key material.');
+      parts.push(new Uint8Array([0x30]));
+    } else if (header.kem === KEM.PROPOSED) {
+      if (header.kemCiphertext != null) throw new TypeError('Proposed KEM state must not contain a ciphertext.');
+      parts.push(new Uint8Array([0x31, 0x50]), encodeLargeBytes(header.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
+    } else if (header.kem === KEM.ACCEPTED) {
+      parts.push(new Uint8Array([0x31, 0x41]),
+        encodeLargeBytes(header.kemCiphertext, SNTRUP761_CIPHERTEXT_BYTES, 'SNTRUP761 ciphertext'),
+        encodeLargeBytes(header.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
+    } else {
+      throw new TypeError('Unsupported PQDR KEM state.');
+    }
+    parts.push(writeU32(header.prevMsgCount, 'Previous sending-chain message count'));
+    parts.push(writeU32(header.msgCount, 'Current sending-chain message count'));
+    const result = concat(parts);
+    parse(result);
+    return result;
+  }
+
+  function parsePadded(input, mode) {
+    const bytes = bytesOf(input, 'Padded PQDR header').slice();
+    if (mode !== 'pq' && mode !== 'legacy') throw new TypeError('Padded header mode must be pq or legacy.');
+    const expectedSize = PADDED_HEADER_BYTES[mode];
+    if (bytes.length !== expectedSize) throw new RangeError('Padded PQDR header must be exactly ' + expectedSize + ' bytes.');
+    const length = readU16(bytes, 0, 'Padded header content length');
+    if (length < 1 || length > bytes.length - 2) throw new RangeError('Padded PQDR header content length is invalid.');
+    for (let i = 2 + length; i < bytes.length; i += 1) {
+      if (bytes[i] !== 0x23) throw new SyntaxError('PQDR header padding must use # fill bytes.');
+    }
+    const header = parse(bytes.slice(2, 2 + length));
+    if (mode === 'legacy' && header.kem !== KEM.NONE) throw new SyntaxError('Legacy padded header must not contain PQ KEM parameters.');
+    return header;
+  }
+
+  function encodePadded(header, mode) {
+    if (mode !== 'pq' && mode !== 'legacy') throw new TypeError('Padded header mode must be pq or legacy.');
+    const size = PADDED_HEADER_BYTES[mode];
+    const encoded = encode(header);
+    if (mode === 'legacy' && header.kem !== KEM.NONE) throw new TypeError('Legacy padded header must not contain PQ KEM parameters.');
+    if (encoded.length > size - 2) throw new RangeError('PQDR plaintext header exceeds its fixed padding block.');
+    const out = new Uint8Array(size);
+    out.set(writeU16(encoded.length, 'Padded header content length'), 0);
+    out.set(encoded, 2);
+    out.fill(0x23, 2 + encoded.length);
+    return out;
+  }
+
+  return Object.freeze({
+    parse, encode, parsePadded, encodePadded,
+    KEM, SNTRUP761_PUBLIC_KEY_BYTES, SNTRUP761_CIPHERTEXT_BYTES,
+    PADDED_HEADER_BYTES
+  });
+});
