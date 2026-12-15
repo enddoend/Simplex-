@@ -66,11 +66,30 @@
             typeof answeredDescriptor.value !== 'boolean')) {
           throw new TypeError('Ratchet key answered-hash indicator must be an own boolean data property.');
         }
-        // Mirrors SimpleX Agent: an answered key received after RSAgreed is a
-        // synchronization conflict and must return the connection to RSRequired.
-        next = state === STATES.AGREED && answeredDescriptor && answeredDescriptor.value === true
-          ? STATES.REQUIRED
-          : STATES.AGREED;
+        const matchedDescriptor = Object.getOwnPropertyDescriptor(event, 'answeredKeyHashMatched');
+        if (matchedDescriptor && (!Object.prototype.hasOwnProperty.call(matchedDescriptor, 'value') ||
+            typeof matchedDescriptor.value !== 'boolean')) {
+          throw new TypeError('Ratchet key answered-hash match must be an own boolean data property.');
+        }
+        const hasAnsweredHash = Boolean(answeredDescriptor && answeredDescriptor.value === true);
+        // SimpleX Agent treats these cases differently:
+        // - RSAgreed + any answered hash is a synchronization conflict.
+        // - RSStarted + an answered hash completes only if it matches the
+        //   locally pending X3DH ratchet keys.
+        // - An unmatched hash in RSStarted, or a hash in another state, is
+        //   recorded/ignored without falsely declaring agreement.
+        if (state === STATES.AGREED && hasAnsweredHash) {
+          next = STATES.REQUIRED;
+        } else if (state === STATES.STARTED && hasAnsweredHash) {
+          if (!matchedDescriptor) {
+            throw new TypeError('A started ratchet receiving an answered hash requires a trusted match result.');
+          }
+          next = matchedDescriptor.value ? STATES.AGREED : STATES.STARTED;
+        } else if (state === STATES.STARTED || !hasAnsweredHash) {
+          next = STATES.AGREED;
+        } else {
+          next = state;
+        }
         break;
       }
       case 'message_decrypted':
