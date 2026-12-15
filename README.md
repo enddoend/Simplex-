@@ -211,7 +211,7 @@ The helper is registered as a WordPress script dependency but is not yet connect
 
 `assets/js/protocol/smp-inbound-notification-handler.js` adds a fail-closed dispatch layer between the router response parser and the durable inbound delivery ledger. It ignores correlated responses, delegates other notifications to a caller, and routes binary `MSG` notifications to the durable inbound delivery ledger. The parser reads the one-byte length-prefixed 24-byte router message ID and preserves the remaining router-encrypted delivery body as bytes; it does not coerce binary payloads to UTF-8. Text-shaped `MSG` frames are rejected. This framing follows the SMP v23 `message = "MSG" SP msgId encryptedRcvMsgBody` grammar. The handler keeps this router delivery ID separate from the higher-level chat `msgId`.
 
-The WordPress script dependency graph now registers and enqueues both inbound components in order. Tests cover message routing, notification delegation, correlated response filtering, malformed frames, decoder failures and vault/ledger errors. The inbound components remain building blocks; no live SMP socket or production message flow is connected yet.
+The WordPress script dependency graph now registers and enqueues both inbound components in order. Tests cover binary message routing, notification delegation, correlated response filtering, malformed frames, parser failures and vault/ledger errors. The inbound components remain building blocks; no live SMP socket or production message flow is connected yet.
 
 
 ## Binary SMP message delivery parsing (0.39.0)
