@@ -7,6 +7,7 @@
   'use strict';
 
   const CONTRACT = 'simplex-agent-sqlite-profile-v1';
+  const admittedProfiles = new WeakSet();
   const REQUIRED_PRAGMAS = Object.freeze({
     busy_timeout: 100,
     foreign_keys: 1,
@@ -139,7 +140,7 @@
       declared[name] = true;
     });
 
-    return Object.freeze({
+    const admitted = Object.freeze({
       contract: CONTRACT,
       upstreamRevision,
       sourceModule,
@@ -152,10 +153,13 @@
       declaredCapabilities: Object.freeze(declared),
       assurance: 'runtime-profile-claims-not-independently-verified'
     });
+    admittedProfiles.add(admitted);
+    return admitted;
   }
 
   async function verifyRuntime(profile, adapter) {
     plain(profile, 'Validated SQLite runtime profile');
+    if (!admittedProfiles.has(profile)) throw new TypeError('SQLite runtime profile was not admitted by this module instance.');
     if (own(profile, 'contract', 'Validated profile contract') !== CONTRACT ||
         own(profile, 'assurance', 'Validated profile assurance') !== 'runtime-profile-claims-not-independently-verified') {
       throw new TypeError('A validated SQLite runtime profile is required.');
