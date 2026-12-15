@@ -38,8 +38,9 @@ function fixture() {
     }
   };
   let failAck = false;
-  const sendAck = async (id) => {
+  const sendAck = async (queueId, id) => {
     calls.push('ack');
+    assert.equal(queueId.byteLength, 16);
     assert.equal(id.byteLength, 24);
     if (failAck) { failAck = false; throw new Error('ack transport uncertain'); }
   };
@@ -51,6 +52,7 @@ function fixture() {
   };
 }
 const msg = (body = [4, 5, 6]) => ({
+  queueId: new Uint8Array(16).fill(3),
   messageId: new Uint8Array(24).fill(9),
   ciphertext: new Uint8Array(body)
 });
@@ -109,5 +111,24 @@ test('serializes concurrent delivery of the same SMP message ID', async () => {
   assert.equal(first.status, 'acknowledged');
   assert.equal(second.status, 'duplicate');
   assert.equal(f.calls.filter((call) => call === 'persist-batch').length, 1);
+  assert.equal(f.calls.filter((call) => call === 'ack').length, 1);
+});
+
+
+test('rejects missing or invalid recipient queue IDs before storage or ACK', async () => {
+  const f = fixture();
+  const invalid = msg();
+  delete invalid.queueId;
+  await assert.rejects(f.processor.process(invalid), /recipient queue ID/);
+  assert.equal(f.calls.includes('persist-batch'), false);
+  assert.equal(f.calls.includes('ack'), false);
+});
+
+test('rejects duplicate router message IDs presented under another queue', async () => {
+  const f = fixture();
+  await f.processor.process(msg());
+  const duplicate = msg();
+  duplicate.queueId = new Uint8Array(16).fill(4);
+  await assert.rejects(f.processor.process(duplicate), /different queue/);
   assert.equal(f.calls.filter((call) => call === 'ack').length, 1);
 });
