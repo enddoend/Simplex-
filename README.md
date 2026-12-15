@@ -413,3 +413,8 @@ Version work adds `assets/js/storage/encrypted-thread-store.js`, a browser-side 
 ### Authenticated thread delivery-state gate
 
 The encrypted thread store now refuses to mark a message `received` or `acknowledged` unless its injected `verifyReceipt` callback accepts the supplied receipt for the exact contact, message ID and target state. Local transitions such as `queued` to `sent` remain available to the outbound worker. This callback is a trust boundary: production wiring must connect it only to the reviewed SimpleX Agent Protocol receipt processor, never to UI input or a client-supplied boolean. The unit tests exercise both rejection and acceptance paths with a verifier fixture; they do not constitute live SMP interoperability evidence.
+
+
+## Fail-closed conversation presentation
+
+The browser UI layer now includes `assets/js/ui/thread-view.js`. It accepts bounded ciphertext records and requires an injected SimpleX-compatible decryptor before displaying any message. Without that decryptor it renders an explicit unavailable notice and never displays ciphertext. Decrypted message text is assigned through DOM `textContent` (not HTML parsing), delivery labels are selected from a fixed allowlist, and the newest 100 messages are the maximum rendered window. Decrypted output is staged and committed to the DOM only after the entire visible batch decrypts successfully, so a failed authentication/decryption does not leave a partial conversation visible. This is a presentation boundary, not a cryptographic implementation or live chat integration.
