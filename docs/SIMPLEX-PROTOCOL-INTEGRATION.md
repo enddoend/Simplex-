@@ -103,3 +103,12 @@ The plugin currently has no SimpleX agent, no production-ready SMP transport, no
 ## Browser capability preflight (plugin v0.18.0)
 
 The dashboard now runs a small browser capability check before opening the local vault. It requires a secure browser context (HTTPS or localhost), Web Crypto operations used by the vault (PBKDF2 key derivation, AES-GCM encryption/decryption, digest and secure randomness), and IndexedDB. The UI reports the specific missing prerequisite instead of surfacing an opaque storage exception. Web Locks is checked separately: if unavailable, local vault use remains possible, but future ratchet operations are explicitly marked unavailable in that browser because cross-tab mutual exclusion cannot be guaranteed. This is a prerequisite check only; it does not prove that a browser can interoperate with an SMP server.
+
+
+## Ratchet synchronization conflict handling (2026-12-15)
+
+The local synchronization state helper now models one additional Agent-side conflict: if a ratchet key arrives while local state is `RSAgreed` and the trusted Agent reports that the received key answers an earlier key hash, the local state moves to `RSRequired`. Application sending remains prohibited in `RSRequired`. A reply-key path without an answered-key hash leaves the state at `RSAgreed`; the first successfully authenticated and decrypted message is the event that can complete the transition to `RSOk`.
+
+The helper's `answeredKeyHashPresent` and `authenticated` fields are **integration assertions**, not cryptographic proofs. They must be constructed only by a reviewed, in-process SimpleX Agent adapter after parsing and authenticating the relevant Agent/ratchet result. They must never be populated from WordPress REST input, SMP router payload fields, browser UI state, or arbitrary application callbacks. The present plugin does not yet contain that trusted Agent adapter, so these transitions are currently state-machine logic exercised by unit tests, not a live protocol security guarantee.
+
+Upstream review references: `src/Simplex/Messaging/Agent.hs` (ratchet key selection, `notifyAgreed`, synchronization reset) and `src/Simplex/Messaging/Agent/Protocol.hs` (`RatchetSyncState` and crypto-error mapping) in the official [simplexmq repository](https://github.com/simplex-chat/simplexmq). The upstream implementation also prohibits application sends while state is `RSRequired`, `RSStarted`, or `RSAgreed`. Keep this behavior covered by protocol-state and outbound-send tests.
