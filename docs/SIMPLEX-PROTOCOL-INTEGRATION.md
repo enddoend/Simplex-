@@ -88,6 +88,10 @@ The browser frame session now applies the narrow direct-command envelope policy 
 
 This is structural policy enforcement only. It does not generate or verify Ed25519/Curve25519 signatures, prove possession of private keys, validate command-specific payload grammar, or establish router interoperability. The policy must be checked against the pinned SMP protocol revision before release. The command argument codec remains deliberately incomplete and rejects grammars it does not yet parse.
 
+## Outbound command argument checks
+
+The frame-session boundary now runs the bounded argument decoder for the command forms it fully understands before a transport block can be written. It enforces exact empty argument bodies for `PING`, `SUB`, `GET`, `OFF`, `DEL`, `QUE`, and `LDEL`, and validates the one-byte length-prefixed message ID form for `ACK`. Unsupported command argument grammars are not interpreted by this decoder; their command-envelope policy remains separate. The session currently invokes this decoder only for the explicitly supported subset, so this is not a complete SMP command parser.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
