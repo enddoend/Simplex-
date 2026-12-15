@@ -38,3 +38,11 @@ in-memory key session and abort outstanding transactions.
 No SimpleX Agent engine is connected to this bridge yet. Ratchet/connection
 records written here are only protected storage records, not proof of valid
 SimpleX cryptographic state or protocol interoperability.
+
+## Defensive adapter validation
+
+Batch records must be plain objects with exactly two own data fields
+(`key` and `value`). Accessor-backed fields, inherited/custom prototypes,
+and extra fields are rejected without invoking getters. Results returned by
+the underlying list adapter are inspected through own data descriptors; rows
+with accessor-backed or malformed IDs are ignored rather than evaluated.
