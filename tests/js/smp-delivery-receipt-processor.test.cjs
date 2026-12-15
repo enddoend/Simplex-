@@ -151,3 +151,34 @@ test('prepare stages verified receipt updates without writing before the caller 
   assert.equal(env.calls.length, 0);
   assert.equal(env.records.get('out-1').status, 'awaiting_ack');
 });
+
+test('bounds receipt metadata and aggregate decoded batch allocation', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  await assert.rejects(env.processor.prepare('contact-a', [{
+    agentMessageId: 11n, messageHash: hash, receiptInfo: new Uint8Array(4097)
+  }]), /4 KiB safety limit/);
+  const oversizedBatch = Array.from({ length: 17 }, (_, index) => ({
+    agentMessageId: BigInt(100 + index),
+    messageHash: hash,
+    receiptInfo: new Uint8Array(4096)
+  }));
+  await assert.rejects(env.processor.prepare('contact-a', oversizedBatch), /64 KiB safety limit/);
+  assert.equal(env.calls.length, 0);
+});
+
+test('copies caller-owned receipt byte arrays before staging the atomic update', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const messageHash = new Uint8Array(hash);
+  const receiptInfo = new Uint8Array([1, 2, 3]);
+  const prepared = await env.processor.prepare('contact-a', [{
+    agentMessageId: 11n, messageHash, receiptInfo
+  }]);
+  messageHash.fill(0);
+  receiptInfo.fill(0);
+  assert.deepEqual(prepared.writes[0].value.agentMessageHash, hash);
+  assert.deepEqual(prepared.writes[0].value.receiptInfo, new Uint8Array([1, 2, 3]));
+});
