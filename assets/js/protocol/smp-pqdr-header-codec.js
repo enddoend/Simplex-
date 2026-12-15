@@ -139,10 +139,13 @@
   }
 
   function parsePadded(input, mode) {
-    const bytes = bytesOf(input, 'Padded PQDR header').slice();
     if (mode !== 'pq' && mode !== 'legacy') throw new TypeError('Padded header mode must be pq or legacy.');
+    const source = bytesOf(input, 'Padded PQDR header');
     const expectedSize = PADDED_HEADER_BYTES[mode];
-    if (bytes.length !== expectedSize) throw new RangeError('Padded PQDR header must be exactly ' + expectedSize + ' bytes.');
+    // Check the fixed wire size before allocating a defensive copy. An attacker
+    // must not be able to force an unbounded copy with an oversized input.
+    if (source.length !== expectedSize) throw new RangeError('Padded PQDR header must be exactly ' + expectedSize + ' bytes.');
+    const bytes = source.slice();
     const length = readU16(bytes, 0, 'Padded header content length');
     if (length < 1 || length > bytes.length - 2) throw new RangeError('Padded PQDR header content length is invalid.');
     for (let i = 2 + length; i < bytes.length; i += 1) {
