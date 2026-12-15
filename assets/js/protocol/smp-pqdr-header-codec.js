@@ -114,25 +114,49 @@
     });
   }
 
+  function headerField(header, name, optional) {
+    const descriptor = Object.getOwnPropertyDescriptor(header, name);
+    if (!descriptor && optional) return undefined;
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError('PQDR header ' + name + ' must be an own data property.');
+    }
+    return descriptor.value;
+  }
+
+  function snapshotHeader(header) {
+    if (!header || typeof header !== 'object' || Array.isArray(header)) {
+      throw new TypeError('PQDR header fields are required.');
+    }
+    return Object.freeze({
+      maxVersion: headerField(header, 'maxVersion'),
+      dhPublicKey: headerField(header, 'dhPublicKey'),
+      kem: headerField(header, 'kem'),
+      kemEncapsulationKey: headerField(header, 'kemEncapsulationKey', true),
+      kemCiphertext: headerField(header, 'kemCiphertext', true),
+      prevMsgCount: headerField(header, 'prevMsgCount'),
+      msgCount: headerField(header, 'msgCount')
+    });
+  }
+
   function encode(header) {
-    if (!header || typeof header !== 'object') throw new TypeError('PQDR header fields are required.');
-    const dh = validateX448Spki(header.dhPublicKey, 'X448 DH public key');
-    const parts = [writeU16(header.maxVersion, 'Maximum E2E version'), new Uint8Array([dh.length]), dh];
-    if (header.kem === KEM.NONE) {
-      if (header.kemEncapsulationKey != null || header.kemCiphertext != null) throw new TypeError('No-KEM state must not contain KEM key material.');
+    const value = snapshotHeader(header);
+    const dh = validateX448Spki(value.dhPublicKey, 'X448 DH public key');
+    const parts = [writeU16(value.maxVersion, 'Maximum E2E version'), new Uint8Array([dh.length]), dh];
+    if (value.kem === KEM.NONE) {
+      if (value.kemEncapsulationKey != null || value.kemCiphertext != null) throw new TypeError('No-KEM state must not contain KEM key material.');
       parts.push(new Uint8Array([0x30]));
-    } else if (header.kem === KEM.PROPOSED) {
-      if (header.kemCiphertext != null) throw new TypeError('Proposed KEM state must not contain a ciphertext.');
-      parts.push(new Uint8Array([0x31, 0x50]), encodeLargeBytes(header.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
-    } else if (header.kem === KEM.ACCEPTED) {
+    } else if (value.kem === KEM.PROPOSED) {
+      if (value.kemCiphertext != null) throw new TypeError('Proposed KEM state must not contain a ciphertext.');
+      parts.push(new Uint8Array([0x31, 0x50]), encodeLargeBytes(value.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
+    } else if (value.kem === KEM.ACCEPTED) {
       parts.push(new Uint8Array([0x31, 0x41]),
-        encodeLargeBytes(header.kemCiphertext, SNTRUP761_CIPHERTEXT_BYTES, 'SNTRUP761 ciphertext'),
-        encodeLargeBytes(header.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
+        encodeLargeBytes(value.kemCiphertext, SNTRUP761_CIPHERTEXT_BYTES, 'SNTRUP761 ciphertext'),
+        encodeLargeBytes(value.kemEncapsulationKey, SNTRUP761_PUBLIC_KEY_BYTES, 'SNTRUP761 encapsulation key'));
     } else {
       throw new TypeError('Unsupported PQDR KEM state.');
     }
-    parts.push(writeU32(header.prevMsgCount, 'Previous sending-chain message count'));
-    parts.push(writeU32(header.msgCount, 'Current sending-chain message count'));
+    parts.push(writeU32(value.prevMsgCount, 'Previous sending-chain message count'));
+    parts.push(writeU32(value.msgCount, 'Current sending-chain message count'));
     const result = concat(parts);
     parse(result);
     return result;
@@ -159,8 +183,9 @@
   function encodePadded(header, mode) {
     if (mode !== 'pq' && mode !== 'legacy') throw new TypeError('Padded header mode must be pq or legacy.');
     const size = PADDED_HEADER_BYTES[mode];
-    const encoded = encode(header);
-    if (mode === 'legacy' && header.kem !== KEM.NONE) throw new TypeError('Legacy padded header must not contain PQ KEM parameters.');
+    const value = snapshotHeader(header);
+    const encoded = encode(value);
+    if (mode === 'legacy' && value.kem !== KEM.NONE) throw new TypeError('Legacy padded header must not contain PQ KEM parameters.');
     if (encoded.length > size - 2) throw new RangeError('PQDR plaintext header exceeds its fixed padding block.');
     const out = new Uint8Array(size);
     out.set(writeU16(encoded.length, 'Padded header content length'), 0);
