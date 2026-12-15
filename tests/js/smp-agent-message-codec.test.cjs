@@ -44,3 +44,49 @@ test('preserves the exact serialized bytes used by the upstream message hash', (
   assert.deepEqual(parsed.serializedMessage, encoded);
   assert.notEqual(parsed.serializedMessage, encoded);
 });
+
+
+function encodeReceiptList(receipts) {
+  const parts = [new Uint8Array([receipts.length])];
+  for (const receipt of receipts) {
+    const id = new Uint8Array(8);
+    let n = receipt.agentMessageId;
+    for (let i = 7; i >= 0; i -= 1) { id[i] = Number(n & 255n); n >>= 8n; }
+    const hash = receipt.messageHash;
+    const info = receipt.receiptInfo;
+    parts.push(id, new Uint8Array([hash.length]), hash,
+      new Uint8Array([info.length >> 8, info.length & 255]), info);
+  }
+  return Buffer.concat(parts.map(part => Buffer.from(part)));
+}
+
+test('parses A_RCVD delivery receipts using the SimpleX Agent Protocol v4 wire layout', () => {
+  const payload = encodeReceiptList([
+    { agentMessageId: 7n, messageHash: new Uint8Array([1, 2, 3]), receiptInfo: new Uint8Array([9, 8]) },
+    { agentMessageId: 0x0102030405060708n, messageHash: new Uint8Array([4, 5]), receiptInfo: new Uint8Array(0) }
+  ]);
+  const parsed = codec.parse(codec.encodeHeader(99n, new Uint8Array([7]), Buffer.concat([Buffer.from('V'), payload])));
+  assert.equal(parsed.type, 'delivery_receipts');
+  assert.equal(parsed.receipts.length, 2);
+  assert.equal(parsed.receipts[0].agentMessageId, 7n);
+  assert.deepEqual(parsed.receipts[0].messageHash, new Uint8Array([1, 2, 3]));
+  assert.deepEqual(parsed.receipts[0].receiptInfo, new Uint8Array([9, 8]));
+  assert.equal(parsed.receipts[1].agentMessageId, 0x0102030405060708n);
+});
+
+test('rejects empty, truncated, duplicate and trailing A_RCVD receipt data', () => {
+  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([0])), /at least one/);
+  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0])), /header is truncated/);
+  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 1, 0])), /truncated/);
+  const duplicate = encodeReceiptList([
+    { agentMessageId: 5n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) },
+    { agentMessageId: 5n, messageHash: new Uint8Array([2]), receiptInfo: new Uint8Array(0) }
+  ]);
+  assert.throws(() => codec.parseDeliveryReceipts(duplicate), /duplicate/);
+  const valid = encodeReceiptList([{ agentMessageId: 1n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }]);
+  assert.throws(() => codec.parseDeliveryReceipts(Buffer.concat([Buffer.from(valid), Buffer.from([0])])), /trailing/);
+});
+
+test('rejects malformed A_RCVD nested inside a valid agent message', () => {
+  assert.throws(() => codec.parse(codec.encodeHeader(2n, new Uint8Array(0), new Uint8Array([0x56, 0])), /at least one/));
+});
