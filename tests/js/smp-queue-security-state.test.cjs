@@ -9,6 +9,25 @@ function event(type, queueId, sequence) {
   return { type, queueId, sequence, proof: proof() };
 }
 
+function makeQueueLockManager() {
+  const tails = new Map();
+  return {
+    async run(id, operation) {
+      const previous = tails.get(id) || Promise.resolve();
+      let release;
+      const gate = new Promise(resolve => { release = resolve; });
+      const tail = previous.catch(() => {}).then(() => gate);
+      tails.set(id, tail);
+      await previous.catch(() => {});
+      try { return await operation(); }
+      finally {
+        release();
+        if (tails.get(id) === tail) tails.delete(id);
+      }
+    }
+  };
+}
+
 test('requires an explicit trusted event verifier', () => {
   assert.throws(() => queueStateApi.create({}), /trusted asynchronous queue-event verifier/);
   assert.throws(() => queueStateApi.create({ verifyEvent: true }), /trusted asynchronous queue-event verifier/);
@@ -154,19 +173,24 @@ test('restores queue security state from the encrypted protocol repository befor
       assert.equal(type, 'queue');
       return Array.from(records, ([id, value]) => ({ id, value }));
     },
+    async get(type, id) {
+      assert.equal(type, 'queue');
+      return records.has(id) ? structuredClone(records.get(id)) : null;
+    },
     async put(type, id, value) {
       assert.equal(type, 'queue');
       records.set(id, structuredClone(value));
     }
   };
-  const first = queueStateApi.create({ verifyEvent: async () => true, repository });
+  const lockManager = makeQueueLockManager();
+  const first = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
   assert.throws(() => first.getState(id()), /await its ready promise/);
   await first.ready;
   await first.applyEvent(event('sender_queue_created', id(), 1));
   await first.applyEvent(event('sender_queue_secured', id(), 2));
   assert.equal(first.getState(id()), 'secured');
 
-  const restored = queueStateApi.create({ verifyEvent: async () => true, repository });
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
   await restored.ready;
   assert.equal(restored.getState(id()), 'secured');
   await assert.rejects(restored.applyEvent(event('sender_queue_created', id(), 3)), /cannot replace/);
@@ -178,12 +202,13 @@ test('persists a verified queue transition before publishing it to synchronous r
   let writeStarted = false;
   const repository = {
     async scan() { return []; },
+    async get() { return null; },
     async put() {
       writeStarted = true;
       await writeGate;
     }
   };
-  const state = queueStateApi.create({ verifyEvent: async () => true, repository });
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager() });
   await state.ready;
   const pending = state.applyEvent(event('sender_queue_created', id(), 1));
   await new Promise(resolve => setImmediate(resolve));
@@ -199,8 +224,39 @@ test('does not publish a queue transition when encrypted persistence fails', asy
     async scan() { return []; },
     async put() { throw new Error('vault write failed'); }
   };
-  const state = queueStateApi.create({ verifyEvent: async () => true, repository });
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager() });
   await state.ready;
   await assert.rejects(state.applyEvent(event('sender_queue_created', id(), 1)), /vault write failed/);
   assert.equal(state.getState(id()), null);
+});
+
+
+test('requires a cross-tab lock manager when persistent queue state is enabled', () => {
+  const repository = { scan: async () => [], get: async () => null, put: async () => {} };
+  assert.throws(() => queueStateApi.create({ verifyEvent: async () => true, repository }), /cross-tab lock manager/);
+});
+
+test('re-reads queue state under a cross-tab lock before accepting the next transition', async () => {
+  const records = new Map();
+  const repository = {
+    async scan() { return []; },
+    async get(_type, id) { return records.has(id) ? structuredClone(records.get(id)) : null; },
+    async put(_type, id, value) { records.set(id, structuredClone(value)); }
+  };
+  const lockManager = makeQueueLockManager();
+  const firstTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  const secondTab = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  await Promise.all([firstTab.ready, secondTab.ready]);
+  await firstTab.applyEvent(event('sender_queue_created', id(), 1));
+  // The second tab's in-memory cache is still empty. It must re-read the
+  // encrypted record inside the shared lock and reject queue resurrection.
+  await assert.rejects(secondTab.applyEvent(event('sender_queue_created', id(), 2)), /cannot replace/);
+  assert.equal(secondTab.getState(id()), 'unsecured');
+  await secondTab.applyEvent(event('sender_queue_secured', id(), 2));
+  assert.equal(firstTab.getState(id()), 'unsecured');
+  // The first tab is stale for reads until its next authenticated event;
+  // a new instance restores the authoritative encrypted state.
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager });
+  await restored.ready;
+  assert.equal(restored.getState(id()), 'secured');
 });
