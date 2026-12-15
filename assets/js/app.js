@@ -331,7 +331,12 @@
 		}
 
 		function showUnlocked() {
-			if (lifecycle) lifecycle.unlock();
+			if (lifecycle) {
+				lifecycle.unlock();
+				// A hidden document is rejected by the lifecycle controller; do not
+				// continue by rendering an unlocked panel after its lock callback.
+				if (lifecycle.isLocked()) return;
+			}
 			form.hidden = true;
 			lock.hidden = false;
 			status.textContent = browserCapabilities && !browserCapabilities.ratchetCoordinationReady
