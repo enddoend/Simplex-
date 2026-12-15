@@ -38,6 +38,9 @@
     const maxFrameBytes = Number.isInteger(settings.maxFrameBytes)
       ? Math.min(Math.max(settings.maxFrameBytes, 1), MAX_FRAME_BYTES)
       : MAX_FRAME_BYTES;
+    const connectionTimeoutMs = Number.isInteger(settings.connectionTimeoutMs)
+      ? Math.min(Math.max(settings.connectionTimeoutMs, 1), 60000)
+      : 15000;
 
     if (!WebSocketImpl) throw new Error('WebSocket is unavailable in this browser.');
 
@@ -58,11 +61,22 @@
       setState('connecting');
       return new Promise((resolve, reject) => {
         let settled = false;
+        let timeout = null;
         let candidate;
         try {
           candidate = new WebSocketImpl(endpoint);
           socket = candidate;
           candidate.binaryType = 'arraybuffer';
+          timeout = setTimeout(() => {
+            if (attempt !== generation || settled) return;
+            settled = true;
+            setState('closing', 'connection-timeout');
+            try { candidate.close(4000, 'connection-timeout'); } catch (error) {
+              socket = null;
+              setState('closed', 'connection-timeout');
+            }
+            reject(new Error('WSS connection timed out before opening.'));
+          }, connectionTimeoutMs);
         } catch (error) {
           socket = null;
           setState('closed', 'construction-failed');
@@ -73,6 +87,7 @@
         candidate.addEventListener('open', () => {
           if (attempt !== generation) return;
           settled = true;
+          clearTimeout(timeout);
           setState('open');
           resolve();
         });
@@ -93,6 +108,7 @@
           if (attempt !== generation) return;
           if (!settled) {
             settled = true;
+            clearTimeout(timeout);
             setState('closed', 'connection-error');
             reject(new Error('WSS connection failed.'));
           }
@@ -100,6 +116,7 @@
         candidate.addEventListener('close', (event) => {
           if (attempt !== generation) return;
           socket = null;
+          clearTimeout(timeout);
           setState('closed', event && event.code ? 'remote-close-' + event.code : 'remote-close');
           if (!settled) {
             settled = true;
