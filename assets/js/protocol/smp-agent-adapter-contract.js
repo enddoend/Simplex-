@@ -86,30 +86,99 @@
       methods[name] = method;
     });
 
+    let state = 'disconnected';
+    let endpoint = null;
+    let connectPromise = null;
+    let disconnectPromise = null;
+
+    function requireConnected() {
+      if (state !== 'connected') {
+        throw new Error('SimpleX Agent adapter is not connected.');
+      }
+    }
+
+    function invokeConnected(name, args) {
+      requireConnected();
+      try {
+        return Promise.resolve(methods[name].apply(adapter, args));
+      } catch (error) {
+        return Promise.reject(error);
+      }
+    }
+
+    function connect(nextEndpoint) {
+      const normalized = assertSecureEndpoint(nextEndpoint);
+      if (state === 'connected') {
+        if (endpoint !== normalized) {
+          return Promise.reject(new Error('Adapter is already connected to a different relay.'));
+        }
+        return Promise.resolve();
+      }
+      if (state === 'connecting') {
+        if (endpoint !== normalized) {
+          return Promise.reject(new Error('Adapter is connecting to a different relay.'));
+        }
+        return connectPromise;
+      }
+      if (state === 'disconnecting') {
+        return Promise.reject(new Error('Adapter is disconnecting.'));
+      }
+
+      endpoint = normalized;
+      state = 'connecting';
+      connectPromise = Promise.resolve().then(function () {
+        return methods.connect.call(adapter, normalized);
+      }).then(function (result) {
+        state = 'connected';
+        return result;
+      }, function (error) {
+        state = 'disconnected';
+        endpoint = null;
+        throw error;
+      }).finally(function () {
+        connectPromise = null;
+      });
+      return connectPromise;
+    }
+
+    function disconnect() {
+      if (state === 'disconnected') return Promise.resolve();
+      if (state === 'disconnecting') return disconnectPromise;
+
+      const pendingConnect = state === 'connecting' ? connectPromise : null;
+      state = 'disconnecting';
+      disconnectPromise = Promise.resolve(pendingConnect).then(function () {
+        return methods.disconnect.call(adapter);
+      }).then(function (result) {
+        return result;
+      }).finally(function () {
+        state = 'disconnected';
+        endpoint = null;
+        disconnectPromise = null;
+        connectPromise = null;
+      });
+      return disconnectPromise;
+    }
+
     return Object.freeze({
       metadata,
-      connect: function (endpoint) {
-        return methods.connect.call(adapter, assertSecureEndpoint(endpoint));
-      },
-      disconnect: function () {
-        return methods.disconnect.call(adapter);
-      },
+      connect,
+      disconnect,
       createConnection: function (request) {
-        return methods.createConnection.call(adapter, request);
+        return invokeConnected('createConnection', [request]);
       },
       sendEncrypted: function (packet) {
         if (!(packet instanceof Uint8Array) || packet.byteLength < 1 ||
             packet.byteLength > MAX_ENCRYPTED_PACKET_BYTES) {
           throw new TypeError('Encrypted Agent packet must be a non-empty Uint8Array no larger than 1 MiB.');
         }
-        const snapshot = new Uint8Array(packet);
-        return methods.sendEncrypted.call(adapter, snapshot);
+        return invokeConnected('sendEncrypted', [new Uint8Array(packet)]);
       },
       receive: function () {
-        return methods.receive.call(adapter);
+        return invokeConnected('receive', []);
       },
       acknowledge: function (receipt) {
-        return methods.acknowledge.call(adapter, receipt);
+        return invokeConnected('acknowledge', [receipt]);
       }
     });
   }
