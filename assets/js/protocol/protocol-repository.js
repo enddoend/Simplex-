@@ -456,7 +456,7 @@
             }
             const previousOutbox = await this.get('pending', record.id);
             if (!previousOutbox || previousOutbox.contactId !== contactId ||
-                !['sending', 'awaiting_ack'].includes(previousOutbox.status) ||
+                !['sending', 'awaiting_ack', 'unknown'].includes(previousOutbox.status) ||
                 previousOutbox.agentMessageId !== record.value.agentMessageId ||
                 !(previousOutbox.agentMessageHash instanceof Uint8Array) ||
                 previousOutbox.agentMessageHash.byteLength !== 32 ||
