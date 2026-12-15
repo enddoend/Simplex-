@@ -172,10 +172,14 @@
           const rows = await Promise.all(ids.map((id) => requestResult(objectStore.get(id))));
           await done;
           assertActive();
-          return Promise.all(ids.map(async (id, index) => ({
+          const values = await Promise.all(ids.map(async (id, index) => ({
             id,
             value: rows[index] ? await keySession.open(id, rows[index].envelope) : null
           })));
+          // Locking while Web Crypto is decrypting must prevent plaintext from
+          // being returned to a caller after the vault has been closed.
+          assertActive();
+          return values;
         },
         async list() {
           assertActive();
