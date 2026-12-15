@@ -418,3 +418,8 @@ The encrypted thread store now refuses to mark a message `received` or `acknowle
 ## Fail-closed conversation presentation
 
 The browser UI layer now includes `assets/js/ui/thread-view.js`. It accepts bounded ciphertext records and requires an injected SimpleX-compatible decryptor before displaying any message. Without that decryptor it renders an explicit unavailable notice and never displays ciphertext. Decrypted message text is assigned through DOM `textContent` (not HTML parsing), delivery labels are selected from a fixed allowlist, and the newest 100 messages are the maximum rendered window. Decrypted output is staged and committed to the DOM only after the entire visible batch decrypts successfully, so a failed authentication/decryption does not leave a partial conversation visible. This is a presentation boundary, not a cryptographic implementation or live chat integration.
+
+
+## Vault session lifecycle binding
+
+The dashboard now opens a dedicated `unlockProtocolStore()` session after the passphrase check succeeds. The in-memory non-extractable key session is retained only while the vault is unlocked in the current tab. Manual lock, inactivity timeout, page hiding, navigation, or a matching lock broadcast from another tab clears the UI's session reference and closes the session (including its IndexedDB owner connection). Unlocking again reopens the database and creates a fresh key session. This wires the existing lifecycle controller to the encrypted protocol-store boundary; it does not create a SimpleX identity, decrypt chat messages, or enable relay transport.
