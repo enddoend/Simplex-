@@ -175,3 +175,10 @@ This is a tag discriminator only. It does not parse or validate the command-spec
 ## Protocol version and service-auth note
 
 The transmission envelope follows the upstream transport grammar: an authorization shortString, an optional service-signature shortString only in service-auth sessions when authorization is non-empty, then the authorized body. The current transport session identifier is empty on wire; correlation ID, entity ID and command follow within the authorized body. When service-auth context is active, the optional service signature field is still represented as a shortString even when its value is absent (zero length). The codec requires the caller to supply this context; it cannot safely infer it from bytes alone.
+
+
+## Transport-agnostic SMP frame session
+
+`assets/js/protocol/smp-frame-session.js` connects the frame codec to a deliberately narrow block-transport adapter contract: own data methods `sendBlock`, `setReceiver` and `close`. Outbound transmission envelopes are encoded as a complete fixed-size block before handoff. Inbound blocks are fully decoded and all response tags validated before a single frozen response batch is delivered to the consumer. Invalid block framing, malformed transmissions, unknown/non-response tags, transport send failures, or consumer exceptions move the session to a failed state and close the adapter. Options and transport methods reject accessor-backed/inherited properties.
+
+The adapter contract requires a reliable, ordered transport that preserves one complete 16,384-byte SMP block per receive callback. This module does not itself implement a TCP/TLS byte stream, WebSocket framing, SMP TLS handshake, router certificate pinning, reconnect/retry, queue sequencing, response correlation, command authorization, or E2EE. In particular, it must not be connected directly to a generic WebSocket endpoint unless a separately reviewed relay adapter proves that the endpoint provides the required SMP block framing and ordering semantics.
