@@ -3,6 +3,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const processor = require('../../assets/js/protocol/smp-inbound-message-processor.js');
 const chain = require('../../assets/js/protocol/smp-agent-message-chain.js');
+const eReadyValidator = require('../../assets/js/protocol/smp-eready-validator.js');
 const codec = require('../../assets/js/protocol/smp-agent-message-codec.js');
 const { webcrypto } = require('node:crypto');
 const chainState = { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' };
@@ -14,7 +15,8 @@ test('requires reviewed decrypt and validation implementation', () => {
   assert.throws(() => processor.create({
     repository: { commitInboundRatchetStep() {} },
     lockManager: { run() {} },
-    agentMessageChain
+    agentMessageChain,
+    eReadyValidator
   }), /decryptor/);
 });
 
@@ -40,6 +42,7 @@ test('passes persisted ciphertext to authenticated decryptor and commits result'
     repository,
     lockManager,
     agentMessageChain,
+    eReadyValidator,
     decryptAndValidate: async (input) => {
       assert.equal(input.contactId, 'creator-12');
       assert.equal(input.ratchetState.counter, 4);
@@ -62,8 +65,64 @@ test('rejects invalid router message ID and missing contact', async () => {
     repository: { commitInboundRatchetStep() {} },
     lockManager: { run() {} },
     agentMessageChain,
+    eReadyValidator,
     decryptAndValidate: async () => ({ nextState: {}, message: {} })
   });
   await assert.rejects(instance.process({ contactId: 'x', messageId: new Uint8Array(23) }), /24-byte/);
   await assert.rejects(instance.process({ messageId: new Uint8Array(24) }), /contact ID/);
+});
+
+
+test('validates EREADY against pending sync state while retaining normal agent chain validation', async () => {
+  const messageId = new Uint8Array(24).fill(8);
+  const ready = codec.parse(codec.encodeHeader(0n, new Uint8Array(0), new Uint8Array([0x45, 0, 0, 0, 0, 0, 0, 0, 19])));
+  let captured;
+  const repository = {
+    async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+      const step = await createStep({ ratchet: true }, {
+        messageId: '08'.repeat(24), queueId: '22'.repeat(16), ciphertext: new Uint8Array([4, 5])
+      }, chainState, {
+        version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 19n
+      });
+      captured = step;
+      return { status: 'processed' };
+    }
+  };
+  const instance = processor.create({
+    repository,
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    decryptAndValidate: async () => ({
+      nextState: { ratchet: 'next' },
+      message: { type: 'control', body: 'ratchet_ready' },
+      agentMessage: ready
+    })
+  });
+  const result = await instance.process({ contactId: 'contact-eready', messageId });
+  assert.equal(result.status, 'processed');
+  assert.equal(captured.ereadyCompletion.accepted, true);
+  assert.equal(captured.ereadyCompletion.lastDecryptedExternalMessageId, 19n);
+  assert.equal(captured.chainState.nextMessageId, 1n);
+});
+
+test('rejects EREADY when no pending synchronization exists', async () => {
+  const messageId = new Uint8Array(24).fill(9);
+  const ready = codec.parse(codec.encodeHeader(0n, new Uint8Array(0), new Uint8Array([0x45, 0, 0, 0, 0, 0, 0, 0, 19])));
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+        return createStep({}, {
+          messageId: '09'.repeat(24), queueId: '33'.repeat(16), ciphertext: new Uint8Array([1])
+        }, chainState, null);
+      }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    decryptAndValidate: async () => ({
+      nextState: {}, message: { type: 'control' }, agentMessage: ready
+    })
+  });
+  await assert.rejects(instance.process({ contactId: 'contact-no-sync', messageId }), /only valid while/);
 });
