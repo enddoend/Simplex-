@@ -30,18 +30,21 @@
       throw new Error('SimpleX browser security dependencies are unavailable.');
     }
 
-    const Channel = settings.BroadcastChannel ||
-      (root && typeof root.BroadcastChannel === 'function' ? root.BroadcastChannel : null);
+    const Channel = Object.prototype.hasOwnProperty.call(settings, 'BroadcastChannel')
+      ? settings.BroadcastChannel
+      : (root && typeof root.BroadcastChannel === 'function' ? root.BroadcastChannel : null);
     if (typeof Channel !== 'function') {
       throw new Error('BroadcastChannel is required for cross-tab queue-state invalidation.');
     }
-    const locks = settings.locks ||
-      (root && root.navigator ? root.navigator.locks : null);
+    const locks = Object.prototype.hasOwnProperty.call(settings, 'locks')
+      ? settings.locks
+      : (root && root.navigator ? root.navigator.locks : null);
     if (!locks || typeof locks.request !== 'function') {
       throw new Error('Web Locks are required for atomic cross-tab queue operations.');
     }
-    const cryptoApi = settings.crypto ||
-      (root && root.crypto ? root.crypto : null);
+    const cryptoApi = Object.prototype.hasOwnProperty.call(settings, 'crypto')
+      ? settings.crypto
+      : (root && root.crypto ? root.crypto : null);
     if (!cryptoApi || !cryptoApi.subtle ||
         typeof cryptoApi.subtle.digest !== 'function') {
       throw new Error('Web Crypto is required for cross-tab lock identifiers.');
