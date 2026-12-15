@@ -445,8 +445,14 @@
           }
           for (const record of step.additionalRecords) {
             if (!record || record.type !== 'pending' || !record.value ||
-                record.value.status !== 'acknowledged' || record.value.receiptVerified !== true) {
-              throw new TypeError('Only verified outbox receipt updates may join the inbound ratchet transaction.');
+                record.value.contactId !== contactId ||
+                record.value.status !== 'acknowledged' || record.value.receiptVerified !== true ||
+                typeof record.value.agentMessageId !== 'bigint' ||
+                record.value.agentMessageId < 0n || record.value.agentMessageId > 0xffffffffffffffffn ||
+                !(record.value.agentMessageHash instanceof Uint8Array) ||
+                record.value.agentMessageHash.byteLength !== 32 ||
+                !(record.value.receiptInfo instanceof Uint8Array)) {
+              throw new TypeError('Only fully correlated, verified outbox receipt updates for this contact may join the inbound ratchet transaction.');
             }
           }
           records.push(...step.additionalRecords);
