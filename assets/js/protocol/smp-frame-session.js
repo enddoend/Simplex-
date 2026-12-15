@@ -132,7 +132,7 @@
           const commandBytes = ownData(transmission, 'command');
           const decodedCommand = tagCodec.decodeCommand(commandBytes);
           commandPolicy.validate(decodedCommand, transmission);
-          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK') {
+          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND') {
             argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
           }
         });
