@@ -92,7 +92,7 @@
       if (isSend && !(authorization instanceof Uint8Array)) {
         throw new TypeError('SMP SEND authorization must be binary data.');
       }
-      const request = correlationManager.request();
+      const request = correlationManager.request({ entityId: extra.entityId });
       let block;
       try {
         const transmission = transmissionCodec.encode({
