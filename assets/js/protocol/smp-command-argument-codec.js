@@ -7,6 +7,7 @@
   'use strict';
 
   const NO_ARGUMENTS = Object.freeze(['PING', 'SUB', 'GET', 'OFF', 'DEL', 'QUE', 'LDEL']);
+  const MAX_SEND_MESSAGE_BYTES = 16048;
 
   function plain(value) {
     if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -39,6 +40,30 @@
         throw new TypeError('SMP ' + tag + ' does not accept command arguments.');
       }
       return Object.freeze({ tag, arguments: Object.freeze({}) });
+    }
+
+    if (tag === 'SEND') {
+      if (payload.byteLength < 3) {
+        throw new RangeError('SMP SEND requires a notification flag, separator and encrypted message.');
+      }
+      const flag = payload[0];
+      if (flag !== 0x54 && flag !== 0x46) {
+        throw new TypeError('SMP SEND notification flag must be T or F.');
+      }
+      if (payload[1] !== 0x20) {
+        throw new TypeError('SMP SEND notification flag must be followed by one ASCII space.');
+      }
+      const encryptedMessage = payload.slice(2);
+      if (encryptedMessage.byteLength > MAX_SEND_MESSAGE_BYTES) {
+        throw new RangeError('SMP SEND encrypted message exceeds the 16,048-byte protocol limit.');
+      }
+      return Object.freeze({
+        tag,
+        arguments: Object.freeze({
+          notification: flag === 0x54,
+          encryptedMessage
+        })
+      });
     }
 
     if (tag === 'ACK') {
