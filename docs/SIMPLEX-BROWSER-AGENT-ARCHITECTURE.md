@@ -123,3 +123,24 @@ References:
   https://downloads.haskell.org/ghc/9.14.1.20261110/docs/users_guide/9.14.1-notes.html
 - Pinned SimpleXMQ source:
   https://github.com/simplex-chat/simplexmq/tree/30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2
+
+
+## Verified compiler spike (not the Agent build)
+
+A manually scoped GitHub Actions workflow now pins the read-only
+`ghc-wasm-meta` mirror at commit
+`4890c0fd6025b961956f0371e25053c4d8500340` and successfully installs GHC
+`9.14.1.20261206`. It compiles a basic Haskell WASM module and a separate
+WASI reactor that uses `foreign export javascript`. The CI validator confirms:
+
+- Both generated binaries have a valid WebAssembly module header.
+- The reactor exports the expected `simplex_smoke_add` function.
+- The binary contains the `ghc_wasm_jsffi` custom section.
+- GHC's post-linker emits a non-empty JavaScript loader and the loader passes
+  Node syntax validation.
+
+This proves that the pinned compiler toolchain and a minimal Haskell-to-browser
+JavaScript FFI build path work in CI. It does **not** prove that SimpleXMQ's
+Agent, its cryptographic C dependencies, SQLite store, or network transports
+compile or run in a browser. No production Agent binary is produced by this
+spike.
