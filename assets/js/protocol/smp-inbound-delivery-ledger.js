@@ -48,7 +48,7 @@
         if (!ledger) {
           if (storedMessage) throw new Error('Inbound message exists without its ACK ledger; refusing unsafe overwrite.');
           const timestamp = new Date().toISOString();
-          ledger = { version: 1, status: 'ack_pending', receivedAt: timestamp };
+          ledger = { version: 1, status: 'ack_pending', messageId: key, queueId: queueKey, receivedAt: timestamp };
           storedMessage = {
             version: 1,
             messageId: key,
@@ -62,7 +62,7 @@
             { type: 'session', id: ledgerRecordId, value: ledger }
           ]);
         } else {
-          if (ledger.version !== 1 || !['ack_pending', 'acknowledged'].includes(ledger.status) || !storedMessage) {
+          if (ledger.version !== 1 || !['ack_pending', 'acknowledged'].includes(ledger.status) || !storedMessage ||\n              ledger.messageId !== key || ledger.queueId !== queueKey) {
             throw new Error('Inbound ACK ledger is inconsistent; refusing to acknowledge.');
           }
           if (!(storedMessage.ciphertext instanceof Uint8Array)) {
