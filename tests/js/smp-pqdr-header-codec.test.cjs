@@ -140,3 +140,54 @@ test('rejects oversized padded headers before making a defensive copy', () => {
   Object.defineProperty(oversized, 'slice', { value() { throw new Error('unexpected defensive copy'); } });
   assert.throws(() => codec.parsePadded(oversized, 'pq'), /exactly 2310 bytes/);
 });
+
+
+test('rejects accessor-backed PQDR header fields without executing getters', () => {
+  let getterCalls = 0;
+  const header = {
+    dhPublicKey: dh,
+    kem: codec.KEM.NONE,
+    prevMsgCount: 0,
+    msgCount: 1
+  };
+  Object.defineProperty(header, 'maxVersion', {
+    enumerable: true,
+    get() { getterCalls += 1; return 3; }
+  });
+  assert.throws(() => codec.encode(header), /own data property/);
+  assert.equal(getterCalls, 0);
+});
+
+test('snapshots PQDR header values before encoding and ignores later mutations', () => {
+  const header = {
+    maxVersion: 3,
+    dhPublicKey: dh,
+    kem: codec.KEM.NONE,
+    prevMsgCount: 0,
+    msgCount: 1
+  };
+  const originalDh = new Uint8Array(dh);
+  const encoded = codec.encode(header);
+  header.maxVersion = 9;
+  header.msgCount = 99;
+  header.dhPublicKey = new Uint8Array(68);
+  assert.equal(codec.parse(encoded).maxVersion, 3);
+  assert.equal(codec.parse(encoded).msgCount, 1);
+  assert.deepEqual(codec.parse(encoded).dhPublicKey, originalDh);
+});
+
+test('rejects accessor-backed KEM fields in padded legacy headers without executing getters', () => {
+  let getterCalls = 0;
+  const header = {
+    maxVersion: 2,
+    dhPublicKey: dh,
+    prevMsgCount: 0,
+    msgCount: 1
+  };
+  Object.defineProperty(header, 'kem', {
+    enumerable: true,
+    get() { getterCalls += 1; return codec.KEM.NONE; }
+  });
+  assert.throws(() => codec.encodePadded(header, 'legacy'), /own data property/);
+  assert.equal(getterCalls, 0);
+});
