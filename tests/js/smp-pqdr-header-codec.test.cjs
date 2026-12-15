@@ -115,3 +115,22 @@ test('rejects counter overflow and invalid fixed block modes', () => {
     maxVersion: 2, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0
   }, 'other'), /mode/);
 });
+
+test('rejects oversized plaintext headers before parsing their contents', () => {
+  const oversized = new Uint8Array(codec.MAX_PLAINTEXT_HEADER_BYTES + 1);
+  assert.throws(() => codec.parse(oversized), /exceeds the maximum supported wire size/);
+});
+
+test('accepts the maximum-size valid accepted-KEM plaintext header', () => {
+  const encoded = codec.encode({
+    maxVersion: 3,
+    dhPublicKey: dh,
+    kem: codec.KEM.ACCEPTED,
+    kemCiphertext: new Uint8Array(codec.SNTRUP761_CIPHERTEXT_BYTES),
+    kemEncapsulationKey: kemKey,
+    prevMsgCount: 0,
+    msgCount: 1
+  });
+  assert.equal(encoded.length, codec.MAX_PLAINTEXT_HEADER_BYTES);
+  assert.equal(codec.parse(encoded).kem, codec.KEM.ACCEPTED);
+});
