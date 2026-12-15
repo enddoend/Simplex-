@@ -216,3 +216,59 @@ test('closes and reports a generic error when the native socket send throws', as
   assert.throws(() => client.send(new Uint8Array([1])), /could not send/);
   assert.deepEqual(socket.closeArgs, [1011, 'socket-send-failed']);
 });
+
+
+test('ignores a late open event after the connection timeout has rejected', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    connectionTimeoutMs: 5
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  await assert.rejects(pending, /timed out/);
+  socket.emit('open');
+  assert.equal(client.getState(), 'closed');
+  assert.throws(() => client.send(new Uint8Array([1])), /not connected/);
+});
+
+test('does not reopen when a socket emits open after a local close during connect', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  client.close();
+  await assert.rejects(pending, /closed before opening/);
+  socket.emit('open');
+  assert.equal(client.getState(), 'closed');
+});
+
+test('checks the projected buffered amount including the new frame', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    maxBufferedBytes: 1024
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.bufferedAmount = 1020;
+  assert.throws(() => client.send(new Uint8Array(8)), /buffer limit/);
+  assert.equal(socket.sent.length, 0);
+});
+
+test('closes when an asynchronous inbound frame consumer rejects', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    onFrame: async () => { throw new Error('async consumer failed'); }
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.emit('message', { data: new Uint8Array([7]).buffer });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(socket.closeArgs, [1011, 'frame-handler-failed']);
+  assert.equal(client.getState(), 'closed');
+});
