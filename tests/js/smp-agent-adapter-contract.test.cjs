@@ -8,7 +8,7 @@ function fixture(overrides = {}) {
   const adapter = {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
-    sourceRevision: 'upstream-commit-0123456789abcdef',
+    sourceRevision: '0123456789abcdef0123456789abcdef01234567',
     buildId: 'reviewed-build-1',
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
     disconnect() { calls.push(['disconnect']); },
@@ -246,4 +246,18 @@ test('failed disconnect enters a faulted state and requires cleanup retry before
   await wrapped.disconnect();
   await wrapped.connect('wss://relay.example/smp');
   assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'disconnect', 'connect']);
+});
+
+
+test('requires an immutable hexadecimal upstream commit rather than a branch or label', () => {
+  for (const sourceRevision of ['main', 'stable', 'v1.0.0', '0123456789abcdef0123456789abcdef0123456']) {
+    assert.throws(
+      () => contract.createAgentAdapter(fixture({ sourceRevision }).adapter),
+      /immutable 40–64 character hexadecimal upstream commit ID/
+    );
+  }
+  const wrapped = contract.createAgentAdapter(fixture({
+    sourceRevision: 'abcdef0123456789abcdef0123456789abcdef01'
+  }).adapter);
+  assert.equal(wrapped.metadata.sourceRevision, 'abcdef0123456789abcdef0123456789abcdef01');
 });
