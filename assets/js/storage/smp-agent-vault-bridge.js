@@ -106,6 +106,7 @@
 
     const store = options.sessionStore;
     let active = true;
+    let closePromise = null;
     const prefix = 'simplex/agent/';
 
     function assertActive() {
@@ -214,12 +215,16 @@
     }
 
     async function close() {
+      if (closePromise) return closePromise;
       if (!active) return false;
       active = false;
-      if (typeof options.closeSession === 'function') {
-        await options.closeSession();
-      }
-      return true;
+      closePromise = (async () => {
+        if (typeof options.closeSession === 'function') {
+          await options.closeSession();
+        }
+        return true;
+      })();
+      return closePromise;
     }
 
     return Object.freeze({ get, put, putMany, list, remove, close, isActive: () => active });
@@ -241,6 +246,12 @@
     // by the bridge or copied into Agent storage records.
     const sessionStore = await options.vaultStore.unlockProtocolStore(options.passphrase);
     try {
+      if (!sessionStore || typeof sessionStore.get !== 'function' ||
+          typeof sessionStore.put !== 'function' || typeof sessionStore.putMany !== 'function' ||
+          typeof sessionStore.list !== 'function' || typeof sessionStore.delete !== 'function' ||
+          typeof sessionStore.close !== 'function') {
+        throw new TypeError('VaultStore returned an incomplete or non-closeable protocol session.');
+      }
       return create({
         sessionStore,
         withLock: options.withLock,
