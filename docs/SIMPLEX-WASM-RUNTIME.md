@@ -1,44 +1,38 @@
 # SimpleX WASM runtime boundary
 
-`PFCCSimplexWasmRuntime` composes with the artifact integrity gate. It does
-not provide the SimpleX Agent itself.
+The runtime starts only after the artifact gate verifies the signed manifest,
+pinned source revision and exact SHA-256 digest. It then compiles the verified
+bytes, inspects the module import declarations, resolves host functions, and
+instantiates only after import validation.
 
-## Startup ordering
+## Explicit host capability allowlist
 
-1. The caller supplies the manifest, artifact bytes, pinned upstream revision,
-   Web Crypto and trusted signature verifier to the artifact gate.
-2. The runtime awaits the gate. It does not compile, resolve imports, or
-   instantiate before signature, source revision, WASM structure and digest
-   checks have succeeded.
-3. The runtime compiles the verified byte copy and inspects the module's
-   declared imports.
-4. A caller-supplied import resolver receives immutable build metadata and a
-   copy of the declared import descriptors. The returned import namespaces
-   must be plain objects; every requested import must be an own data property.
-   Function imports must be functions.
-5. Only then is the module instantiated. The caller supplies the expected
-   required export names; each must be an own function-valued export before
-   the instance becomes visible through `getInstance()`.
+Runtime construction requires an explicit `allowedImports` array. Each entry
+must name an exact WASM module, import name and `function` kind. The compiled
+module's imports must match this set exactly: undeclared imports, missing
+allowlist entries, duplicate declarations and non-function import kinds are
+rejected before the host import resolver runs.
 
-A failed startup leaves the runtime faulted and does not publish a partial
-instance. The caller must explicitly reset before attempting a new start.
-The runtime never guesses an Agent FFI ABI: required export names and host
-imports must come from a reviewed, pinned build contract.
+The resolver's result is checked for exact namespace and member sets. Only
+own data properties are accepted; accessors are rejected without invocation.
+The runtime copies validated function references into fresh null-prototype
+objects and freezes those objects before instantiation. Extra properties or
+namespaces are rejected rather than silently passed to the module.
+
+This is a capability-minimization boundary, not a sandbox. An allowed host
+function can still expose powerful authority; every function in the allowlist
+must be narrowly scoped, reviewed and tested. The allowlist must be derived
+from the exact reviewed Agent build and must not be expanded dynamically by
+untrusted module data.
 
 ## Current limitations
 
-- No official SimpleX Agent WASM binary is bundled or instantiated by the
-  WordPress application.
-- No production manifest signing key, signature verifier, key rotation or
-  revocation process is supplied.
-- No WASI/browser host shim, SQLite-to-IndexedDB VFS, WebSocket-to-SMP
-  transport, crypto dependency build, or Agent FFI ABI is implemented here.
-- Import validation is structural admission, not a sandbox. WASM code still
-  runs with the capabilities deliberately granted through imports.
-- This module does not create a `PFCCSimplexAgentAdapterContract` adapter.
-  A later integration must bind verified metadata and exact FFI exports to
-  the adapter registry, then pass upstream protocol tests and interoperability
-  with the official SimpleX client and compatible SMP relays.
+Only function imports are currently supported. WASM memory, table, global and
+tag imports fail closed until their types, ownership, bounds and lifecycle can
+be explicitly constrained. This means a future official Agent/WASI build may
+require a separately reviewed ABI adapter and an intentional extension to
+this policy.
 
-Do not enable chat or claim production E2EE on the basis of this runtime
-boundary alone.
+The runtime does not ship a pinned trust root, production signature verifier,
+signed manifest, official SimpleX Agent WASM binary, reviewed FFI ABI or a
+working SimpleX Agent. It does not itself create a secure WASM sandbox.
