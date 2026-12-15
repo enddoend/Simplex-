@@ -63,6 +63,9 @@
         let result;
         try { result = await provider.selfTest(); }
         catch (error) { throw providerError('self-test failed.'); }
+        // Destruction may race an asynchronous self-test. Never allow a late
+        // self-test result to resurrect a backend after its owner has closed it.
+        if (destroyed) throw providerError('backend has been destroyed.');
         if (!result || result.passed !== true || result.algorithm !== 'SimpleX-E2E-PQDR') {
           throw providerError('self-test did not confirm the required algorithm profile.');
         }
