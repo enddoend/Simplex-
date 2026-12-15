@@ -51,7 +51,7 @@
     }
 
     function connect() {
-      if (state === 'connecting' || state === 'open') {
+      if (state === 'connecting' || state === 'open' || state === 'closing') {
         return Promise.reject(new Error('SMP transport is already connecting or open.'));
       }
       const attempt = ++generation;
@@ -122,7 +122,6 @@
     }
 
     function close(code, reason) {
-      generation += 1;
       const current = socket;
       socket = null;
       if (current && current.readyState < READY.CLOSING) {
