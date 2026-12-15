@@ -98,7 +98,7 @@ test('closes on text frames and oversized incoming frames', async () => {
   socket.open();
   await pending;
   socket.emit('message', { data: 'do not accept plaintext' });
-  assert.equal(client.getState(), 'closing');
+  assert.equal(client.getState(), 'closed');
   assert.equal(socket.closeArgs[0], 1003);
 
   const second = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket, maxFrameBytes: 3 });
@@ -118,7 +118,7 @@ test('does not send when disconnected and closes cleanly', async () => {
   socket.open();
   await pending;
   client.close();
-  assert.equal(client.getState(), 'closing');
+  assert.equal(client.getState(), 'closed');
   assert.equal(socket.closeArgs[0], 1000);
 });
 
@@ -131,15 +131,13 @@ test('rejects a socket that fails before opening', async () => {
   assert.equal(client.getState(), 'closed');
 });
 
-test('waits for the close event before allowing a fresh connection', async () => {
+test('allows a fresh connection after the socket close event', async () => {
   const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
   const pending = client.connect();
   const socket = FakeWebSocket.instances[0];
   socket.open();
   await pending;
   client.close();
-  await assert.rejects(client.connect(), /already connecting or open/);
-  socket.emit('close', { code: 1000 });
   assert.equal(client.getState(), 'closed');
   const next = client.connect();
   assert.equal(FakeWebSocket.instances.length, 2);

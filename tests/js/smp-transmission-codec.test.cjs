@@ -72,7 +72,7 @@ test('rejects empty commands and malformed field types', () => {
 
 test('rejects truncated short strings and missing command bytes', () => {
   assert.throws(() => codec.decode(new Uint8Array([5, 65, 66, 0, 0])), /Authorization value is truncated/);
-  assert.throws(() => codec.decode(new Uint8Array([0, 0, 0, 0, 0])), /command is missing/);
+  assert.throws(() => codec.decode(new Uint8Array([0, 0, 0])), /valid range/);
 });
 
 test('rejects invalid service signature combinations', () => {
