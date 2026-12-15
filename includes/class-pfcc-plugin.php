@@ -21,6 +21,7 @@ final class PFCC_Plugin {
 	 */
 	public function register_hooks() {
 		add_action( 'admin_notices', array( 'PFCC_Activation', 'render_activation_notice' ) );
+		add_action( 'admin_init', array( 'PFCC_Activation', 'maybe_upgrade_chat_page' ) );
 		add_action( 'pfcc_cleanup_device_nonces', array( 'PFCC_Device_Auth', 'cleanup_expired_nonces' ) );
 		if ( ! wp_next_scheduled( 'pfcc_cleanup_device_nonces' ) ) {
 			wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'pfcc_cleanup_device_nonces' );
