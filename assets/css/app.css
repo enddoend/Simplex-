@@ -529,3 +529,34 @@
 	.pfcc-device-row { display: grid; grid-template-columns: minmax(0, 1fr); }
 	.pfcc-app :is(input, textarea, select, button, a) { max-width: 100%; }
 }
+
+
+/* Compact chat workspace: reduce vertical footprint without shrinking touch targets. */
+.pfcc-chat-compact {
+	max-width: 960px;
+	margin-block: .75rem;
+	padding: clamp(.75rem, 1.8vw, 1.25rem);
+	border-radius: 16px;
+}
+.pfcc-chat-compact .pfcc-header { margin-bottom: .85rem; }
+.pfcc-chat-compact .pfcc-header h1 { margin-block: .2rem .4rem; font-size: clamp(1.35rem, 2.5vw, 1.8rem); }
+.pfcc-chat-compact .pfcc-muted { line-height: 1.45; }
+.pfcc-chat-compact .pfcc-stat-grid,
+.pfcc-chat-compact .pfcc-creator-grid { gap: .65rem; margin-block: .8rem; }
+.pfcc-chat-compact .pfcc-card { padding: .85rem 1rem; border-radius: 12px; }
+.pfcc-chat-compact .pfcc-notice { margin-block: .8rem; padding: .7rem .9rem; line-height: 1.45; }
+.pfcc-chat-compact .pfcc-vault,
+.pfcc-chat-compact .pfcc-device-manager { margin-top: .85rem; }
+.pfcc-chat-compact .pfcc-device-manager { padding-top: .75rem; }
+.pfcc-chat-compact :is(h2, h3) { margin-block: .25rem .45rem; }
+.pfcc-chat-compact p { margin-block: .4rem; }
+@media (max-width: 782px) {
+	.pfcc-chat-compact { width: calc(100% - 1rem); margin-block: .5rem; padding: .75rem; }
+	.pfcc-chat-compact .pfcc-header { margin-bottom: .7rem; }
+	.pfcc-chat-compact .pfcc-card { padding: .75rem; }
+	.pfcc-chat-compact .pfcc-stat-grid,
+	.pfcc-chat-compact .pfcc-creator-grid { gap: .5rem; margin-block: .65rem; }
+}
+@media (max-width: 420px) {
+	.pfcc-chat-compact { width: 100%; margin: 0; padding: max(.65rem, env(safe-area-inset-top)) max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.65rem); }
+}
