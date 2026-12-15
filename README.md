@@ -315,3 +315,8 @@ The chain initializer validates the initial values, writes them under the contac
 ### Vault typed-value serialization correction (0.58.1)
 
 The typed-value deserializer now validates decimal BigInt payloads with the correct digit expression before constructing a BigInt. This fixes the CI-discovered failure when reopening a vault record containing protocol message IDs. The round-trip test covers BigInt, Uint8Array, ArrayBuffer and nested SHA-256 hash bytes. This remains local encrypted-vault serialization; it does not implement SimpleX transport or ratchet cryptography.
+
+
+### Monotonic inbound agent-chain commits (0.58.2)
+
+The encrypted protocol repository now independently enforces that each successfully processed inbound agent message advances the persisted unsigned 64-bit message sequence by exactly one. The next chain value must contain a 32-byte SHA-256 digest; empty hashes are permitted only for the explicitly initialized first-message state. A skipped, repeated, rewound or exhausted sequence fails before any ratchet, plaintext-message, delivery-ledger or chain-state record is committed. This is a repository-level invariant in addition to the agent-message validator, so a faulty injected decryptor cannot silently skip sequence positions. Tests cover sequence skipping and missing next-message digests. The implementation still depends on a reviewed SimpleX-compatible decryptor and does not establish live interoperability.
