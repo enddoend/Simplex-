@@ -151,14 +151,13 @@ test('concurrent lifecycle events cannot overwrite each other after async verifi
 });
 
 
-test('supplies synchronous verified queue state to the SMP frame SEND gate', async () => {
+test('does not allow a synchronous queue-state resolver to bypass the atomic SEND gate', async () => {
   const sessionApi = require('../../assets/js/protocol/smp-frame-session.js');
-  let receiver = null;
   const sent = [];
   const transport = {
     sendBlock(block) { sent.push(block.slice()); },
-    setReceiver(callback) { receiver = callback; return () => { receiver = null; }; },
-    close() { receiver = null; }
+    setReceiver() { return () => {}; },
+    close() {}
   };
   const queueId = id(0x44);
   const state = queueStateApi.create({ verifyEvent: async () => true });
@@ -170,25 +169,18 @@ test('supplies synchronous verified queue state to the SMP frame SEND gate', asy
     entityId: queueId,
     command: new TextEncoder().encode('SEND T initial-confirmation')
   };
-  assert.throws(() => session.send([unsignedConfirmation]), /trusted sender-queue security state/);
-  assert.equal(sent.length, 0);
-
+  assert.throws(() => session.send([unsignedConfirmation]), /sendWithQueueGate/);
   await state.applyEvent(event('sender_queue_created', queueId, 1));
-  session.send([unsignedConfirmation]);
-  assert.equal(sent.length, 1);
-
+  assert.throws(() => session.send([unsignedConfirmation]), /sendWithQueueGate/);
   await state.applyEvent(event('sender_queue_secured', queueId, 2));
-  assert.throws(() => session.send([unsignedConfirmation]), /requires authorization/);
-  assert.equal(sent.length, 1);
-  session.send([{
+  assert.throws(() => session.send([{
     authorization: new TextEncoder().encode('agent-authorized-envelope'),
     entityId: queueId,
     command: new TextEncoder().encode('SEND T secured-message')
-  }]);
-  assert.equal(sent.length, 2);
+  }]), /sendWithQueueGate/);
+  assert.equal(sent.length, 0);
   session.close();
 });
-
 
 test('restores queue security state from the encrypted protocol repository before exposing lookups', async () => {
   const records = new Map();
