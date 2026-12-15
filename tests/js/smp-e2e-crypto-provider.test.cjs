@@ -145,3 +145,21 @@ test('rejects and zeroizes key material returned after backend destruction', asy
   assert.equal(latePair.publicKey.every((byte) => byte === 0), true);
   assert.equal(latePair.privateKey.every((byte) => byte === 0), true);
 });
+
+
+test('zeroizes wrapper-owned input copies after crypto operations', async () => {
+  let backendPrivateKey;
+  const { backend } = makeBackend({
+    async x448DiffieHellman(privateKey) {
+      backendPrivateKey = privateKey;
+      return new Uint8Array(56).fill(5);
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const callerPrivateKey = new Uint8Array(56).fill(8);
+  await crypto.x448DiffieHellman(callerPrivateKey, new Uint8Array(56).fill(3));
+  assert.ok(backendPrivateKey instanceof Uint8Array);
+  assert.equal(backendPrivateKey.every((byte) => byte === 0), true);
+  assert.equal(callerPrivateKey.every((byte) => byte === 8), true);
+});
