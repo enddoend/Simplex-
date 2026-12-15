@@ -1,0 +1,200 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSimpleXE2ECryptoProvider = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const SIZES = Object.freeze({
+    X448_PUBLIC: 56, X448_PRIVATE: 56, X448_SHARED: 56,
+    SNTRUP761_PUBLIC: 1158, SNTRUP761_PRIVATE: 1763,
+    SNTRUP761_CIPHERTEXT: 1039, KEM_SHARED: 32,
+    AES256_KEY: 32, AES_GCM_IV: 16, AES_GCM_TAG: 16
+  });
+  const REQUIRED_METHODS = Object.freeze([
+    'selfTest', 'randomBytes', 'x448GenerateKeyPair', 'x448DiffieHellman',
+    'sntrup761GenerateKeyPair', 'sntrup761Encapsulate', 'sntrup761Decapsulate',
+    'hkdfSha512', 'aes256GcmEncrypt', 'aes256GcmDecrypt'
+  ]);
+
+  function bytes(value, label, exactLength) {
+    let result;
+    if (value instanceof Uint8Array) result = value;
+    else if (value instanceof ArrayBuffer) result = new Uint8Array(value);
+    else if (ArrayBuffer.isView(value)) result = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    else throw new TypeError(label + ' must be binary data.');
+    if (exactLength !== undefined && result.byteLength !== exactLength) {
+      throw new RangeError(label + ' must contain exactly ' + exactLength + ' bytes.');
+    }
+    return new Uint8Array(result);
+  }
+
+  function providerError(message) {
+    return new Error('SimpleX E2EE crypto provider: ' + message);
+  }
+
+  function create(provider) {
+    if (!provider || typeof provider !== 'object') throw new TypeError('A reviewed SimpleX cryptographic backend is required.');
+    if (provider.algorithm !== 'SimpleX-E2E-PQDR' || provider.curve !== 'X448' || provider.kem !== 'sntrup761') {
+      throw new TypeError('Crypto backend algorithms do not match the SimpleX E2E profile.');
+    }
+    if (typeof provider.version !== 'string' || provider.version.length < 1 || provider.version.length > 64) {
+      throw new TypeError('Crypto backend version metadata is required.');
+    }
+    for (const method of REQUIRED_METHODS) {
+      if (typeof provider[method] !== 'function') throw new TypeError('Crypto backend is missing required method: ' + method + '.');
+    }
+
+    let initialized = false;
+    let initializing = null;
+    let destroyed = false;
+
+    function assertReady() {
+      if (destroyed) throw providerError('backend has been destroyed.');
+      if (!initialized) throw providerError('backend self-test has not passed.');
+    }
+
+    async function initialize() {
+      if (destroyed) throw providerError('backend has been destroyed.');
+      if (initialized) return Object.freeze({ ready: true, version: provider.version });
+      if (initializing) return initializing;
+      initializing = (async function () {
+        let result;
+        try { result = await provider.selfTest(); }
+        catch (error) { throw providerError('self-test failed.'); }
+        if (!result || result.passed !== true || result.algorithm !== 'SimpleX-E2E-PQDR') {
+          throw providerError('self-test did not confirm the required algorithm profile.');
+        }
+        initialized = true;
+        return Object.freeze({ ready: true, version: provider.version });
+      })();
+      try { return await initializing; }
+      finally { initializing = null; }
+    }
+
+    async function call(method, args) {
+      assertReady();
+      try { return await provider[method].apply(provider, args); }
+      catch (error) { throw providerError(method + ' operation failed.'); }
+    }
+
+    async function x448GenerateKeyPair() {
+      const pair = await call('x448GenerateKeyPair', []);
+      if (!pair || typeof pair !== 'object') throw providerError('X448 key-pair output is invalid.');
+      return Object.freeze({
+        publicKey: bytes(pair.publicKey, 'X448 public key', SIZES.X448_PUBLIC),
+        privateKey: bytes(pair.privateKey, 'X448 private key', SIZES.X448_PRIVATE)
+      });
+    }
+
+    async function x448DiffieHellman(privateKey, publicKey) {
+      const secret = await call('x448DiffieHellman', [
+        bytes(privateKey, 'X448 private key', SIZES.X448_PRIVATE),
+        bytes(publicKey, 'X448 public key', SIZES.X448_PUBLIC)
+      ]);
+      return bytes(secret, 'X448 shared secret', SIZES.X448_SHARED);
+    }
+
+    async function sntrup761GenerateKeyPair() {
+      const pair = await call('sntrup761GenerateKeyPair', []);
+      if (!pair || typeof pair !== 'object') throw providerError('SNTRUP761 key-pair output is invalid.');
+      return Object.freeze({
+        publicKey: bytes(pair.publicKey, 'SNTRUP761 public key', SIZES.SNTRUP761_PUBLIC),
+        privateKey: bytes(pair.privateKey, 'SNTRUP761 private key', SIZES.SNTRUP761_PRIVATE)
+      });
+    }
+
+    async function sntrup761Encapsulate(publicKey) {
+      const result = await call('sntrup761Encapsulate', [
+        bytes(publicKey, 'SNTRUP761 public key', SIZES.SNTRUP761_PUBLIC)
+      ]);
+      if (!result || typeof result !== 'object') throw providerError('SNTRUP761 encapsulation output is invalid.');
+      return Object.freeze({
+        ciphertext: bytes(result.ciphertext, 'SNTRUP761 ciphertext', SIZES.SNTRUP761_CIPHERTEXT),
+        sharedSecret: bytes(result.sharedSecret, 'SNTRUP761 shared secret', SIZES.KEM_SHARED)
+      });
+    }
+
+    async function sntrup761Decapsulate(privateKey, ciphertext) {
+      const secret = await call('sntrup761Decapsulate', [
+        bytes(privateKey, 'SNTRUP761 private key', SIZES.SNTRUP761_PRIVATE),
+        bytes(ciphertext, 'SNTRUP761 ciphertext', SIZES.SNTRUP761_CIPHERTEXT)
+      ]);
+      return bytes(secret, 'SNTRUP761 shared secret', SIZES.KEM_SHARED);
+    }
+
+    async function hkdfSha512(ikm, salt, info, outputLength) {
+      if (!Number.isInteger(outputLength) || outputLength < 1 || outputLength > 16320) {
+        throw new RangeError('HKDF-SHA512 output length must be between 1 and 16320 bytes.');
+      }
+      const result = await call('hkdfSha512', [
+        bytes(ikm, 'HKDF input key material'),
+        bytes(salt, 'HKDF salt'),
+        bytes(info, 'HKDF info'),
+        outputLength
+      ]);
+      return bytes(result, 'HKDF-SHA512 output', outputLength);
+    }
+
+    async function aes256GcmEncrypt(key, iv, plaintext, associatedData) {
+      const result = await call('aes256GcmEncrypt', [
+        bytes(key, 'AES-256 key', SIZES.AES256_KEY),
+        bytes(iv, 'AES-GCM IV', SIZES.AES_GCM_IV),
+        bytes(plaintext, 'AES-GCM plaintext'),
+        bytes(associatedData, 'AES-GCM associated data')
+      ]);
+      if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
+      return Object.freeze({
+        ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext'),
+        tag: bytes(result.tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG)
+      });
+    }
+
+    async function aes256GcmDecrypt(key, iv, ciphertext, tag, associatedData) {
+      const plaintext = await call('aes256GcmDecrypt', [
+        bytes(key, 'AES-256 key', SIZES.AES256_KEY),
+        bytes(iv, 'AES-GCM IV', SIZES.AES_GCM_IV),
+        bytes(ciphertext, 'AES-GCM ciphertext'),
+        bytes(tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG),
+        bytes(associatedData, 'AES-GCM associated data')
+      ]);
+      return bytes(plaintext, 'AES-GCM plaintext');
+    }
+
+    async function randomBytes(length) {
+      if (!Number.isInteger(length) || length < 1 || length > 65536) {
+        throw new RangeError('Random byte count must be between 1 and 65536.');
+      }
+      return bytes(await call('randomBytes', [length]), 'Cryptographic random output', length);
+    }
+
+    async function destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      initialized = false;
+      if (typeof provider.destroy === 'function') {
+        try { await provider.destroy(); } catch (error) { /* best-effort backend teardown */ }
+      }
+    }
+
+    return Object.freeze({
+      initialize,
+      isReady: () => initialized && !destroyed,
+      version: provider.version,
+      sizes: SIZES,
+      x448GenerateKeyPair,
+      x448DiffieHellman,
+      sntrup761GenerateKeyPair,
+      sntrup761Encapsulate,
+      sntrup761Decapsulate,
+      hkdfSha512,
+      aes256GcmEncrypt,
+      aes256GcmDecrypt,
+      randomBytes,
+      destroy
+    });
+  }
+
+  return Object.freeze({ create, sizes: SIZES, requiredMethods: REQUIRED_METHODS });
+});
