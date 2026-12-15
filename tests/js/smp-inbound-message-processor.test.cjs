@@ -131,7 +131,7 @@ test('rejects EREADY when no pending synchronization exists', async () => {
 test('routes authenticated A_RCVD receipts through the receipt processor under the existing contact lock', async () => {
   const messageId = new Uint8Array(24).fill(6);
   const receipts = [{ agentMessageId: 4n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }];
-  const deliveryReceipts = { type: 'delivery_receipts', messageId: 1n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts };
+  const deliveryReceipts = { type: 'delivery_receipts', messageId: 0n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts };
   let captured = null;
   const instance = processor.create({
     repository: {
@@ -162,7 +162,7 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
 
 test('fails closed if authenticated A_RCVD is received without receipt processor', async () => {
   const messageId = new Uint8Array(24).fill(5);
-  const deliveryReceipts = { type: 'delivery_receipts', messageId: 1n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts: [] };
+  const deliveryReceipts = { type: 'delivery_receipts', messageId: 0n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts: [] };
   const instance = processor.create({
     repository: {
       async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
