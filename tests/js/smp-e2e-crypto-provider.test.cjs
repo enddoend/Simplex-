@@ -123,6 +123,35 @@ test('bounds message and cryptographic context buffers before backend invocation
   assert.equal(calls.includes('hkdfSha512'), false);
 });
 
+
+test('rejects and zeroizes oversized AES-GCM backend outputs', async () => {
+  let encryptedOutput;
+  let decryptedOutput;
+  const { backend } = makeBackend({
+    async aes256GcmEncrypt() {
+      encryptedOutput = { ciphertext: new Uint8Array(1048577).fill(4), tag: new Uint8Array(16).fill(5) };
+      return encryptedOutput;
+    },
+    async aes256GcmDecrypt() {
+      decryptedOutput = new Uint8Array(1048577).fill(6);
+      return decryptedOutput;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(
+    crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array(1), new Uint8Array(0)),
+    /must not exceed 1048576 bytes/
+  );
+  await assert.rejects(
+    crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array(1), new Uint8Array(16), new Uint8Array(0)),
+    /must not exceed 1048576 bytes/
+  );
+  assert.equal(encryptedOutput.ciphertext.every((byte) => byte === 0), true);
+  assert.equal(encryptedOutput.tag.every((byte) => byte === 0), true);
+  assert.equal(decryptedOutput.every((byte) => byte === 0), true);
+});
+
 test('copies byte inputs and prevents use after backend destruction', async () => {
   const { backend, calls } = makeBackend();
   const crypto = factory.create(backend);
