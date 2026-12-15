@@ -81,8 +81,8 @@ test('composes transport and wire receive path and blocks commands until authent
   const frame = new Uint8Array([1, 2, 3]);
   f.getFrameHandler()(frame);
   assert.equal(f.received.length, 1);
-  const command = f.runtime.sendRequest(new Uint8Array([9]));
-  assert.equal(command.command[0], 9);
+  const command = f.runtime.sendRequest(new TextEncoder().encode('PING'));
+  assert.equal(new TextDecoder().decode(command.command), 'PING');
 });
 
 test('degrades authenticated session when relay transport closes unexpectedly', async () => {
