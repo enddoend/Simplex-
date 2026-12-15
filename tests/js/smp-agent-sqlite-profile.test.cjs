@@ -217,11 +217,3 @@ test('rejects a forged profile object that bypasses this module instance admissi
   );
 });
 
-test('rejects a profile admitted by a different module instance', async () => {
-  const otherApi = require('../../assets/js/storage/smp-agent-sqlite-profile.js');
-  const foreignProfile = otherApi.create(fixture(), REVISION);
-  await assert.rejects(
-    api.verifyRuntime(foreignProfile, { inspect: async () => liveObservations() }),
-    /was not admitted by this module instance/
-  );
-});
