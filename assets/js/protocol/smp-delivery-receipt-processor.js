@@ -37,7 +37,7 @@
 
     // Call only with A_RCVD receipts extracted from an authenticated, decrypted
     // SimpleX Agent Protocol message. This module does not authenticate the input.
-    async function process(contactId, receipts) {
+    async function process(contactId, receipts, options) {
       if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
         throw new TypeError('A valid local contact ID is required.');
       }
@@ -61,7 +61,7 @@
         return { agentMessageId: receipt.agentMessageId, messageHash, receiptInfo };
       });
 
-      return lockManager.run(contactId, async () => {
+      const apply = async () => {
         const pending = await repository.scan('pending');
         const result = { acknowledged: [], alreadyAcknowledged: [], unmatched: [], hashMismatch: [] };
         for (const receipt of normalized) {
@@ -107,7 +107,9 @@
           unmatched: Object.freeze(result.unmatched),
           hashMismatch: Object.freeze(result.hashMismatch)
         });
-      });
+      };
+      if (options && options.lockHeld === true) return apply();
+      return lockManager.run(contactId, apply);
     }
 
     return Object.freeze({ process });
