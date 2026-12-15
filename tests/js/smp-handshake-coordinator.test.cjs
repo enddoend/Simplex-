@@ -55,14 +55,30 @@ test('fails closed when trust gate returns invalid evidence', async () => {
 });
 
 test('rejects overlapping handshakes and supports explicit close', async () => {
-  let release;
-  const ctx = setup();
-  const pending = ctx.coordinator.connect();
-  await new Promise((resolve) => setImmediate(resolve));
-  // Once the first handshake reaches verification it remains an exclusive operation.
-  assert.equal(ctx.coordinator.isConnecting, true);
-  await assert.rejects(ctx.coordinator.connect(), /already in progress/);
+  let releaseOpen;
+  const events = [];
+  const evidence = Object.freeze({ token: 'verified' });
+  const session = {
+    beginConnect() { events.push('connecting'); },
+    transportOpened() { events.push('transport_open'); },
+    beginHandshake() { events.push('handshaking'); },
+    authenticate(value) { if (value !== evidence) throw new Error('invalid evidence'); events.push('authenticated'); },
+    fail(error) { events.push('failed:' + error.message); },
+    beginClose() { events.push('closing'); },
+    finishClose() { events.push('closed'); }
+  };
+  const coordinator = create({
+    session,
+    trustGate: { async verify() { return evidence; }, isEvidence(value) { return value === evidence; } },
+    openTransport() { return new Promise((resolve) => { releaseOpen = resolve; }); },
+    async exchangeHandshake() { return { transcript: 'opaque' }; },
+    async closeTransport() { events.push('transport_closed'); }
+  });
+  const pending = coordinator.connect();
+  assert.equal(coordinator.isConnecting, true);
+  await assert.rejects(coordinator.connect(), /already in progress/);
+  releaseOpen();
   await pending;
-  await ctx.coordinator.close('test');
-  assert.equal(ctx.events.includes('closed'), true);
+  await coordinator.close('test');
+  assert.equal(events.includes('closed'), true);
 });
