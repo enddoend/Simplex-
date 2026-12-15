@@ -72,7 +72,7 @@
 
   function decode(input, options) {
     const bytes = bytesOf(input, 'SMP transmission');
-    if (bytes.byteLength < 5 || bytes.byteLength > MAX_TRANSMISSION_BYTES) {
+    if (bytes.byteLength < 4 || bytes.byteLength > MAX_TRANSMISSION_BYTES) {
       throw new RangeError('SMP transmission length is outside the valid range.');
     }
     const settings = options || {};
