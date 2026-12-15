@@ -475,3 +475,80 @@ test('refuses EREADY completion without a valid pending sync and existing chain 
     /ordinary agent message chain/
   );
 });
+
+
+test('begins authenticated EREADY synchronization with existing ratchet and chain state in one locked batch', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  const currentRatchet = { sendCounter: 5, receiveCounter: 9 };
+  const chainState = { nextMessageId: 42n, previousHash: new Uint8Array(32).fill(2), hashAlgorithm: 'SHA-256' };
+  await repository.put('ratchet', 'contact-sync', currentRatchet);
+  await repository.put('session', 'chain-contact-sync', chainState);
+  let lockHeld = false;
+  let batches = 0;
+  const putMany = store.putMany;
+  store.putMany = async (records) => {
+    assert.equal(lockHeld, true);
+    batches += 1;
+    return putMany(records);
+  };
+  const lockManager = {
+    async run(id, operation) {
+      assert.equal(id, 'contact-sync');
+      lockHeld = true;
+      try { return await operation(); } finally { lockHeld = false; }
+    }
+  };
+  const result = await repository.beginAgentRatchetResync('contact-sync', lockManager, async (ratchet, chain) => {
+    assert.deepEqual(ratchet, currentRatchet);
+    assert.deepEqual(chain, chainState);
+    return {
+      nextState: { ...ratchet, syncCounter: 1 },
+      syncState: {
+        version: 1, ratchetSyncPending: true,
+        lastDecryptedExternalMessageId: 77n,
+        evidence: 'authenticated-ratchet-engine'
+      }
+    };
+  });
+  assert.equal(result.status, 'pending');
+  assert.equal(result.lastDecryptedExternalMessageId, 77n);
+  assert.equal(batches, 1);
+  assert.equal(lockHeld, false);
+  assert.equal((await repository.get('ratchet', 'contact-sync')).syncCounter, 1);
+  const sync = await repository.get('session', 'ratchet-sync-contact-sync');
+  assert.equal(sync.ratchetSyncPending, true);
+  assert.equal(sync.lastDecryptedExternalMessageId, 77n);
+  assert.equal(sync.evidence, 'authenticated-ratchet-engine');
+  assert.equal((await repository.get('session', 'chain-contact-sync')).nextMessageId, 42n);
+});
+
+test('rejects replacing an already pending ratchet synchronization record', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await repository.put('ratchet', 'pending-contact', { counter: 1 });
+  await repository.put('session', 'chain-pending-contact', {
+    nextMessageId: 1n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256'
+  });
+  await repository.put('session', 'ratchet-sync-pending-contact', {
+    version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 5n,
+    evidence: 'authenticated-ratchet-engine'
+  });
+  const lockManager = { run: async (_id, operation) => operation() };
+  await assert.rejects(repository.beginAgentRatchetResync('pending-contact', lockManager, async () => {
+    throw new Error('factory must not run');
+  }), /already pending/);
+});
+
+test('rejects synchronization state without authenticated engine evidence', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await repository.put('ratchet', 'weak-contact', { counter: 1 });
+  await repository.put('session', 'chain-weak-contact', {
+    nextMessageId: 1n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256'
+  });
+  const lockManager = { run: async (_id, operation) => operation() };
+  await assert.rejects(repository.beginAgentRatchetResync('weak-contact', lockManager, async () => ({
+    nextState: { counter: 2 },
+    syncState: { version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 5n, evidence: 'caller-asserted' }
+  })), /authenticated pending synchronization record/);
+  assert.equal(await repository.get('session', 'ratchet-sync-weak-contact'), null);
+});
