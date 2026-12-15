@@ -46,3 +46,23 @@ Batch records must be plain objects with exactly two own data fields
 and extra fields are rejected without invoking getters. Results returned by
 the underlying list adapter are inspected through own data descriptors; rows
 with accessor-backed or malformed IDs are ignored rather than evaluated.
+
+## Direct VaultStore session lifecycle
+
+`createFromVaultStore({ vaultStore, passphrase, withLock })` now provides the
+explicit integration seam to `VaultStore.unlockProtocolStore()`. The
+passphrase is supplied only to the unlock call; the bridge does not retain it
+or expose the raw session store. The bridge's `close()` first blocks further
+bridge operations and then closes the underlying VaultStore key session,
+allowing that session to zeroize its in-memory key material and abort active
+transactions according to the VaultStore lifecycle.
+
+If bridge construction fails after the VaultStore session has been unlocked,
+the factory attempts to close that session before rethrowing. Callers must
+still close the bridge when the user locks the identity, logs out, changes
+account, or the page is torn down.
+
+This is a concrete JS adapter integration with the existing encrypted
+VaultStore API. It does not solve the official SimpleX Agent's SQLite or
+synchronous storage requirements, and it is not evidence that an Agent binary
+is integrated.
