@@ -83,7 +83,7 @@ test('rejects incomplete or out-of-range decoded PQDR header metadata', () => {
   assert.throws(() => applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(56).fill(0x44) }), /68-byte X448 X.509/);
   assert.throws(() => applyInbound(kem.createState(), { ...none, msgCount: 0x100000000 }), /unsigned 32-bit/);
   const { maxVersion, ...missingVersion } = none;
-  assert.throws(() => applyInbound(kem.createState(), missingVersion), /maximum E2E version/);
+  assert.throws(() => applyInbound(kem.createState(), missingVersion), /missing "maxVersion"/);
 });
 
 
