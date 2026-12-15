@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.56.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.58.4).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -325,3 +325,8 @@ The encrypted protocol repository now independently enforces that each successfu
 ### EREADY ratchet re-synchronization validation (0.58.3)
 
 The protocol layer now has a dedicated EREADY validator. It accepts EREADY only while an authenticated ratchet re-synchronization is pending and only when the message's 64-bit value exactly matches the expected last-decrypted external message ID supplied by the authenticated synchronization state. It returns a completion result without modifying the ordinary inbound agent-message sequence or initializing/resetting the SHA-256 chain. This distinction follows the upstream protocol definition: EREADY reports the last decrypted sender message ID after Double Ratchet re-negotiation; it is not itself a general-purpose first-message counter. The validator is an integration boundary and does not implement Double Ratchet or authenticate the synchronization state by itself.
+
+
+### Atomic EREADY synchronization completion (0.58.4)
+
+The EREADY path now has a repository-backed coordinator. It runs under the same cross-tab contact lock, requires a persisted pending synchronization record containing the expected authenticated last-decrypted external message ID, validates the parsed EREADY value, and atomically marks only that synchronization record complete. It also requires the ordinary agent-message chain to exist and validates its shape, but deliberately does not change its sequence or hash. The pending synchronization record must be created by the authenticated, reviewed ratchet engine; this plugin does not create or authenticate that evidence itself. The coordinator is registered as a browser asset but is not yet invoked by a live SimpleX ratchet implementation. No live interoperability or production E2EE claim is made.
