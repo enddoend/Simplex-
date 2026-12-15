@@ -172,7 +172,7 @@ test('closes an unlocked VaultStore session if bridge construction fails', async
     vaultStore,
     passphrase: 'test-passphrase',
     async withLock(name, operation) { return operation(); }
-  }), /unlocked encrypted IndexedDB vault session/);
+  }), /incomplete or non-closeable protocol session/);
   assert.equal(closed, 1);
 });
 
@@ -186,4 +186,33 @@ test('rejects empty passphrases before attempting to unlock VaultStore', async (
     async withLock(name, operation) { return operation(); }
   }), /non-empty vault passphrase/);
   assert.equal(unlocked, false);
+});
+
+test('concurrent close calls await one underlying VaultStore shutdown', async () => {
+  let releaseClose;
+  let closeCalls = 0;
+  const sessionStore = {
+    async get() { return null; },
+    async put() {},
+    async putMany() {},
+    async list() { return []; },
+    async delete() {},
+    close() {
+      closeCalls += 1;
+      return new Promise((resolve) => { releaseClose = resolve; });
+    }
+  };
+  const bridge = bridgeApi.create({
+    sessionStore,
+    async withLock(name, operation) { return operation(); },
+    closeSession: () => sessionStore.close()
+  });
+  const first = bridge.close();
+  const second = bridge.close();
+  assert.equal(closeCalls, 1);
+  assert.equal(bridge.isActive(), false);
+  releaseClose();
+  assert.equal(await first, true);
+  assert.equal(await second, true);
+  assert.equal(closeCalls, 1);
 });
