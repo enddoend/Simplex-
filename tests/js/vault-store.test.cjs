@@ -119,6 +119,40 @@ test('closes a late IndexedDB connection after a blocked open has already reject
   assert.equal(store.opening, null);
 });
 
+
+test('snapshots legacy passphrase writes before asynchronous encryption', async () => {
+  let releaseSeal;
+  let notifySealStarted;
+  const sealStarted = new Promise((resolve) => { notifySealStarted = resolve; });
+  const sealGate = new Promise((resolve) => { releaseSeal = resolve; });
+  const sealed = [];
+  const testVaultCrypto = {
+    async sealRecord(id, value) {
+      notifySealStarted();
+      await sealGate;
+      sealed.push({ id, value });
+      return { testEnvelope: true };
+    },
+    async openRecord() { return null; }
+  };
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto: testVaultCrypto
+  });
+  const original = { label: 'original', nested: { counter: 1 } };
+  const pendingWrite = store.putMany([{ id: 'legacy/snapshot', value: original }], passphrase);
+  await sealStarted;
+  original.label = 'mutated';
+  original.nested.counter = 99;
+  releaseSeal();
+  await pendingWrite;
+  assert.deepEqual(sealed, [{
+    id: 'legacy/snapshot',
+    value: { label: 'original', nested: { counter: 1 } }
+  }]);
+});
+
 test('persists only encrypted envelopes and restores values after reopening', async () => {
   const store = new VaultStore({
     indexedDB: createFakeIndexedDB(),
