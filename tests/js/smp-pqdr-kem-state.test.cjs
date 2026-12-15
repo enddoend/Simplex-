@@ -126,3 +126,25 @@ test('rejects non-object state input instead of coercing it to defaults', () => 
   assert.throws(() => kem.createState('active'), /must be a plain object/);
   assert.throws(() => kem.createState([]), /must be a plain object/);
 });
+
+
+test('rejects accessor-backed authenticated PQDR header fields without invoking getters', () => {
+  let invoked = false;
+  const unsafe = { ...proposed };
+  Object.defineProperty(unsafe, 'kem', {
+    enumerable: true,
+    get() { invoked = true; return 'proposed'; }
+  });
+  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), unsafe, { dhRatchet: true }), /own data property/);
+  assert.equal(invoked, false);
+});
+
+test('rejects accessor-backed DH-ratchet decisions without invoking getters', () => {
+  let invoked = false;
+  const context = Object.defineProperty({}, 'dhRatchet', {
+    enumerable: true,
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), proposed, context), /own boolean data property/);
+  assert.equal(invoked, false);
+});
