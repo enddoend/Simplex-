@@ -153,10 +153,14 @@
       const pendingConnect = state === 'connecting' ? connectPromise : null;
       state = 'disconnecting';
       let cleanupSucceeded = false;
-      disconnectPromise = Promise.resolve(pendingConnect).then(function () {
+      let connectionError = null;
+      disconnectPromise = Promise.resolve(pendingConnect).catch(function (error) {
+        connectionError = error;
+      }).then(function () {
         return methods.disconnect.call(adapter);
       }).then(function (result) {
         cleanupSucceeded = true;
+        if (connectionError) throw connectionError;
         return result;
       }).finally(function () {
         state = cleanupSucceeded ? 'disconnected' : 'faulted';
