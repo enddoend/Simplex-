@@ -222,8 +222,7 @@ test('refuses partial thread persistence configuration', async () => {
     agentMessageChain,
     eReadyValidator,
     decryptAndValidate: async () => ({
-      nextState: {}, message: { type: 'text' }, agentMessage,
-      threadCiphertext: new Uint8Array([1, 2])
+      nextState: {}, message: { type: 'text' }, agentMessage
     })
   });
   await assert.rejects(instance.process({
