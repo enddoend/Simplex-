@@ -91,3 +91,44 @@ For each fixture, compare serialized bytes and resulting state, not merely succe
 5. Implement the full envelope and resynchronization state machine only after the primitive and codec layers pass conformance.
 
 No cryptographic implementation is added by this planning document.
+
+
+## WASM feasibility audit
+
+The same pinned cabal file shows that the upstream SimpleXMQ library is not a
+small standalone crypto module. Its library build declares a broad Haskell
+dependency set (including crypton 0.34.x, cryptostore 0.3.x, STM, async,
+networking, parsing and certificate-validation packages). The cabal file also
+declares native C sources including sha512.c and sntrup761.c, plus other
+cryptographic libraries and platform-specific link settings.
+
+The SNTRUP761 Haskell FFI module calls native symbols for keypair generation,
+encapsulation and decapsulation. Its keypair and encapsulation calls also
+receive an upstream random-generator context and callback. A browser/WASM
+build must preserve this randomness contract and the exact C implementation;
+it cannot silently replace it with a JavaScript KEM or a different random
+callback convention.
+
+This establishes a **real build feasibility task**, not proof that a WASM build
+is impossible. Before selecting a port strategy, create a minimal reproducible
+build experiment that answers:
+
+1. Can the selected GHC/WASM toolchain compile the pinned Haskell crypto
+   dependency closure and the exact upstream C sources?
+2. Can the SNTRUP761 FFI and its random callback be linked and tested inside a
+   browser Web Worker using a cryptographically secure browser RNG?
+3. Can the X448 and AES-256-GCM implementations produce byte-identical outputs
+   to upstream fixtures?
+4. Can the required Haskell runtime and memory model run within browser worker
+   limits without moving secret state into WordPress or network services?
+
+If the full Haskell dependency closure is too large or cannot be compiled,
+isolate only the required upstream modules and their exact dependencies. Do
+not copy the entire SimpleXMQ library into the WordPress plugin merely to
+attempt a WASM build.
+
+The upstream test source includes
+[AgentTests/DoubleRatchetTests.hs](https://github.com/simplex-chat/simplexmq/blob/81da81c90c2c6889937968bcce7d90b324b7d2f8/tests/AgentTests/DoubleRatchetTests.hs).
+Use those tests and their fixtures as the initial source for browser conformance
+vectors. The browser port must retain the upstream AGPL-3.0-only license and
+attribution requirements.
