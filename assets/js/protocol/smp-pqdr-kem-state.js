@@ -35,6 +35,17 @@
 
   function validateHeader(header) {
     if (!header || typeof header !== 'object') throw new TypeError('An authenticated decoded PQDR header is required.');
+    if (!Number.isInteger(header.maxVersion) || header.maxVersion < 0 || header.maxVersion > 0xffff) {
+      throw new TypeError('PQDR maximum E2E version must be an unsigned 16-bit integer.');
+    }
+    if (!(header.dhPublicKey instanceof Uint8Array) || header.dhPublicKey.length < 1 || header.dhPublicKey.length > 255) {
+      throw new TypeError('PQDR DH public key must be a non-empty byte string within the protocol length bound.');
+    }
+    for (const field of ['prevMsgCount', 'msgCount']) {
+      if (!Number.isInteger(header[field]) || header[field] < 0 || header[field] > 0xffffffff) {
+        throw new TypeError('PQDR ' + field + ' must be an unsigned 32-bit integer.');
+      }
+    }
     if (!Object.values(HEADER_KEM).includes(header.kem)) throw new TypeError('Unsupported incoming PQDR KEM header state.');
     if (header.kem === HEADER_KEM.PROPOSED) {
       if (!(header.kemEncapsulationKey instanceof Uint8Array) || header.kemEncapsulationKey.length !== 1158 || header.kemCiphertext != null) {
