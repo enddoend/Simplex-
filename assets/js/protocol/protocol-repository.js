@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const TYPES = new Set(['queue', 'contact', 'ratchet', 'pending', 'received', 'profile', 'session']);
+  const TYPES = new Set(['queue', 'contact', 'ratchet', 'pending', 'received', 'profile', 'session', 'thread']);
   const MAX_ID = 128;
   const MAX_SCAN = 1000;
 
@@ -394,6 +394,31 @@
             throw new Error('Next SimpleX agent message ID is not the exact successor; refusing to advance the chain.');
           }
           records.push({ type: 'session', id: 'chain-' + contactId, value: step.chainState });
+        if (step.threadRecord !== undefined) {
+          const thread = step.threadRecord;
+          if (!thread || typeof thread !== 'object' || !Number.isSafeInteger(thread.contactId) ||
+              thread.contactId < 1 || !(thread.ciphertext instanceof Uint8Array) ||
+              thread.ciphertext.byteLength < 1 || thread.ciphertext.byteLength > 256 * 1024 ||
+              !Number.isSafeInteger(thread.createdAt) || thread.createdAt < 0) {
+            throw new TypeError('Authenticated thread ciphertext record is invalid.');
+          }
+          const threadMessageId = storedMessage.messageId;
+          const threadId = thread.contactId + '/' + threadMessageId;
+          const binary = Array.from(thread.ciphertext, (byte) => String.fromCharCode(byte)).join('');
+          records.push({
+            type: 'thread',
+            id: threadId,
+            value: {
+              schema: 1,
+              contactId: thread.contactId,
+              messageId: threadMessageId,
+              direction: 'inbound',
+              ciphertext: btoa(binary),
+              createdAt: thread.createdAt,
+              deliveryState: 'received'
+            }
+          });
+        }
         if (step.agentMessage && step.agentMessage.type === 'ratchet_ready') {
           const completion = step.ereadyCompletion;
           if (!ratchetSyncState || ratchetSyncState.version !== 1 ||
