@@ -372,3 +372,10 @@ If the encoder does not yet supply the external agent message ID and hash, the p
 ## Strict delivery receipt hash validation (0.58.14)
 
 The A_RCVD parser and receipt correlator now require each message hash to be exactly 32 bytes, matching the SHA-256 digest calculated over the complete serialized SimpleX agent message envelope. Short, oversized, truncated, or otherwise malformed hashes are rejected before any outbox status can change. This is a validation constraint for receipt correlation; it does not replace authenticated decryption of the inbound agent message or implement the missing Double Ratchet/PQDR engine.
+
+
+## PQDR ratchet header codec (0.58.15)
+
+A dedicated binary codec now parses and encodes the SimpleX PQDR plaintext ratchet header. It validates the X448 public-key field boundary, the no-KEM / proposed-KEM / accepted-KEM marker state, the exact SNTRUP761 encapsulation-key (1158-byte) and ciphertext (1039-byte) sizes, 32-bit message counters, and the fixed 88-byte legacy / 2310-byte PQ padded header blocks. Malformed or trailing data is rejected.
+
+This is a wire-format and validation component only. It does **not** generate X448 keys, run SNTRUP761 encapsulation/decapsulation, derive ratchet keys, encrypt/decrypt messages, or establish interoperability with the official SimpleX client. Those cryptographic operations remain blocked until a reviewed and tested browser/WASM implementation is integrated.
