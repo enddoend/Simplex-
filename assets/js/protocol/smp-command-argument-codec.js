@@ -27,6 +27,17 @@
     return descriptor.value;
   }
 
+  function readShortString(payload, offset, label) {
+    if (offset >= payload.byteLength) {
+      throw new RangeError('SMP ' + label + ' is missing its length prefix.');
+    }
+    const length = payload[offset];
+    if (length === 0 || offset + 1 + length > payload.byteLength) {
+      throw new RangeError('SMP ' + label + ' length is invalid or truncated.');
+    }
+    return { value: payload.slice(offset + 1, offset + 1 + length), next: offset + 1 + length };
+  }
+
   function decode(decoded) {
     plain(decoded);
     const tag = own(decoded, 'tag');
@@ -40,6 +51,37 @@
         throw new TypeError('SMP ' + tag + ' does not accept command arguments.');
       }
       return Object.freeze({ tag, arguments: Object.freeze({}) });
+    }
+
+    if (tag === 'RKEY') {
+      if (payload.byteLength < 2) {
+        throw new RangeError('SMP RKEY requires a non-empty counted public-key list.');
+      }
+      const count = payload[0];
+      if (count === 0) throw new RangeError('SMP RKEY public-key count must be non-zero.');
+      const keys = [];
+      let offset = 1;
+      for (let index = 0; index < count; index += 1) {
+        const parsed = readShortString(payload, offset, 'RKEY public key');
+        keys.push(parsed.value);
+        offset = parsed.next;
+      }
+      if (offset !== payload.byteLength) {
+        throw new TypeError('SMP RKEY contains trailing bytes after the declared public-key list.');
+      }
+      return Object.freeze({ tag, arguments: Object.freeze({ publicKeys: Object.freeze(keys) }) });
+    }
+
+    if (tag === 'NKEY') {
+      const first = readShortString(payload, 0, 'NKEY notifier public key');
+      const second = readShortString(payload, first.next, 'NKEY recipient notification DH public key');
+      if (second.next !== payload.byteLength) {
+        throw new TypeError('SMP NKEY contains trailing bytes after its two public keys.');
+      }
+      return Object.freeze({
+        tag,
+        arguments: Object.freeze({ notifierPublicKey: first.value, recipientDhPublicKey: second.value })
+      });
     }
 
     if (tag === 'KEY' || tag === 'SKEY') {
