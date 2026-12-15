@@ -208,7 +208,7 @@
       throw new Error('Unable to open session record: authentication failed.');
     }
     try {
-      return JSON.parse(decoder.decode(plaintext));
+      return deserializeValue(decoder.decode(plaintext));
     } catch (error) {
       throw new Error('Vault record is not valid UTF-8 JSON.');
     }
@@ -216,7 +216,7 @@
 
   async function sealRecordWithKey(recordId, value, key, sessionSalt, provider) {
     assertRecordId(recordId);
-    const serialized = JSON.stringify(value);
+    const serialized = serializeValue(value);
     if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
     const plaintext = encoder.encode(serialized);
     if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
