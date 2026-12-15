@@ -51,13 +51,13 @@
     return bytes;
   }
 
-  function encode(fields) {
+  function encode(fields, options) {
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
       throw new TypeError('SMP transmission fields are required.');
     }
     const authorization = shortString(ownValue(fields, 'authorization'), 'Authorization', true);
     const serviceSigValue = ownValue(fields, 'serviceSig', null);
-    const serviceAuth = ownValue(fields, 'serviceAuth', false);
+    const serviceAuth = ownValue(options, 'serviceAuth', false);
     if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth field must be a boolean.');
     const hasServiceSig = serviceAuth && authorization.byteLength > 0;
     const serviceSig = hasServiceSig
@@ -97,9 +97,9 @@
     if (bytes.byteLength < 4 || bytes.byteLength > MAX_TRANSMISSION_BYTES) {
       throw new RangeError('SMP transmission length is outside the valid range.');
     }
-    const hasServiceSig = ownValue(options, 'serviceSig', false);
-    if (typeof hasServiceSig !== 'boolean') {
-      throw new TypeError('serviceSig option must be a boolean.');
+    const serviceAuth = ownValue(options, 'serviceAuth', false);
+    if (typeof serviceAuth !== 'boolean') {
+      throw new TypeError('serviceAuth option must be a boolean.');
     }
     let offset = 0;
 
@@ -115,10 +115,7 @@
 
     const authorization = readShortString('Authorization', true);
     let serviceSig = null;
-    if (hasServiceSig) {
-      if (authorization.byteLength === 0) {
-        throw new TypeError('A service signature is only valid with non-empty authorization.');
-      }
+    if (serviceAuth && authorization.byteLength > 0) {
       serviceSig = readShortString('Service signature', true);
     }
     const correlationId = readShortString('Correlation ID', true);
