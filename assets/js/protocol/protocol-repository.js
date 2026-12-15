@@ -147,6 +147,68 @@
       });
     }
 
+    async beginAgentRatchetResync(contactId, lockManager, createSyncState) {
+      this.assertAvailable();
+      validateId(contactId);
+      if (!lockManager || typeof lockManager.run !== 'function') {
+        throw new TypeError('A cross-tab ratchet lock manager is required.');
+      }
+      if (typeof createSyncState !== 'function') {
+        throw new TypeError('An authenticated ratchet synchronization state factory is required.');
+      }
+      return lockManager.run(contactId, async () => {
+        this.assertAvailable();
+        const syncId = 'ratchet-sync-' + contactId;
+        const chainId = 'chain-' + contactId;
+        const [currentRatchet, chainState, existingSync] = await Promise.all([
+          this.get('ratchet', contactId),
+          this.get('session', chainId),
+          this.get('session', syncId)
+        ]);
+        if (!currentRatchet) {
+          throw new Error('Existing authenticated Double Ratchet state is required before synchronization.');
+        }
+        if (!chainState || typeof chainState.nextMessageId !== 'bigint' ||
+            chainState.nextMessageId < 0n || chainState.nextMessageId > 0xffffffffffffffffn ||
+            !(chainState.previousHash instanceof Uint8Array) ||
+            (chainState.previousHash.length !== 0 && chainState.previousHash.length !== 32) ||
+            chainState.hashAlgorithm !== 'SHA-256') {
+          throw new Error('The ordinary agent message chain is missing or invalid.');
+        }
+        if (existingSync && existingSync.ratchetSyncPending === true) {
+          throw new Error('Ratchet synchronization is already pending; refusing to replace its expected state.');
+        }
+        // The factory must return state only after the reviewed Double Ratchet
+        // implementation authenticates a real synchronization transition.
+        // This repository cannot prove that an arbitrary injected factory did so.
+        const result = await createSyncState(currentRatchet, chainState);
+        if (!result || !Object.prototype.hasOwnProperty.call(result, 'nextState') ||
+            !result.syncState || result.syncState.version !== 1 ||
+            result.syncState.ratchetSyncPending !== true ||
+            typeof result.syncState.lastDecryptedExternalMessageId !== 'bigint' ||
+            result.syncState.lastDecryptedExternalMessageId < 0n ||
+            result.syncState.lastDecryptedExternalMessageId > 0xffffffffffffffffn ||
+            result.syncState.evidence !== 'authenticated-ratchet-engine') {
+          throw new TypeError('Ratchet engine must provide nextState and an explicitly authenticated pending synchronization record.');
+        }
+        await this.putMany([
+          { type: 'ratchet', id: contactId, value: result.nextState },
+          { type: 'session', id: syncId, value: {
+            version: 1,
+            ratchetSyncPending: true,
+            lastDecryptedExternalMessageId: result.syncState.lastDecryptedExternalMessageId,
+            evidence: result.syncState.evidence,
+            initiatedAt: new Date().toISOString()
+          } }
+        ]);
+        return {
+          status: 'pending',
+          contactId,
+          lastDecryptedExternalMessageId: result.syncState.lastDecryptedExternalMessageId
+        };
+      });
+    }
+
     async completeAgentRatchetResync(contactId, lockManager, parsedMessage, validator) {
       this.assertAvailable();
       validateId(contactId);
