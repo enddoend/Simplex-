@@ -86,9 +86,10 @@ test('serializes registration attempts and prevents replacement of a registered 
 test('disconnect clears a verified Agent only after adapter cleanup succeeds', async () => {
   const value = registry();
   const implementation = adapter();
-  await value.register(implementation, {});
+  const wrapped = await value.register(implementation, {});
+  await wrapped.connect('wss://relay.example');
   assert.equal(await value.disconnect(), true);
-  assert.deepEqual(implementation.calls, ['disconnect']);
+  assert.deepEqual(implementation.calls, ['connect', 'disconnect']);
   assert.equal(value.getState(), 'empty');
   assert.equal(value.getAgent(), null);
 });
@@ -96,7 +97,8 @@ test('disconnect clears a verified Agent only after adapter cleanup succeeds', a
 test('retains a faulted registration when Agent cleanup fails', async () => {
   const value = registry();
   const implementation = adapter({ async disconnect() { throw new Error('transport cleanup failed'); } });
-  await value.register(implementation, {});
+  const wrapped = await value.register(implementation, {});
+  await wrapped.connect('wss://relay.example');
   await assert.rejects(value.disconnect(), /transport cleanup failed/);
   assert.equal(value.getState(), 'faulted');
   assert.equal(value.getAgent(), null);
