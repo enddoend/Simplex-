@@ -79,8 +79,17 @@ test('rejects accessor-backed and unsupported record values', async () => {
 });
 
 test('requires atomic putMany support for multi-record protocol writes', async () => {
-  const { bridge, store } = fixture();
-  delete store.putMany;
+  const store = {
+    async get() { return null; },
+    async put() {},
+    async list() { return []; },
+    async delete() {},
+    async close() {}
+  };
+  const bridge = bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) { return operation(); }
+  });
   await assert.rejects(bridge.putMany('ratchet', [{ key: 'one', value: { counter: 1 } }]), /Atomic Agent batch storage/);
 });
 
@@ -115,17 +124,27 @@ test('rejects extra Agent batch fields and non-plain records', async () => {
 });
 
 test('ignores accessor-backed IDs returned by a compromised list adapter', async () => {
-  const { bridge, store } = fixture();
-  store.list = async () => {
-    let invoked = false;
-    const row = {};
-    Object.defineProperty(row, 'id', {
-      enumerable: true,
-      get() { invoked = true; throw new Error('getter executed'); }
-    });
-    assert.equal(invoked, false);
-    return [row, { id: 'simplex/agent/queue/safe-key' }];
+  const store = {
+    async get() { return null; },
+    async put() {},
+    async putMany() {},
+    async list() {
+      let invoked = false;
+      const row = {};
+      Object.defineProperty(row, 'id', {
+        enumerable: true,
+        get() { invoked = true; throw new Error('getter executed'); }
+      });
+      assert.equal(invoked, false);
+      return [row, { id: 'simplex/agent/queue/safe-key' }];
+    },
+    async delete() {},
+    async close() {}
   };
+  const bridge = bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) { return operation(); }
+  });
   assert.deepEqual(await bridge.list('queue'), ['safe-key']);
 });
 
