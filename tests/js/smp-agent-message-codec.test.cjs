@@ -37,3 +37,10 @@ test('rejects IDs outside unsigned 64-bit range and invalid command payloads', (
   assert.throws(() => codec.encodeHeader(-1n, new Uint8Array(0), bytes('H')), /unsigned 64-bit/);
   assert.throws(() => codec.encodeHeader(1n, new Uint8Array(0), new Uint8Array(0)), /required/);
 });
+
+test('preserves the exact serialized bytes used by the upstream message hash', () => {
+  const encoded = codec.encodeHeader(77n, new Uint8Array([4, 5]), bytes('Mpayload'));
+  const parsed = codec.parse(encoded);
+  assert.deepEqual(parsed.serializedMessage, encoded);
+  assert.notEqual(parsed.serializedMessage, encoded);
+});
