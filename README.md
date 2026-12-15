@@ -254,3 +254,10 @@ The authenticated dashboard shortcode now renders with the `pfcc-chat-compact` l
 ## Automatic Chatten page repair (0.51.0)
 
 On the first administrator request after an upgrade, the plugin performs a one-time check that the generated Chatten page exists, is published, and contains the current `[pf_cc_chat]` shortcode. It does not require plugin deactivation/reactivation. A completion marker is stored only after successful repair; if WordPress cannot create or repair the page, the operation remains eligible for retry and the existing administrator notice is retained. This check does not overwrite unrelated page content.
+
+
+## Guarded outbound message processor (0.52.0)
+
+The browser protocol layer now has an outbound coordinator that requires an authenticated SMP session, a reviewed injected agent/E2E encryption implementation, a cross-tab ratchet lock and the encrypted protocol repository. It atomically commits the next ratchet state and encrypted pending packet before constructing and sending the SMP SEND command. It parses the binary router response and accepts only the SMP `OK` response as confirmation. If the connection outcome is ambiguous after transmission, the outbox is marked `unknown` and is not automatically retransmitted, avoiding accidental duplicate sends or unsafe ratchet reuse. This coordinator is not connected to the visible chat UI and does not itself implement SimpleX cryptography; those remain explicit integration and interoperability tasks.
+
+The response handling follows the [SimpleX Messaging Protocol specification](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md), which defines `OK` as the successful command response.
