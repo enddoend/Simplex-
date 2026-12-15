@@ -214,7 +214,7 @@
         }
         return Object.freeze({
           inserted: additions.length,
-          duplicates: messages.length - additions.length,
+          duplicates: snapshots.length - additions.length,
           ids: Object.freeze(additions.map((message) => recordId(contactId, message.messageId)))
         });
       });
