@@ -296,3 +296,10 @@ Upstream `simplexmq` source review confirms that the previous-message chain hash
 ## Exact serialized-message integrity (0.56.0)
 
 The agent-message parser now preserves a copy of the complete serialized `M` message bytes. The chain validator computes SHA-256 using Web Crypto over those exact bytes, verifies that the serialized ID and previous-hash bytes match the parsed header, checks that the previous hash is either empty (initial message) or a 32-byte SHA-256 digest, and returns the digest to be used for the next chain link. State persistence and pipeline integration remain separate tasks; this module does not independently advance or store a live connection's sequence state.
+
+
+## Inbound agent-chain integration (0.57.0)
+
+The inbound processor now requires a parsed agent message and the chain validator. It validates the agent message ID and previous-message hash against the contact's persisted chain state, calculates SHA-256 over the exact serialized plaintext message, and returns the next chain state. The encrypted protocol repository can initialize a chain from an explicitly supplied protocol-derived starting ID/hash; it refuses to reset an existing chain. During inbound processing, the next chain state is stored in the same encrypted batch as the updated ratchet state, processed message and delivery ledger. The processor fails closed if the chain state is absent or malformed.
+
+This is an integration boundary, not a completed live inbound path: the SMP handshake/EREADY flow does not yet provision the initial chain state automatically, and the injected decryptor must still be backed by interoperable SimpleX router and E2E cryptography. No production E2EE or live-chat claim is made.
