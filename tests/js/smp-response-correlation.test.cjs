@@ -59,3 +59,16 @@ test('rejects accessor-backed request metadata without invoking getters', () => 
   assert.throws(() => ledger.register(request), /accessor properties/);
   assert.equal(invoked, false);
 });
+
+test('rejects accessor-backed expected tag array entries without invoking getters', () => {
+  const ledger = ledgerApi.create();
+  let invoked = false;
+  const tags = [];
+  Object.defineProperty(tags, '0', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  tags.length = 1;
+  assert.throws(() => ledger.register({ correlationId: id(8), expectedTags: tags }), /own data properties/);
+  assert.equal(invoked, false);
+});
