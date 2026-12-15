@@ -127,7 +127,7 @@
           throw providerError('self-test did not confirm the required algorithm profile.');
         }
         initialized = true;
-        return Object.freeze({ ready: true, version: provider.version });
+        return Object.freeze({ ready: true, version: metadata.version });
       })();
       try { return await initializing; }
       finally { initializing = null; }
