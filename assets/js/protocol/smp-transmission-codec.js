@@ -57,9 +57,13 @@
     }
     const authorization = shortString(ownValue(fields, 'authorization'), 'Authorization', true);
     const serviceSigValue = ownValue(fields, 'serviceSig', null);
-    const hasServiceSig = serviceSigValue !== undefined && serviceSigValue !== null;
-    const serviceSig = hasServiceSig ? shortString(serviceSigValue, 'Service signature', false) : null;
-    if (hasServiceSig && authorization.byteLength === 0) {
+    const serviceAuth = ownValue(fields, 'serviceAuth', false);
+    if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth field must be a boolean.');
+    const hasServiceSig = serviceAuth && authorization.byteLength > 0;
+    const serviceSig = hasServiceSig
+      ? shortString(serviceSigValue, 'Service signature', true)
+      : null;
+    if (serviceSigValue !== undefined && serviceSigValue !== null && !hasServiceSig) {
       throw new TypeError('A service signature is only valid with non-empty authorization.');
     }
     const correlationId = validateCorrelation(ownValue(fields, 'correlationId'));
@@ -115,7 +119,7 @@
       if (authorization.byteLength === 0) {
         throw new TypeError('A service signature is only valid with non-empty authorization.');
       }
-      serviceSig = readShortString('Service signature', false);
+      serviceSig = readShortString('Service signature', true);
     }
     const correlationId = readShortString('Correlation ID', true);
     if (correlationId.byteLength !== 0 && correlationId.byteLength !== CORRELATION_BYTES) {
@@ -128,7 +132,7 @@
 
     return Object.freeze({
       authorization,
-      serviceSig,
+      serviceSig: serviceSig && serviceSig.byteLength ? serviceSig : null,
       correlationId,
       entityId,
       command
