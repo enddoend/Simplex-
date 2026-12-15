@@ -199,3 +199,48 @@ test('disconnect waits for an in-progress connect and remains idempotent', async
   await wrapped.disconnect();
   assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect']);
 });
+
+
+test('disconnect during a failed connect keeps the adapter unavailable until cleanup settles', async () => {
+  let rejectConnect;
+  let resolveDisconnect;
+  const { adapter, calls } = fixture();
+  adapter.connect = function (endpoint) {
+    calls.push(['connect', endpoint]);
+    return new Promise((resolve, reject) => { rejectConnect = reject; });
+  };
+  adapter.disconnect = function () {
+    calls.push(['disconnect']);
+    return new Promise(resolve => { resolveDisconnect = resolve; });
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  const connecting = wrapped.connect('wss://relay.example/smp');
+  const disconnecting = wrapped.disconnect();
+  await Promise.resolve();
+  rejectConnect(new Error('connect failed'));
+  await assert.rejects(connecting, /connect failed/);
+  await assert.rejects(wrapped.connect('wss://relay.example/smp'), /disconnecting/);
+  await Promise.resolve();
+  resolveDisconnect();
+  await assert.rejects(disconnecting, /connect failed/);
+  assert.equal(await wrapped.connect('wss://relay.example/smp'), undefined);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'connect']);
+});
+
+test('failed disconnect enters a faulted state and requires cleanup retry before reconnect', async () => {
+  const { adapter, calls } = fixture();
+  let disconnectAttempts = 0;
+  adapter.disconnect = function () {
+    calls.push(['disconnect']);
+    disconnectAttempts += 1;
+    if (disconnectAttempts === 1) throw new Error('close failed');
+    return undefined;
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  await wrapped.connect('wss://relay.example/smp');
+  await assert.rejects(wrapped.disconnect(), /close failed/);
+  await assert.rejects(wrapped.connect('wss://relay.example/smp'), /cleanup is required/);
+  await wrapped.disconnect();
+  await wrapped.connect('wss://relay.example/smp');
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'disconnect', 'connect', 'connect']);
+});
