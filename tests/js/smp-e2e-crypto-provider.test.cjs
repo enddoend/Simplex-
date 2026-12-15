@@ -423,3 +423,24 @@ test('rejects crypto calls after destruction without invoking the backend', asyn
   assert.equal(dhCalls, 0);
   assert.equal(crypto.isReady(), false);
 });
+
+test('rejects AES-GCM ciphertext whose length differs from plaintext and wipes backend output', async () => {
+  let backendOutput;
+  const { backend } = makeBackend({
+    async aes256GcmEncrypt() {
+      backendOutput = {
+        ciphertext: new Uint8Array([1]),
+        tag: new Uint8Array(16).fill(9)
+      };
+      return backendOutput;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(
+    crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([4, 5]), new Uint8Array(0)),
+    /exactly 2 bytes/
+  );
+  assert.equal(backendOutput.ciphertext.every((byte) => byte === 0), true);
+  assert.equal(backendOutput.tag.every((byte) => byte === 0), true);
+});
