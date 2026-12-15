@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.33.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.34.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -176,3 +176,14 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 `assets/js/protocol/smp-outbox-state.js` adds explicit delivery states and distinguishes a proven pre-send failure from an ambiguous outcome after a socket write. Ambiguous messages are not automatically retransmitted, avoiding accidental duplicate delivery. The state helper does not persist records itself; callers must atomically persist transitions in the encrypted protocol repository and only mark acknowledgement after validating the matching SMP ACK.
 
 **0.33.0 boundary:** these are tested protocol primitives, not a live connection. The app still does not instantiate the wire pipeline or session supervisor. No real SMP router interoperability or E2EE messaging is claimed.
+
+
+## Router trust evidence and authenticated command gate (0.34.0)
+
+`assets/js/protocol/smp-router-trust-gate.js` introduces a fail-closed policy boundary for router authentication. It requires an expected SHA-256 fingerprint and two externally supplied cryptographic verifiers: one must validate the router identity/certificate chain and return the fingerprint actually verified; the other must validate the service signature over the protocol-defined handshake transcript. Only after both succeed does the gate issue opaque in-memory evidence tracked in a private WeakSet. Lookalike objects cannot be used as authentication evidence.
+
+**Important limitation:** this module does not itself parse X.509 certificates, calculate a router fingerprint from a DER public key, validate certificate chains, or implement the SimpleX signature algorithm. Production use is blocked until those injected verifiers are implemented with reviewed, interoperable cryptography and tested against official SimpleX vectors. A callback returning `true` without doing the specified cryptographic verification is not acceptable.
+
+`assets/js/protocol/smp-session-supervisor.js` now requires evidence issued by that trust gate before entering the authenticated state. `assets/js/protocol/smp-authenticated-command-gate.js` adds a command facade that checks the session supervisor before forwarding a request to the wire pipeline. Code must use this facade rather than holding a direct reference to the underlying pipeline; JavaScript module boundaries are not a security sandbox.
+
+**0.34.0 verification boundary:** tests cover fingerprint matching, verifier failure, forged-evidence rejection, session authentication gating and command gating. They do not establish actual router trust until real cryptographic verifier implementations are supplied, and do not demonstrate live relay connectivity or E2EE messaging.
