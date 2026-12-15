@@ -87,6 +87,7 @@ test('rejects duplicate IDs, malformed receipts and ambiguous outbox claims', as
   } }]);
   await assert.rejects(env.processor.process('contact-a', [receipt(11), receipt(11)]), /Duplicate/);
   await assert.rejects(env.processor.process('contact-a', [{ agentMessageId: -1n, messageHash: hash, receiptInfo: new Uint8Array(0) }]), /unsigned 64-bit/);
+  await assert.rejects(env.processor.process('contact-a', [{ agentMessageId: 11n, messageHash: new Uint8Array(31), receiptInfo: new Uint8Array(0) }]), /exactly 32 bytes/);
   const ambiguous = setup([
     { id: 'out-1', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } },
     { id: 'out-2', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } }
