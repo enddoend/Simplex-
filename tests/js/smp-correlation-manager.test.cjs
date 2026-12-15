@@ -107,3 +107,13 @@ test('requires secure randomness and validates configuration bounds', () => {
   assert.throws(() => make({ timeoutMs: 120001 }), /between 1 and 120000/);
   assert.throws(() => make({ maxPending: 0 }), /between 1 and 4096/);
 });
+
+
+test('exposes live pending state and clears it after settlement', async () => {
+  const manager = make();
+  const request = manager.request();
+  assert.equal(request.isPending, true);
+  assert.equal(manager.resolve(request.correlationId, 'response'), true);
+  assert.equal(request.isPending, false);
+  assert.equal(await request.promise, 'response');
+});
