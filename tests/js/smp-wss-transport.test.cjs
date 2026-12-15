@@ -130,3 +130,20 @@ test('rejects a socket that fails before opening', async () => {
   await assert.rejects(pending, /WSS connection failed/);
   assert.equal(client.getState(), 'closed');
 });
+
+test('waits for the close event before allowing a fresh connection', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  client.close();
+  await assert.rejects(client.connect(), /already connecting or open/);
+  socket.emit('close', { code: 1000 });
+  assert.equal(client.getState(), 'closed');
+  const next = client.connect();
+  assert.equal(FakeWebSocket.instances.length, 2);
+  FakeWebSocket.instances[1].open();
+  await next;
+  assert.equal(client.getState(), 'open');
+});
