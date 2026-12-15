@@ -285,3 +285,227 @@
 .pfcc-device-manager > button { min-height: 44px; padding: .65rem 1.05rem; border: 1px solid var(--pfcc-gold); border-radius: 999px; background: var(--pfcc-gold); color: var(--pfcc-black); font: inherit; font-weight: 700; cursor: pointer; }
 .pfcc-device-manager button:disabled { opacity: .55; cursor: wait; }
 .pfcc-device-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .75rem; margin-top: .65rem; padding: .85rem 1rem; border: 1px solid var(--pfcc-border); border-radius: 14px; background: var(--pfcc-panel); }
+
+
+/* Responsive, touch-first and high-density display foundation. */
+.pfcc-app {
+	width: min(100% - 2rem, 1180px);
+	margin-inline: auto;
+	padding: clamp(1rem, 3vw, 2.5rem);
+	padding-left: max(clamp(1rem, 3vw, 2.5rem), env(safe-area-inset-left));
+	padding-right: max(clamp(1rem, 3vw, 2.5rem), env(safe-area-inset-right));
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+.pfcc-app img,
+.pfcc-app svg,
+.pfcc-app canvas,
+.pfcc-admin img,
+.pfcc-admin svg {
+	max-width: 100%;
+	height: auto;
+}
+
+.pfcc-app h1,
+.pfcc-app h2,
+.pfcc-app h3,
+.pfcc-app p,
+.pfcc-app label,
+.pfcc-app button,
+.pfcc-app a {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+.pfcc-app input,
+.pfcc-app textarea,
+.pfcc-app select,
+.pfcc-app button,
+.pfcc-app a,
+.pfcc-admin input,
+.pfcc-admin select,
+.pfcc-admin button {
+	font: inherit;
+}
+
+.pfcc-app input,
+.pfcc-app textarea,
+.pfcc-app select {
+	max-width: 100%;
+	font-size: 16px;
+}
+
+.pfcc-app button,
+.pfcc-app a,
+.pfcc-admin button {
+	touch-action: manipulation;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.pfcc-app :focus-visible,
+.pfcc-admin :focus-visible {
+	outline: 2px solid var(--pfcc-gold);
+	outline-offset: 3px;
+}
+
+.pfcc-app button:disabled,
+.pfcc-app input:disabled {
+	cursor: not-allowed;
+	opacity: .58;
+}
+
+.pfcc-stat-grid,
+.pfcc-creator-grid {
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+}
+
+.pfcc-card,
+.pfcc-device-row,
+.pfcc-notice {
+	min-width: 0;
+}
+
+.pfcc-device-row > * {
+	min-width: 0;
+	max-width: 100%;
+}
+
+.pfcc-admin {
+	max-width: 100%;
+	overflow-x: auto;
+}
+
+.pfcc-admin .widefat {
+	width: 100%;
+	max-width: 100%;
+	table-layout: fixed;
+}
+
+.pfcc-admin .widefat th,
+.pfcc-admin .widefat td {
+	white-space: normal;
+	overflow-wrap: anywhere;
+}
+
+@media (max-width: 782px) {
+	.pfcc-app {
+		width: calc(100% - 1.25rem);
+		margin-block: .75rem;
+		padding: 1rem;
+		border-radius: 16px;
+	}
+
+	.pfcc-header {
+		margin-bottom: 1.25rem;
+	}
+
+	.pfcc-stat-grid,
+	.pfcc-creator-grid {
+		grid-template-columns: minmax(0, 1fr);
+		gap: .75rem;
+		margin-block: 1rem;
+	}
+
+	.pfcc-card {
+		padding: 1rem;
+	}
+
+	.pfcc-directory-search {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr);
+		max-width: none;
+	}
+
+	.pfcc-directory-search input,
+	.pfcc-directory-search button,
+	.pfcc-pagination > button,
+	.pfcc-device-manager > button,
+	.pfcc-application-form button,
+	.pfcc-vault-form button,
+	.pfcc-vault-lock {
+		width: 100%;
+		max-width: none;
+		min-height: 48px;
+	}
+
+	.pfcc-pagination {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		align-items: stretch;
+	}
+
+	.pfcc-pagination > span {
+		grid-column: 1 / -1;
+		grid-row: 1;
+		text-align: center;
+	}
+
+	.pfcc-device-row {
+		align-items: stretch;
+	}
+
+	.pfcc-device-row > button {
+		width: 100%;
+		min-height: 48px;
+	}
+
+	.pfcc-application-form,
+	.pfcc-vault-form {
+		max-width: none;
+	}
+}
+
+@media (max-width: 420px) {
+	.pfcc-app {
+		width: 100%;
+		margin: 0;
+		padding: max(.875rem, env(safe-area-inset-top)) max(.875rem, env(safe-area-inset-right)) max(.875rem, env(safe-area-inset-bottom)) max(.875rem, env(safe-area-inset-left));
+		border-right: 0;
+		border-left: 0;
+		border-radius: 0;
+	}
+
+	.pfcc-app h1 {
+		font-size: clamp(1.5rem, 7vw, 2rem);
+	}
+
+	.pfcc-app h2 {
+		font-size: clamp(1.2rem, 5.5vw, 1.55rem);
+	}
+
+	.pfcc-notice {
+		padding: .85rem;
+	}
+
+	.pfcc-device-row {
+		padding: .75rem;
+	}
+}
+
+@media (min-width: 783px) and (max-width: 1024px) {
+	.pfcc-app {
+		width: calc(100% - 2rem);
+	}
+}
+
+/* Vector-first rendering remains sharp on 2x/3x Retina and zoomed displays. */
+@media (min-resolution: 2dppx) {
+	.pfcc-app svg,
+	.pfcc-admin svg {
+		shape-rendering: geometricPrecision;
+		text-rendering: geometricPrecision;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.pfcc-app *,
+	.pfcc-admin * {
+		scroll-behavior: auto !important;
+		animation-duration: .01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: .01ms !important;
+	}
+}
