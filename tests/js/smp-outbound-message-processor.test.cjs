@@ -165,3 +165,25 @@ test('does not overwrite an authenticated delivery receipt that arrives before t
   assert.equal(entry[1].status, 'acknowledged');
   assert.equal(entry[1].receiptVerified, true);
 });
+
+
+test('allows outbound messages in recoverable RSAllowed state, matching SimpleXMQ policy', async () => {
+  const env = setup(() => ({ promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }), {
+    version: 1, ratchetSyncPending: false, state: RatchetSync.STATES.ALLOWED
+  });
+  const result = await env.processor.sendText('contact_1', 'hello');
+  assert.equal(result.status, 'accepted_by_smp');
+  assert.equal(env.getEncryptCalls(), 1);
+});
+
+test('fails closed on an unknown persisted ratchet synchronization state', async () => {
+  let requestCalled = false;
+  const env = setup(() => {
+    requestCalled = true;
+    throw new Error('must not transmit');
+  }, { version: 1, ratchetSyncPending: false, state: 'RSFutureUnknown' });
+  await assert.rejects(env.processor.sendText('contact_1', 'hello'), /Unknown SimpleX ratchet synchronization state/);
+  assert.equal(env.getEncryptCalls(), 0);
+  assert.equal(requestCalled, false);
+  assert.equal(Array.from(env.records.keys()).some(key => key.startsWith('simplex/pending/')), false);
+});
