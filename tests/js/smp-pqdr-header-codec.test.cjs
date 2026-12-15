@@ -1,0 +1,85 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const codec = require('../../assets/js/protocol/smp-pqdr-header-codec.js');
+
+const dh = new Uint8Array(56).fill(0x44);
+const kemKey = new Uint8Array(codec.SNTRUP761_PUBLIC_KEY_BYTES).fill(0x51);
+const kemCiphertext = new Uint8Array(codec.SNTRUP761_CIPHERTEXT_BYTES).fill(0x62);
+
+test('round-trips the no-KEM PQDR header with unsigned counters', () => {
+  const input = { maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 7 };
+  const parsed = codec.parse(codec.encode(input));
+  assert.equal(parsed.maxVersion, 3);
+  assert.deepEqual(parsed.dhPublicKey, dh);
+  assert.equal(parsed.kem, 'none');
+  assert.equal(parsed.prevMsgCount, 0);
+  assert.equal(parsed.msgCount, 7);
+});
+
+test('round-trips proposed and accepted SNTRUP761 KEM states', () => {
+  const proposed = codec.parse(codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.PROPOSED,
+    kemEncapsulationKey: kemKey, prevMsgCount: 2, msgCount: 9
+  }));
+  assert.equal(proposed.kem, 'proposed');
+  assert.equal(proposed.kemEncapsulationKey.length, 1158);
+  const accepted = codec.parse(codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.ACCEPTED,
+    kemCiphertext, kemEncapsulationKey: kemKey, prevMsgCount: 9, msgCount: 1
+  }));
+  assert.equal(accepted.kem, 'accepted');
+  assert.equal(accepted.kemCiphertext.length, 1039);
+  assert.equal(accepted.kemEncapsulationKey.length, 1158);
+});
+
+test('round-trips fixed-size 88-byte legacy and 2310-byte PQ padded headers', () => {
+  const legacy = codec.encodePadded({
+    maxVersion: 2, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 1
+  }, 'legacy');
+  assert.equal(legacy.length, 88);
+  assert.equal(codec.parsePadded(legacy, 'legacy').msgCount, 1);
+  const pq = codec.encodePadded({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.PROPOSED,
+    kemEncapsulationKey: kemKey, prevMsgCount: 1, msgCount: 2
+  }, 'pq');
+  assert.equal(pq.length, 2310);
+  assert.equal(codec.parsePadded(pq, 'pq').kem, 'proposed');
+});
+
+test('rejects wrong SNTRUP761 key and ciphertext lengths', () => {
+  assert.throws(() => codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.PROPOSED,
+    kemEncapsulationKey: new Uint8Array(1157), prevMsgCount: 0, msgCount: 0
+  }), /exactly 1158 bytes/);
+  assert.throws(() => codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.ACCEPTED,
+    kemCiphertext: new Uint8Array(1038), kemEncapsulationKey: kemKey,
+    prevMsgCount: 0, msgCount: 0
+  }), /exactly 1039 bytes/);
+});
+
+test('rejects truncated, unknown, trailing and malformed header fields', () => {
+  assert.throws(() => codec.parse(new Uint8Array([0, 3, 56])), /too short|truncated/);
+  assert.throws(() => codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: 'unknown', prevMsgCount: 0, msgCount: 0
+  }), /Unsupported PQDR KEM/);
+  const valid = codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0
+  });
+  assert.throws(() => codec.parse(Buffer.concat([Buffer.from(valid), Buffer.from([0])])), /trailing bytes/);
+  const invalidPadding = codec.encodePadded({
+    maxVersion: 2, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0
+  }, 'legacy');
+  invalidPadding[invalidPadding.length - 1] = 0;
+  assert.throws(() => codec.parsePadded(invalidPadding, 'legacy'), /padding/);
+});
+
+test('rejects counter overflow and invalid fixed block modes', () => {
+  assert.throws(() => codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.NONE,
+    prevMsgCount: 0x100000000, msgCount: 0
+  }), /unsigned 32-bit/);
+  assert.throws(() => codec.encodePadded({
+    maxVersion: 2, dhPublicKey: dh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0
+  }, 'other'), /mode/);
+});
