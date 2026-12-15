@@ -292,7 +292,7 @@ final class PFCC_Plugin {
 		wp_enqueue_style( 'pfcc-app' );
 		wp_enqueue_script( 'pfcc-app' );
 
-		return '<main class="pfcc-app" data-pfcc-app="dashboard" aria-live="polite">'
+		return '<main class="pfcc-app pfcc-chat-compact" data-pfcc-app="dashboard" aria-live="polite">'
 			. '<p class="pfcc-loading">' . esc_html__( 'Loading encrypted chat workspace…', 'pf-cc-encrypted-chat' ) . '</p>'
 			. '</main>';
 	}
@@ -366,7 +366,7 @@ final class PFCC_Plugin {
 			$chat_page_url = $chat_page_id ? get_permalink( $chat_page_id ) : '';
 			if ( $chat_page_url ) :
 				?>
-				<p><strong><?php echo esc_html__( 'Chatten page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $chat_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $vip_chat_url ); ?></a></p>
+				<p><strong><?php echo esc_html__( 'Chatten page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $chat_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( get_the_title( $chat_page_id ) ); ?></a></p>
 			<?php endif; ?>
 			<table class="widefat striped" style="max-width:760px">
 				<tbody>
