@@ -219,7 +219,7 @@
       if (typeof messageId !== 'string' || !ID_RE.test(messageId)) throw new TypeError('Message ID is invalid.');
       if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(nextState)) throw new TypeError('Delivery state is invalid.');
       const id = recordId(contactId, messageId);
-      const receiptSnapshot = (nextState === 'received' || nextState === 'acknowledged')
+      const receiptSnapshot = (nextState === 'received' || nextState === 'acknowledged') && receipt
         ? snapshotReceipt(receipt)
         : null;
       return this.withLock('chat-contact-' + contactId, async () => {
