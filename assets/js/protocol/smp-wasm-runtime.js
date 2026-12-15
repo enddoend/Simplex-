@@ -32,15 +32,34 @@
     }
 
 
-    const allowedImports = options.allowedImports.map((item) => {
-      if (!item || typeof item !== 'object' ||
-          typeof item.module !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(item.module) ||
-          typeof item.name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(item.name) ||
-          item.kind !== 'function') {
+    const policyDescriptors = Object.getOwnPropertyDescriptors(options.allowedImports);
+    if (Reflect.ownKeys(options.allowedImports).some((key) =>
+      key !== 'length' && !(typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < options.allowedImports.length)
+    )) {
+      throw new TypeError('WASM import policy array cannot contain extra properties.');
+    }
+    const allowedImports = [];
+    for (let index = 0; index < options.allowedImports.length; index += 1) {
+      const entryDescriptor = policyDescriptors[String(index)];
+      if (!entryDescriptor || !Object.prototype.hasOwnProperty.call(entryDescriptor, 'value')) {
+        throw new TypeError('WASM import policy entries must be own data properties.');
+      }
+      const item = entryDescriptor.value;
+      if (!item || typeof item !== 'object' || Array.isArray(item) ||
+          (Object.getPrototypeOf(item) !== Object.prototype && Object.getPrototypeOf(item) !== null)) {
+        throw new TypeError('WASM import policy entries must be plain objects.');
+      }
+      const module = ownData(item, 'module', 'WASM policy module');
+      const name = ownData(item, 'name', 'WASM policy name');
+      const kind = ownData(item, 'kind', 'WASM policy kind');
+      if (Reflect.ownKeys(item).length !== 3 ||
+          typeof module !== 'string' || !/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(module) ||
+          typeof name !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) ||
+          kind !== 'function') {
         throw new TypeError('WASM import policy entries must explicitly allow function imports by module and name.');
       }
-      return Object.freeze({ module: item.module, name: item.name, kind: item.kind });
-    });
+      allowedImports.push(Object.freeze({ module, name, kind }));
+    }
     const allowedKeys = new Set();
     allowedImports.forEach((item) => {
       const key = item.module + String.fromCharCode(0) + item.name;
@@ -94,11 +113,11 @@
             format: verified.format,
             artifactSha256: verified.artifactSha256
           }),
-          imports: declaredImports.map((item) => Object.freeze({
+          imports: Object.freeze(declaredImports.map((item) => Object.freeze({
             module: item.module,
             name: item.name,
             kind: item.kind
-          }))
+          })))
         }));
         plainObject(imports, 'WASM imports');
         const safeImports = Object.create(null);
