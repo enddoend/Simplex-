@@ -85,3 +85,73 @@ test('cancels pending requests and closes transport exactly once', async () => {
   assert.equal(ctx.closed, 1);
   assert.equal(ctx.pipeline.close(), false);
 });
+
+
+test('blocks SMP SEND without a queue gate before writing to transport', () => {
+  const ctx = setup();
+  assert.throws(() => ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(4) }
+  ), /atomic cross-tab queue SEND gate/);
+  assert.equal(ctx.sent.length, 0);
+  ctx.pipeline.close();
+});
+
+test('holds the atomic queue gate through the actual wire-pipeline transport write', async () => {
+  const order = [];
+  const queueId = new Uint8Array(16).fill(8);
+  const ctx = setup({
+    queueSendGate: {
+      async run(id, signed, operation) {
+        order.push('lock-acquired');
+        assert.deepEqual(id, queueId);
+        assert.equal(signed, true);
+        const result = await operation('secured');
+        order.push('lock-released');
+        return result;
+      }
+    }
+  });
+  const request = ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: queueId, authorization: new Uint8Array([1, 2, 3]) }
+  );
+  assert.equal(ctx.sent.length, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(order, ['lock-acquired', 'lock-released']);
+  assert.equal(ctx.sent.length, 1);
+  const [wireTransmission] = Blocks.decode(ctx.sent[0]);
+  const decoded = Transmission.decode(wireTransmission);
+  assert.deepEqual(decoded.entityId, queueId);
+  assert.deepEqual(decoded.authorization, new Uint8Array([1, 2, 3]));
+  request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
+  ctx.pipeline.close();
+});
+
+test('rejects SEND when authoritative queue state disagrees and never writes the frame', async () => {
+  const queueId = new Uint8Array(16).fill(9);
+  const ctx = setup({
+    queueSendGate: {
+      async run(id, signed, operation) {
+        return operation('unsecured');
+      }
+    }
+  });
+  const request = ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: queueId, authorization: new Uint8Array([0xaa]) }
+  );
+  await assert.rejects(request.promise, /does not match authoritative queue state/);
+  assert.equal(ctx.sent.length, 0);
+  ctx.pipeline.close();
+});
+
+test('rejects malformed sender queue IDs before creating a pending request', () => {
+  const ctx = setup({ queueSendGate: { async run() {} } });
+  assert.throws(() => ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(4) }
+  ), /16–24 byte sender queue ID/);
+  ctx.pipeline.close();
+});
