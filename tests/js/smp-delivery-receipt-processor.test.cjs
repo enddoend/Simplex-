@@ -182,3 +182,19 @@ test('copies caller-owned receipt byte arrays before staging the atomic update',
   assert.deepEqual(prepared.writes[0].value.agentMessageHash, hash);
   assert.deepEqual(prepared.writes[0].value.receiptInfo, new Uint8Array([1, 2, 3]));
 });
+
+
+test('staged writes cannot be mutated through a previously returned typed-array reference', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const prepared = await env.processor.prepare('contact-a', [receipt(11)]);
+  const exposed = prepared.writes;
+  exposed[0].value.agentMessageHash.fill(0);
+  exposed[0].value.receiptInfo.fill(0);
+  exposed[0].value.status = 'failed';
+  const fresh = prepared.writes;
+  assert.deepEqual(fresh[0].value.agentMessageHash, hash);
+  assert.deepEqual(fresh[0].value.receiptInfo, new Uint8Array([7, 8]));
+  assert.equal(fresh[0].value.status, 'acknowledged');
+});
