@@ -52,7 +52,7 @@ add_action( 'plugins_loaded', 'pfcc_encrypted_chat_boot' );
  */
 function pfcc_encrypted_chat_activate() {
 	PFCC_Database::install();
-	PFCC_Activation::ensure_vip_chat_page();
+	PFCC_Activation::ensure_chat_page();
 }
 register_activation_hook( __FILE__, 'pfcc_encrypted_chat_activate' );
 
