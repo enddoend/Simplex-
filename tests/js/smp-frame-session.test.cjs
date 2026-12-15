@@ -452,11 +452,3 @@ test('rejects an invalid atomic queue SEND gate at session construction', () => 
     queueSendGate: { run: true }
   }), /trusted asynchronous run method/);
 });
-    assert.throws(() => session.send([{
-      entityId: new Uint8Array(16).fill(3),
-      command: bytes('SEND T confirmation')
-    }]), /trusted sender-queue security state/);
-    assert.equal(fake.sent.length, 0);
-    session.close();
-  }
-});
