@@ -174,7 +174,10 @@
       throw new TypeError('Decoded SMP command tag and payload are required.');
     }
 
-    if (tag === 'NEW') return decodeNew(payload);\n    if (tag === 'LSET') return decodeLset(payload);\n\n    if (NO_ARGUMENTS.includes(tag)) {
+    if (tag === 'NEW') return decodeNew(payload);
+    if (tag === 'LSET') return decodeLset(payload);
+
+    if (NO_ARGUMENTS.includes(tag)) {
       if (payload.byteLength !== 0) {
         throw new TypeError('SMP ' + tag + ' does not accept command arguments.');
       }
