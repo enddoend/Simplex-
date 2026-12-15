@@ -14,7 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'PFCC_VERSION', '0.21.0' );
+define( 'PFCC_VERSION', '0.22.0' );
 define( 'PFCC_FILE', __FILE__ );
 define( 'PFCC_PATH', plugin_dir_path( __FILE__ ) );
 define( 'PFCC_URL', plugin_dir_url( __FILE__ ) );
