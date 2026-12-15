@@ -12,10 +12,15 @@ function setup(rows) {
       assert.equal(type, 'pending');
       return Array.from(records, ([id, value]) => ({ id, value }));
     },
-    async put(type, id, value) {
-      assert.equal(type, 'pending');
-      records.set(id, value);
-      calls.push({ id, value });
+    async putMany(batch) {
+      const next = new Map(records);
+      for (const item of batch) {
+        assert.equal(item.type, 'pending');
+        next.set(item.id, item.value);
+      }
+      records.clear();
+      next.forEach((value, id) => records.set(id, value));
+      calls.push(...batch.map((item) => ({ id: item.id, value: item.value })));
     }
   };
   const lockManager = {
@@ -100,4 +105,37 @@ test('requires authenticated receipt input dependencies and a valid contact', as
   const env = setup([]);
   await assert.rejects(env.processor.process('../bad', [receipt(1)]), /contact ID/);
   await assert.rejects(env.processor.process('contact-a', []), /non-empty/);
+});
+
+
+test('commits multiple matching delivery receipts in one atomic repository batch', async () => {
+  const env = setup([
+    { id: 'out-1', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } },
+    { id: 'out-2', value: { contactId: 'contact-a', status: 'sending', agentMessageId: 12n, agentMessageHash: hash } }
+  ]);
+  const result = await env.processor.process('contact-a', [receipt(11), receipt(12)]);
+  assert.deepEqual(result.acknowledged, [11n, 12n]);
+  assert.equal(env.calls.length, 2);
+  assert.equal(env.records.get('out-1').status, 'acknowledged');
+  assert.equal(env.records.get('out-2').status, 'acknowledged');
+});
+
+test('does not partially acknowledge receipts when the atomic repository batch fails', async () => {
+  const env = setup([
+    { id: 'out-1', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } },
+    { id: 'out-2', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 12n, agentMessageHash: hash } }
+  ]);
+  env.processor = Processor.create({
+    repository: {
+      async scan() {
+        return Array.from(env.records, ([id, value]) => ({ id, value }));
+      },
+      async putMany() { throw new Error('simulated transaction abort'); }
+    },
+    lockManager: { run: async (_id, callback) => callback() },
+    outboxState: Outbox
+  });
+  await assert.rejects(env.processor.process('contact-a', [receipt(11), receipt(12)]), /transaction abort/);
+  assert.equal(env.records.get('out-1').status, 'awaiting_ack');
+  assert.equal(env.records.get('out-2').status, 'awaiting_ack');
 });
