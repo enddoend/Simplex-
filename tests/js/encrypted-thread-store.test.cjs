@@ -1,0 +1,73 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { EncryptedThreadStore } = require('../../assets/js/storage/encrypted-thread-store.js');
+
+function setup() {
+  const records = new Map();
+  const sessionStore = {
+    async get(id) { return records.get(id) || null; },
+    async put(id, value) { records.set(id, structuredClone(value)); },
+    async list() { return [...records.keys()].map((id) => ({ id })); }
+  };
+  const locks = new Map();
+  const withLock = async (key, callback) => {
+    const previous = locks.get(key) || Promise.resolve();
+    let release;
+    const current = new Promise((resolve) => { release = resolve; });
+    locks.set(key, previous.then(() => current));
+    await previous;
+    try { return await callback(); } finally { release(); }
+  };
+  return { thread: new EncryptedThreadStore({ sessionStore, withLock }), records };
+}
+function msg(overrides) {
+  return { messageId: 'abcdefghijklmnop', direction: 'outbound', ciphertext: new Uint8Array([1,2,3,4]), createdAt: 100, deliveryState: 'queued', ...(overrides || {}) };
+}
+
+test('persists only ciphertext and bounded protocol metadata in the vault session', async () => {
+  const { thread, records } = setup();
+  await thread.append(12, msg());
+  const stored = records.get('chat/thread/12/abcdefghijklmnop');
+  assert.equal(stored.schema, 1);
+  assert.equal(stored.ciphertext, 'AQIDBA==');
+  assert.equal(Object.hasOwn(stored, 'text'), false);
+  assert.equal(Object.hasOwn(stored, 'plaintext'), false);
+});
+
+test('returns ciphertext records in deterministic chronological order', async () => {
+  const { thread } = setup();
+  await thread.append(12, msg({ messageId: 'abcdefghijklmnop', createdAt: 200 }));
+  await thread.append(12, msg({ messageId: 'qrstuvwxyzABCDEF', createdAt: 100 }));
+  const rows = await thread.list(12);
+  assert.deepEqual(rows.map((row) => row.createdAt), [100, 200]);
+  assert.deepEqual([...rows[0].ciphertext], [1,2,3,4]);
+});
+
+test('deduplicates message IDs under the per-contact lock', async () => {
+  const { thread } = setup();
+  const first = await thread.append(12, msg());
+  const second = await thread.append(12, msg());
+  assert.equal(first.duplicate, false);
+  assert.equal(second.duplicate, true);
+});
+
+test('enforces the delivery state machine', async () => {
+  const { thread } = setup();
+  await thread.append(12, msg());
+  assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent'), true);
+  assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'acknowledged'), true);
+  await assert.rejects(thread.updateDelivery(12, 'abcdefghijklmnop', 'queued'), /Invalid message delivery-state/);
+});
+
+test('rejects invalid contact, plaintext-like payloads and malformed ciphertext', async () => {
+  const { thread } = setup();
+  await assert.rejects(thread.append(0, msg()), /contact ID/);
+  await assert.rejects(thread.append(12, msg({ ciphertext: 'not-bytes' })), /Uint8Array/);
+  await assert.rejects(thread.append(12, msg({ ciphertext: new Uint8Array() })), /bounded/);
+  await assert.rejects(thread.append(12, msg({ messageId: 'bad' })), /Message ID/);
+});
+
+test('requires an exclusive per-contact lock', () => {
+  assert.throws(() => new EncryptedThreadStore({ sessionStore: {}, }), /unlocked encrypted vault/);
+  assert.throws(() => new EncryptedThreadStore({ sessionStore: { get(){}, put(){}, list(){} } }), /exclusive lock/);
+});
