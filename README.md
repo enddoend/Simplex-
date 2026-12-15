@@ -151,3 +151,8 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 ## SMP queue lifecycle state machine (0.30.0)
 
 `assets/js/protocol/smp-queue-lifecycle.js` provides a guarded local state machine for queue setup: idle → creating → awaiting IDS → queue created → subscribing → active, with explicit failed and ended terminal states. It accepts queue ID and server public-key bytes only after the caller has parsed and validated an IDS response, copies binary metadata defensively, and rejects out-of-order transitions. It does not create a queue, parse IDS, authenticate the router, establish cryptographic authorization, or subscribe over the network. The module is registered as a dashboard dependency but is not yet invoked by the UI or connected to WSS. Its tests cover state ordering, invalid transitions, defensive copies, malformed metadata and observer isolation.
+
+
+## SMP keepalive manager (0.31.0)
+
+`assets/js/protocol/smp-keepalive.js` is an injectable keepalive scheduler. It sends one PING at a time through a caller-supplied function, applies a bounded PONG timeout, retries after transient failures, resets the miss count after success, and stops after a configurable consecutive-failure threshold. Timers are injectable for deterministic tests and are cleared on stop. The module is registered as a dashboard dependency but is not started by the UI and is not connected to a live SMP session. The caller's `sendPing` promise must resolve only after the matching PONG has been validated by the SMP response/correlation layer; a mere successful WebSocket write is not a PONG.
