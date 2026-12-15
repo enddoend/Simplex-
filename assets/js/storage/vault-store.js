@@ -207,9 +207,19 @@
 
       const owner = this;
       let active = true;
+      const activeTransactions = new Set();
+      const trackTransaction = (transaction) => {
+        activeTransactions.add(transaction);
+        const done = transactionDone(transaction);
+        return done.finally(() => activeTransactions.delete(transaction));
+      };
       const closeSession = async () => {
         if (!active) return;
         active = false;
+        activeTransactions.forEach((transaction) => {
+          try { transaction.abort(); } catch (error) { /* transaction already completed */ }
+        });
+        activeTransactions.clear();
         keySession.close();
         owner.sessions.delete(closeSession);
         if (owner.sessions.size === 0) await owner.closeDatabase();
@@ -247,10 +257,11 @@
           })));
           assertActive();
           const tx = database.transaction(STORE, 'readwrite');
-          const done = transactionDone(tx);
+          const done = trackTransaction(tx);
           const objectStore = tx.objectStore(STORE);
           prepared.forEach((record) => objectStore.put(record));
           await done;
+          assertActive();
           return prepared.map((record) => ({ id: record.id }));
         },
         async get(id) {
@@ -267,7 +278,7 @@
             seen.add(id);
           });
           const tx = database.transaction(STORE, 'readonly');
-          const done = transactionDone(tx);
+          const done = trackTransaction(tx);
           const objectStore = tx.objectStore(STORE);
           const rows = await Promise.all(ids.map((id) => requestResult(objectStore.get(id))));
           await done;
@@ -284,7 +295,7 @@
         async list() {
           assertActive();
           const tx = database.transaction(STORE, 'readonly');
-          const done = transactionDone(tx);
+          const done = trackTransaction(tx);
           const rows = await requestResult(tx.objectStore(STORE).getAll());
           await done;
           assertActive();
@@ -302,10 +313,11 @@
             seen.add(id);
           });
           const tx = database.transaction(STORE, 'readwrite');
-          const done = transactionDone(tx);
+          const done = trackTransaction(tx);
           const objectStore = tx.objectStore(STORE);
           ids.forEach((id) => objectStore.delete(id));
           await done;
+          assertActive();
         },
         async close() {
           await closeSession();
