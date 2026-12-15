@@ -209,9 +209,9 @@ The helper `assets/js/protocol/smp-direct-command-policy.js` checks a deliberate
 - `NEW` is a creator-side queue-creation command, authorized by the newly supplied recipient key, and has no queue/entity ID.
 - Recipient queue commands (`SUB`, `KEY`, `RKEY`, `LSET`, `LDEL`, `NKEY`, `NDEL`, `GET`, `ACK`, `OFF`, `DEL`, `QUE`) require authorization and a 16–24 byte queue ID.
 - `SKEY` requires authorization and a 16–24 byte sender queue ID.
-- `SEND` requires a 16–24 byte sender queue ID; authorization may be absent only because the protocol permits the initial queue-confirmation message to be unsigned.
+- `SEND` requires a 16–24 byte sender queue ID and a trusted per-queue state resolver: it must be unsigned while the queue is unsecured and authorized after the queue is secured.
 
-The helper rejects unknown command policies rather than guessing. It validates only envelope presence/shape: it does **not** verify signatures, determine whether an unsigned `SEND` is actually the first confirmation, parse command arguments, establish queue ownership, or authenticate a router response. Those checks belong to the trusted Agent implementation and command-specific state machine. The helper is not yet wired into a live SMP transport.
+The helper rejects unknown command policies rather than guessing. It validates envelope presence/shape and enforces the `SEND` authorization mode returned by a trusted per-queue state resolver. It does **not** verify signatures, prove that the resolver is backed by authenticated Agent state, establish queue ownership, or authenticate router responses. Those checks belong to the trusted Agent implementation and command-specific state machine. The frame session invokes the policy before transport writes, but is not connected to a live SMP router or Agent.
 
 
 ## Bounded SMP command argument parsing
@@ -225,7 +225,7 @@ The `assets/js/protocol/smp-command-argument-codec.js` parses a bounded subset o
 - `NKEY`: exactly two non-empty public-key `shortString` values (notifier authorization key and recipient notification DH key).
 - `SEND`: the outer command grammar `notificationFlag SP smpEncMessage`; the flag is exactly `T` or `F`, followed by one ASCII space and a non-empty encrypted-message byte sequence capped at 16,048 bytes.
 
-The `SEND` check validates only the outer flag/separator/body boundary and size. It does not parse the encrypted public header, nonce, confirmation/client-message layout, padding, authenticate the sender, or decrypt the E2E payload. The initial unsigned confirmation exception is still not bound to trusted per-queue state; after a queue is secured, `SEND` must be authorized. Unsupported `NEW`, key-bearing, and variable-length link/notification command grammars remain rejected by this decoder. The parser is a validation layer, not a live SMP Agent or transport.
+The `SEND` check validates only the outer flag/separator/body boundary and size. It does not parse the encrypted public header, nonce, confirmation/client-message layout, padding, authenticate the sender, or decrypt the E2E payload. The initial unsigned confirmation exception is now bound to the trusted per-queue state resolver: unsecured queues permit only unsigned `SEND`; secured queues require authorization. The resolver must be supplied by the reviewed Agent layer. Unsupported `NEW`, key-bearing, and variable-length link/notification command grammars remain rejected by this decoder. The parser is a validation layer, not a live SMP Agent or transport.
 
 
 ## SMP queue creation and short-link argument parsing
