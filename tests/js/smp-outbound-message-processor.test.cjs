@@ -43,7 +43,9 @@ test('persists encrypted packet before transmission and records router acceptanc
   assert.equal(requestCalled, true);
   assert.equal(result.status, 'accepted_by_smp');
   assert.equal(env.getEncryptCalls(), 1);
-  const pending = Array.from(env.records.values())[0];
+  const pendingEntry = Array.from(env.records.entries()).find(([key]) => key.startsWith('simplex/pending/'));
+  assert.ok(pendingEntry, 'durable outbox record must exist');
+  const pending = pendingEntry[1];
   assert.equal(pending.status, 'awaiting_ack');
   assert.equal(Outbox.mayTransmit({ id: 'pending', status: pending.status }), false);
   assert.equal(Object.prototype.hasOwnProperty.call(pending, 'acknowledgedAt'), false);
@@ -74,7 +76,9 @@ test('allows sends when no synchronization is pending or required', async () => 
   });
   const result = await env.processor.sendText('contact_1', 'hello');
   assert.equal(result.status, 'accepted_by_smp');
-  assert.equal(Array.from(env.records.values())[0].status, 'awaiting_ack');
+  const pendingEntry = Array.from(env.records.entries()).find(([key]) => key.startsWith('simplex/pending/'));
+  assert.ok(pendingEntry, 'durable outbox record must exist');
+  assert.equal(pendingEntry[1].status, 'awaiting_ack');
 });
 
 test('marks lost response unknown and refuses automatic retransmission', async () => {
