@@ -350,3 +350,8 @@ This module is deliberately not connected to the live message path yet. In parti
 ## Ratchet resynchronization send gate (0.58.8)
 
 The outbound message processor now reads the contact's persisted ratchet synchronization record from the encrypted protocol repository while holding the same per-contact Web Lock used for the ratchet/outbox transaction. It refuses to encrypt, advance ratchet state, create an outbox packet or transmit an application message while synchronization is pending or the persisted state is RSRequired, RSStarted or RSAgreed. A missing legacy synchronization record is treated as RSOk; malformed state values fail closed. Tests cover pending synchronization, each blocking state and the healthy state. This is an orchestration guard only: it does not implement or authenticate the underlying SimpleX Double Ratchet/PQDR transition, and it does not make the chat engine live.
+
+
+## SMP acceptance versus recipient delivery (0.58.9)
+
+An SMP router `OK` response to `SEND` confirms acceptance by the relay/router; it does not prove that the recipient's client received or decrypted the message. The outbound processor now records `awaiting_ack` and returns `accepted_by_smp`, reserving `acknowledged` for a later authenticated Agent Protocol delivery acknowledgement. The packet is not eligible for automatic retransmission while awaiting that acknowledgement. Tests assert this distinction and prevent the previous false-positive delivery status. The complete authenticated recipient-delivery acknowledgement path remains a separate integration task.
