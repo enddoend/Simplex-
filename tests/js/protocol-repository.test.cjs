@@ -764,7 +764,7 @@ test('commits verified delivery receipt updates in the same atomic batch as inbo
       chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
       additionalRecords: [{ type: 'pending', id: 'out-77', value: {
         contactId, status: 'acknowledged', agentMessageId: 77n,
-        agentMessageHash: new Uint8Array(32).fill(3), receiptVerified: true
+        agentMessageHash: new Uint8Array(32).fill(3), receiptInfo: new Uint8Array([1, 2]), receiptVerified: true
       } }]
     })
   );
