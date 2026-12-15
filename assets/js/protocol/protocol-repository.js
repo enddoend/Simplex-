@@ -221,6 +221,13 @@
         if (ledger.status !== 'acknowledged') {
           throw new Error('Inbound delivery must be durably acknowledged before ratchet processing.');
         }
+        if (!chainState || typeof chainState.nextMessageId !== 'bigint' ||
+            chainState.nextMessageId < 0n || chainState.nextMessageId > 0xffffffffffffffffn ||
+            !(chainState.previousHash instanceof Uint8Array) ||
+            (chainState.previousHash.length !== 0 && chainState.previousHash.length !== 32) ||
+            chainState.hashAlgorithm !== 'SHA-256') {
+          throw new Error('Persisted SimpleX agent chain state is missing or invalid; refusing inbound processing.');
+        }
 
         // The injected factory must perform router-layer decryption, authenticated
         // agent-envelope validation and E2EE/ratchet decryption using reviewed
@@ -248,7 +255,7 @@
           { type: 'received', id: delivery.messageRecordId, value: nextReceived },
           { type: 'session', id: delivery.ledgerRecordId, value: nextLedger }
         ];
-        if (Object.prototype.hasOwnProperty.call(step, 'chainState')) {
+        {
           if (!step.chainState || typeof step.chainState.nextMessageId !== 'bigint' ||
               step.chainState.nextMessageId < 0n || step.chainState.nextMessageId > 0xffffffffffffffffn ||
               !(step.chainState.previousHash instanceof Uint8Array) ||
