@@ -103,6 +103,7 @@
       return Object.freeze({
         correlationId,
         promise,
+        get isPending() { return pending.get(id.key) === entry; },
         cancel: (reason) => settle(id.key, reason instanceof Error ? reason : new Error(reason || 'SMP request cancelled.'), true)
       });
     }
