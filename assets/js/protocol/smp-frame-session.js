@@ -4,15 +4,16 @@
     typeof module === 'object' && module.exports ? require('./smp-frame-codec.js') : root.PFCCSmpFrameCodec,
     typeof module === 'object' && module.exports ? require('./smp-command-tag-codec.js') : root.PFCCSmpCommandTagCodec,
     typeof module === 'object' && module.exports ? require('./smp-response-correlation.js') : root.PFCCSmpResponseCorrelation,
-    typeof module === 'object' && module.exports ? require('./smp-direct-command-policy.js') : root.PFCCSmpDirectCommandPolicy
+    typeof module === 'object' && module.exports ? require('./smp-direct-command-policy.js') : root.PFCCSmpDirectCommandPolicy,
+    typeof module === 'object' && module.exports ? require('./smp-command-argument-codec.js') : root.PFCCSmpCommandArgumentCodec
   );
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.PFCCSmpFrameSession = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec, correlationApi, commandPolicy) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec, correlationApi, commandPolicy, argumentCodec) {
   'use strict';
 
-  if (!frameCodec || !tagCodec || !correlationApi || !commandPolicy) {
-    throw new Error('SMP frame, command-tag, correlation and command-policy modules must be loaded before the frame session.');
+  if (!frameCodec || !tagCodec || !correlationApi || !commandPolicy || !argumentCodec) {
+    throw new Error('SMP frame, command-tag, correlation, command-policy and argument-codec modules must be loaded before the frame session.');
   }
 
   function ownData(object, name, fallback) {
@@ -131,6 +132,9 @@
           const commandBytes = ownData(transmission, 'command');
           const decodedCommand = tagCodec.decodeCommand(commandBytes);
           commandPolicy.validate(decodedCommand, transmission);
+          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK') {
+            argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
+          }
         });
         block = frameCodec.encodeBlock(transmissions, { serviceAuth });
       } catch (error) {
