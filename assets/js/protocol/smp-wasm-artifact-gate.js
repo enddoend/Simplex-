@@ -90,6 +90,11 @@
       }
     }
 
+    const wasm = options.webAssembly || (typeof WebAssembly !== 'undefined' ? WebAssembly : null);
+    if (!wasm || typeof wasm.validate !== 'function' || !wasm.validate(bytes)) {
+      throw new TypeError('Artifact is not a structurally valid WebAssembly module.');
+    }
+
     const digest = new Uint8Array(await options.crypto.subtle.digest('SHA-256', bytes));
     const actualHex = Array.from(digest, (value) => value.toString(16).padStart(2, '0')).join('');
     if (actualHex !== manifest.artifactSha256) {
