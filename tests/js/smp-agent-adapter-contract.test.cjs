@@ -65,10 +65,10 @@ test('rejects custom-prototype adapter objects', () => {
   assert.throws(() => contract.createAgentAdapter(adapter), /custom prototype/);
 });
 
-test('only permits credential-free WSS endpoints', () => {
+test('only permits credential-free WSS endpoints', async () => {
   const { adapter, calls } = fixture();
   const wrapped = contract.createAgentAdapter(adapter);
-  assert.equal(wrapped.connect('wss://relay.example:443/smp'), 'connected');
+  assert.equal(await wrapped.connect('wss://relay.example:443/smp'), 'connected');
   assert.equal(calls[0][1], 'wss://relay.example/smp');
   for (const endpoint of [
     'ws://relay.example/smp',
@@ -82,11 +82,12 @@ test('only permits credential-free WSS endpoints', () => {
   assert.equal(calls.length, 1);
 });
 
-test('sendEncrypted accepts bounded byte packets and passes an isolated copy', () => {
+test('sendEncrypted accepts bounded byte packets and passes an isolated copy', async () => {
   const { adapter, calls } = fixture();
   const wrapped = contract.createAgentAdapter(adapter);
+  await wrapped.connect('wss://relay.example/smp');
   const packet = new Uint8Array([1, 2, 3]);
-  assert.equal(wrapped.sendEncrypted(packet), 3);
+  assert.equal(await wrapped.sendEncrypted(packet), 3);
   assert.notEqual(calls[0][1], packet);
   packet[0] = 9;
   assert.deepEqual(Array.from(calls[0][1]), [1, 2, 3]);
@@ -95,7 +96,7 @@ test('sendEncrypted accepts bounded byte packets and passes an isolated copy', (
   }
 });
 
-test('adapter methods execute with the original adapter as this', () => {
+test('adapter methods execute with the original adapter as this', async () => {
   const { adapter } = fixture();
   adapter.connected = false;
   adapter.connect = function (endpoint) {
@@ -103,7 +104,7 @@ test('adapter methods execute with the original adapter as this', () => {
     return this.connected;
   };
   const wrapped = contract.createAgentAdapter(adapter);
-  assert.equal(wrapped.connect('wss://relay.example/smp'), true);
+  assert.equal(await wrapped.connect('wss://relay.example/smp'), true);
   assert.equal(adapter.connected, true);
 });
 
