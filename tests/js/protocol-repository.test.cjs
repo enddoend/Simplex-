@@ -347,3 +347,51 @@ test('fails closed on inbound delivery when agent chain was not initialized', as
   assert.equal(decryptCalled, false);
   assert.equal(await repository.get('ratchet', 'contact-no-chain'), null);
 });
+
+
+test('rejects skipped inbound agent message IDs without committing any state', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const messageId = 'abababababababababababababababababababababababab';
+  const queueId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  await repository.putMany([
+    { type: 'received', id: 'msg-' + messageId, value: { messageId, queueId, ciphertext: new Uint8Array([1, 2]) } },
+    { type: 'session', id: 'ack-' + messageId, value: { version: 1, status: 'acknowledged', messageId, queueId } }
+  ]);
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  await repository.initializeAgentChain('contact-skip', 4n, new Uint8Array(0), lockManager);
+  await assert.rejects(repository.commitInboundRatchetStep(
+    'contact-skip', lockManager,
+    { messageRecordId: 'msg-' + messageId, ledgerRecordId: 'ack-' + messageId },
+    async () => ({
+      nextState: { receiveCounter: 1 },
+      message: { body: 'must not commit' },
+      chainState: { nextMessageId: 6n, previousHash: new Uint8Array(32).fill(7), hashAlgorithm: 'SHA-256' }
+    })
+  ), /exact successor/);
+  assert.equal(await repository.get('ratchet', 'contact-skip'), null);
+  assert.equal((await repository.get('session', 'chain-contact-skip')).nextMessageId, 4n);
+  assert.equal((await repository.get('session', 'ack-' + messageId)).status, 'acknowledged');
+});
+
+test('requires a SHA-256 digest for the next inbound agent chain state', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const messageId = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+  const queueId = 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb';
+  await repository.putMany([
+    { type: 'received', id: 'msg-' + messageId, value: { messageId, queueId, ciphertext: new Uint8Array([1]) } },
+    { type: 'session', id: 'ack-' + messageId, value: { version: 1, status: 'acknowledged', messageId, queueId } }
+  ]);
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  await repository.initializeAgentChain('contact-empty-hash', 0n, new Uint8Array(0), lockManager);
+  await assert.rejects(repository.commitInboundRatchetStep(
+    'contact-empty-hash', lockManager,
+    { messageRecordId: 'msg-' + messageId, ledgerRecordId: 'ack-' + messageId },
+    async () => ({
+      nextState: { receiveCounter: 1 },
+      message: { body: 'must not commit' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' }
+    })
+  ), /Next SimpleX agent chain state is invalid/);
+  assert.equal(await repository.get('ratchet', 'contact-empty-hash'), null);
+  assert.equal((await repository.get('session', 'chain-contact-empty-hash')).nextMessageId, 0n);
+});
