@@ -45,6 +45,7 @@
         throw new TypeError('A non-empty authenticated delivery receipt list is required.');
       }
       const seen = new Set();
+      let totalReceiptBytes = 0;
       const normalized = receipts.map((receipt) => {
         if (!receipt || typeof receipt.agentMessageId !== 'bigint' ||
             receipt.agentMessageId < 0n || receipt.agentMessageId > 0xffffffffffffffffn) {
@@ -55,6 +56,15 @@
           throw new RangeError('Receipt message hash must be exactly 32 bytes (SHA-256).');
         }
         const receiptInfo = bytesOf(receipt.receiptInfo, 'Receipt info').slice();
+        // Bound untrusted decoded receipt metadata before it reaches encrypted
+        // IndexedDB writes. The batch cap also bounds aggregate allocation.
+        if (receiptInfo.byteLength > 4096) {
+          throw new RangeError('Receipt info exceeds the 4 KiB safety limit.');
+        }
+        totalReceiptBytes += messageHash.byteLength + receiptInfo.byteLength;
+        if (totalReceiptBytes > 64 * 1024) {
+          throw new RangeError('Delivery receipt batch exceeds the 64 KiB safety limit.');
+        }
         const key = receipt.agentMessageId.toString();
         if (seen.has(key)) throw new SyntaxError('Duplicate agent message ID in delivery receipt batch.');
         seen.add(key);
