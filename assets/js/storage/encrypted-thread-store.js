@@ -69,7 +69,7 @@
           createdAt: message.createdAt,
           deliveryState: message.deliveryState
         };
-        const rows = (await this.store.list()).filter((row) => row.id.startsWith('chat/thread/' + contactId + '/'));
+        const rows = (await this.store.list()).filter((row) => row.id.startsWith('simplex/thread/' + contactId + '/'));
         if (rows.length >= MAX_MESSAGES) throw new Error('This local thread reached its retention limit. Archive or remove older messages before adding more.');
         await this.store.put(id, encoded);
         return { duplicate: false, id };
@@ -124,7 +124,7 @@
     async list(contactId, limit) {
       validateContactId(contactId);
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_MESSAGES, limit)) : 100;
-      const prefix = 'chat/thread/' + contactId + '/';
+      const prefix = 'simplex/thread/' + contactId + '/';
       const ids = (await this.store.list()).filter((row) => row.id.startsWith(prefix)).map((row) => row.id);
       const records = await Promise.all(ids.map((id) => this.store.get(id)));
       return records.filter((record) => record && record.schema === 1 && record.contactId === contactId)
