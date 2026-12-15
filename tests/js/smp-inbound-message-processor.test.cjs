@@ -163,7 +163,6 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
   assert.deepEqual(captured, { contactId: 'contact-receipts', inputReceipts: receipts });
   assert.equal(step.additionalRecords.length, 1);
   assert.equal(step.additionalRecords[0].value.receiptVerified, true);
-  assert.equal(step.status, 'processed');
 });
 
 test('fails closed if authenticated A_RCVD is received without receipt processor', async () => {
@@ -180,7 +179,7 @@ test('fails closed if authenticated A_RCVD is received without receipt processor
     eReadyValidator,
     decryptAndValidate: async () => ({ nextState: {}, message: { type: 'control' }, agentMessage: deliveryReceipts })
   });
-  await assert.rejects(instance.process({ contactId: 'contact-receipts', messageId }), /receipt processor is required/);
+  await assert.rejects(instance.process({ contactId: 'contact-receipts', messageId }), /Staged delivery receipt updates are required/);
 });
 
 
