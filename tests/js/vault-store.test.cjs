@@ -415,3 +415,18 @@ test('rejects invalid identifiers and missing browser primitives', async () => {
   await assert.rejects(store.put('../bad', {}, passphrase), /Record ID/);
   await assert.rejects(store.delete(''), /Record ID/);
 });
+
+
+test('store-level close invalidates every active protocol key session', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  await session.put('private/session-record', { secret: 'local-only' });
+  await store.close();
+  await assert.rejects(session.get('private/session-record'), /locked/);
+  assert.equal(store.sessions.size, 0);
+});
