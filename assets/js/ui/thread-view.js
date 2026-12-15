@@ -46,6 +46,7 @@
     }
     const visible = records.slice(-MAX_VISIBLE_MESSAGES);
     let rendered = 0;
+    const staged = [];
     for (const record of visible) {
       validateRecord(record);
       const plaintext = await decrypt(record.ciphertext, Object.freeze({
@@ -65,9 +66,10 @@
       meta.className = 'pfcc-message-meta';
       meta.textContent = DELIVERY_LABELS[record.deliveryState];
       article.append(body, meta);
-      container.append(article);
+      staged.push(article);
       rendered += 1;
     }
+    container.append(...staged);
     return { rendered, blocked: false };
   }
 
