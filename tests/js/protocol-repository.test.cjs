@@ -552,3 +552,101 @@ test('rejects synchronization state without authenticated engine evidence', asyn
   })), /authenticated pending synchronization record/);
   assert.equal(await repository.get('session', 'ratchet-sync-weak-contact'), null);
 });
+
+
+test('commits inbound EREADY, ratchet, ordinary chain and delivery ledger atomically', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  const routerId = 'abababababababababababababababababababababababab';
+  const queueId = 'cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd';
+  const contactId = 'contact-eready-atomic';
+  const originalChain = {
+    nextMessageId: 4n,
+    previousHash: new Uint8Array(32).fill(6),
+    hashAlgorithm: 'SHA-256'
+  };
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 3 } },
+    { type: 'session', id: 'chain-' + contactId, value: originalChain },
+    { type: 'session', id: 'ratchet-sync-' + contactId, value: {
+      version: 1, ratchetSyncPending: true,
+      lastDecryptedExternalMessageId: 19n,
+      evidence: 'authenticated-ratchet-engine'
+    } },
+    { type: 'received', id: 'msg-' + routerId, value: {
+      version: 1, messageId: routerId, queueId,
+      ciphertext: new Uint8Array([7, 8]), receivedAt: 'test'
+    } },
+    { type: 'session', id: 'ack-' + routerId, value: {
+      version: 1, status: 'acknowledged', messageId: routerId, queueId
+    } }
+  ]);
+  const lockManager = { run: async (_id, operation) => operation() };
+  const nextHash = new Uint8Array(32).fill(11);
+  const result = await repository.commitInboundRatchetStep(
+    contactId, lockManager,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async (_ratchet, _stored, chainState, syncState) => {
+      assert.equal(chainState.nextMessageId, 4n);
+      assert.equal(syncState.ratchetSyncPending, true);
+      return {
+        nextState: { receiveCounter: 4 },
+        message: { type: 'control', body: 'ratchet_ready' },
+        agentMessage: { type: 'ratchet_ready' },
+        ereadyCompletion: {
+          accepted: true, ratchetSyncPending: false,
+          lastDecryptedExternalMessageId: 19n
+        },
+        chainState: { nextMessageId: 5n, previousHash: nextHash, hashAlgorithm: 'SHA-256' }
+      };
+    }
+  );
+  assert.equal(result.status, 'processed');
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 4);
+  assert.equal((await repository.get('session', 'chain-' + contactId)).nextMessageId, 5n);
+  const sync = await repository.get('session', 'ratchet-sync-' + contactId);
+  assert.equal(sync.ratchetSyncPending, false);
+  assert.equal(sync.confirmedLastDecryptedExternalMessageId, 19n);
+  assert.equal((await repository.get('received', 'msg-' + routerId)).status, 'processed');
+  assert.equal((await repository.get('session', 'ack-' + routerId)).status, 'processed');
+});
+
+test('rejects inbound EREADY commit if pending expected ID does not match completion', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const routerId = 'ef'.repeat(24);
+  const queueId = '12'.repeat(16);
+  const contactId = 'contact-eready-mismatch';
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 1 } },
+    { type: 'session', id: 'chain-' + contactId, value: {
+      nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256'
+    } },
+    { type: 'session', id: 'ratchet-sync-' + contactId, value: {
+      version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 19n
+    } },
+    { type: 'received', id: 'msg-' + routerId, value: {
+      messageId: routerId, queueId, ciphertext: new Uint8Array([1])
+    } },
+    { type: 'session', id: 'ack-' + routerId, value: {
+      version: 1, status: 'acknowledged', messageId: routerId, queueId
+    } }
+  ]);
+  const lockManager = { run: async (_id, operation) => operation() };
+  await assert.rejects(repository.commitInboundRatchetStep(
+    contactId, lockManager,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 2 },
+      message: { type: 'control' },
+      agentMessage: { type: 'ratchet_ready' },
+      ereadyCompletion: {
+        accepted: true, ratchetSyncPending: false,
+        lastDecryptedExternalMessageId: 20n
+      },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' }
+    })
+  ), /matching authenticated pending ratchet synchronization/);
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 1);
+  assert.equal((await repository.get('session', 'ratchet-sync-' + contactId)).ratchetSyncPending, true);
+  assert.equal((await repository.get('received', 'msg-' + routerId)).status, undefined);
+});
