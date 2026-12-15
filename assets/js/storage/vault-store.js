@@ -414,15 +414,19 @@
       await done;
     }
 
-    async close() {
-      // A store-level shutdown must invalidate every outstanding protocol key
-      // session, not merely close the shared IndexedDB connection.
-      const sessions = Array.from(this.sessions);
-      await Promise.all(sessions.map((closeSession) => closeSession()));
+    async closeDatabase() {
       if (this.database) {
         this.database.close();
         this.database = null;
       }
+    }
+
+    async close() {
+      // A store-level shutdown invalidates every outstanding protocol key
+      // session before closing their shared IndexedDB connection.
+      const sessions = Array.from(this.sessions);
+      await Promise.all(sessions.map((closeSession) => closeSession()));
+      await this.closeDatabase();
     }
   }
 
