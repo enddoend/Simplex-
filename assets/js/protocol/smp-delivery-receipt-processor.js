@@ -20,6 +20,34 @@
     return difference === 0;
   }
 
+  function cloneRecordValue(value, seen) {
+    if (value === null || typeof value !== 'object') return value;
+    const references = seen || new WeakMap();
+    if (references.has(value)) return references.get(value);
+    if (value instanceof Uint8Array) return value.slice();
+    if (value instanceof ArrayBuffer) return value.slice(0);
+    if (ArrayBuffer.isView(value)) {
+      return new value.constructor(value.buffer.slice(value.byteOffset, value.byteOffset + value.byteLength));
+    }
+    if (value instanceof Date) return new Date(value.getTime());
+    if (Array.isArray(value)) {
+      const copy = [];
+      references.set(value, copy);
+      value.forEach((item) => copy.push(cloneRecordValue(item, references)));
+      return copy;
+    }
+    const prototype = Object.getPrototypeOf(value);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('Outbox receipt record contains an unsupported object value.');
+    }
+    const copy = Object.create(prototype);
+    references.set(value, copy);
+    Object.keys(value).forEach((key) => {
+      copy[key] = cloneRecordValue(value[key], references);
+    });
+    return copy;
+  }
+
   function create(options) {
     const settings = options || {};
     const repository = settings.repository;
@@ -107,7 +135,7 @@
             type: 'pending',
             id: entry.id,
             value: {
-              ...entry.value,
+              ...cloneRecordValue(entry.value),
               status: 'acknowledged',
               acknowledgedAt: acknowledged.updatedAt,
               receiptInfo: receipt.receiptInfo.slice(),
@@ -133,11 +161,7 @@
             return writes.map((write) => Object.freeze({
               type: write.type,
               id: write.id,
-              value: Object.freeze({
-                ...write.value,
-                agentMessageHash: write.value.agentMessageHash.slice(),
-                receiptInfo: write.value.receiptInfo.slice()
-              })
+              value: Object.freeze(cloneRecordValue(write.value))
             }));
           },
           result: frozenResult
