@@ -87,7 +87,20 @@
         // Destruction may race an asynchronous self-test. Never allow a late
         // self-test result to resurrect a backend after its owner has closed it.
         if (destroyed) throw providerError('backend has been destroyed.');
-        if (!result || result.passed !== true || result.algorithm !== 'SimpleX-E2E-PQDR') {
+        if (!result || typeof result !== 'object' || Array.isArray(result)) {
+          throw providerError('self-test did not return a valid result.');
+        }
+        // Treat self-test metadata as untrusted backend output too: reading
+        // accessor properties could execute backend-controlled code here.
+        let passed;
+        let algorithm;
+        try {
+          passed = outputField(result, 'passed', 'Self-test passed flag');
+          algorithm = outputField(result, 'algorithm', 'Self-test algorithm');
+        } catch (error) {
+          throw providerError('self-test result must contain own data properties.');
+        }
+        if (passed !== true || algorithm !== 'SimpleX-E2E-PQDR') {
           throw providerError('self-test did not confirm the required algorithm profile.');
         }
         initialized = true;
