@@ -1,0 +1,51 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const codec = require('../../assets/js/protocol/smp-command-argument-codec.js');
+
+const bytes = (...values) => new Uint8Array(values);
+const decoded = (tag, payload = bytes()) => ({ tag, payload });
+
+test('accepts exact empty argument forms for currently implemented SMP commands', () => {
+  for (const tag of ['PING', 'SUB', 'GET', 'OFF', 'DEL', 'QUE', 'LDEL']) {
+    const result = codec.decode(decoded(tag));
+    assert.equal(result.tag, tag);
+    assert.deepEqual(result.arguments, {});
+    assert.equal(Object.isFrozen(result.arguments), true);
+  }
+});
+
+test('rejects unexpected argument bytes on no-argument commands', () => {
+  for (const tag of ['PING', 'SUB', 'GET', 'OFF', 'DEL', 'QUE', 'LDEL']) {
+    assert.throws(() => codec.decode(decoded(tag, bytes(0x41))), /does not accept command arguments/);
+  }
+});
+
+test('decodes ACK message ID using SMP shortString length prefix', () => {
+  const result = codec.decode(decoded('ACK', bytes(3, 0x10, 0x20, 0x30)));
+  assert.deepEqual(result.arguments.messageId, bytes(0x10, 0x20, 0x30));
+  assert.equal(Object.isFrozen(result.arguments), true);
+});
+
+test('rejects empty, truncated and trailing ACK message IDs', () => {
+  assert.throws(() => codec.decode(decoded('ACK', bytes(0))), /length is invalid/);
+  assert.throws(() => codec.decode(decoded('ACK', bytes(3, 1, 2))), /truncated/);
+  assert.throws(() => codec.decode(decoded('ACK', bytes(1, 1, 2))), /truncated/);
+  assert.throws(() => codec.decode(decoded('ACK', bytes())), /requires a length-prefixed/);
+});
+
+test('rejects unsupported command grammars rather than guessing', () => {
+  assert.throws(() => codec.decode(decoded('NEW', bytes())), /not implemented/);
+  assert.throws(() => codec.decode(decoded('SEND', bytes())), /not implemented/);
+});
+
+test('rejects malformed decoded records and accessor-backed fields', () => {
+  assert.throws(() => codec.decode({ tag: 'PING' }), /own data fields/);
+  let invoked = false;
+  const input = { payload: bytes() };
+  Object.defineProperty(input, 'tag', {
+    get() { invoked = true; throw new Error('must not run'); }
+  });
+  assert.throws(() => codec.decode(input), /own data fields/);
+  assert.equal(invoked, false);
+  assert.throws(() => codec.decode(new Date()), /plain object/);
+});
