@@ -53,6 +53,7 @@
       transmissionCodec: settings.transmissionCodec,
       correlationManager: settings.correlationManager,
       dispatcher: settings.dispatcher,
+      queueSendGate: settings.queueSendGate,
       decodeOptions: settings.decodeOptions,
       onNotification: settings.onNotification,
       onFrameError: settings.onFrameError,
