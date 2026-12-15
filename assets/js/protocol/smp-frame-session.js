@@ -13,6 +13,22 @@
     throw new Error('SMP frame and command-tag codecs must be loaded before the frame session.');
   }
 
+  function ownData(object, name, fallback) {
+    if (!object || typeof object !== 'object' || Array.isArray(object)) {
+      throw new TypeError('SMP frame session options must be a plain object.');
+    }
+    const prototype = Object.getPrototypeOf(object);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('SMP frame session options must be a plain object.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(object, name);
+    if (!descriptor) return fallback;
+    if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError('SMP frame session options must not contain accessor properties.');
+    }
+    return descriptor.value;
+  }
+
   function ownMethod(object, name) {
     if (!object || typeof object !== 'object') throw new TypeError('A block transport adapter is required.');
     const prototype = Object.getPrototypeOf(object);
@@ -31,13 +47,16 @@
     if (!options || typeof options !== 'object' || Array.isArray(options)) {
       throw new TypeError('SMP frame session options are required.');
     }
-    const transport = options.transport;
+    const transport = ownData(options, 'transport');
     const sendBlock = ownMethod(transport, 'sendBlock');
     const setReceiver = ownMethod(transport, 'setReceiver');
     const closeTransport = ownMethod(transport, 'close');
-    const serviceAuth = options.serviceAuth === true;
-    const onResponse = typeof options.onResponse === 'function' ? options.onResponse : function () {};
-    const onError = typeof options.onError === 'function' ? options.onError : function () {};
+    const serviceAuth = ownData(options, 'serviceAuth', false);
+    if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth must be a boolean.');
+    const onResponsesValue = ownData(options, 'onResponses', null);
+    const onResponses = typeof onResponsesValue === 'function' ? onResponsesValue : function () {};
+    const onErrorValue = ownData(options, 'onError', null);
+    const onError = typeof onErrorValue === 'function' ? onErrorValue : function () {};
 
     let state = 'open';
     let unsubscribe = null;
@@ -71,7 +90,7 @@
             payload: response.payload.slice()
           });
         });
-        staged.forEach((response) => onResponse(response));
+        onResponses(Object.freeze(staged));
       } catch (error) {
         fail(new Error('Invalid SMP response block: ' + (error && error.message ? error.message : 'decode failure')));
       }
