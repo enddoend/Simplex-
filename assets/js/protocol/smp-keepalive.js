@@ -20,7 +20,7 @@
     const timeoutMs = Number.isInteger(settings.timeoutMs) ? settings.timeoutMs : DEFAULT_TIMEOUT_MS;
     const maxMisses = Number.isInteger(settings.maxMisses) ? settings.maxMisses : MAX_MISSES;
     if (intervalMs < 1000 || intervalMs > 300000) throw new RangeError('Keepalive interval must be between 1 and 300 seconds.');
-    if (timeoutMs < 1000 || timeoutMs > 60000) throw new RangeError('PONG timeout must be between 1 and 60 seconds.');
+    if (timeoutMs < 100 || timeoutMs > 60000) throw new RangeError('PONG timeout must be between 100 ms and 60 seconds.');
     if (maxMisses < 1 || maxMisses > 5) throw new RangeError('Maximum missed PONG count must be between 1 and 5.');
     if (typeof setTimer !== 'function' || typeof clearTimer !== 'function') throw new TypeError('Timer functions are required.');
 
