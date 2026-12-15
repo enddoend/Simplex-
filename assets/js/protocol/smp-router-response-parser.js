@@ -54,10 +54,11 @@
     if (!decoder) throw new Error('TextDecoder with fatal UTF-8 support is required.');
     let command;
     try { command = decoder.decode(bytes); } catch (error) { throw new SyntaxError('SMP command is not valid UTF-8.'); }
-    if (/[\\r\\n\\0]/.test(command)) throw new SyntaxError('SMP command contains forbidden control characters.');
+    if (/[\r\n\0]/.test(command)) throw new SyntaxError('SMP command contains forbidden control characters.');
     const space = command.indexOf(' ');
     const type = space === -1 ? command : command.slice(0, space);
     const payload = space === -1 ? '' : command.slice(space + 1);
+    if (type === 'MSG') throw new SyntaxError('SMP MSG must use binary framing.');
     if (type === 'ERR') {
       if (!errorParser || typeof errorParser.parse !== 'function') throw new TypeError('SMP error parser is required for ERR responses.');
       return Object.freeze({ type: 'ERR', category: 'error', error: errorParser.parse(command), raw: bytes });
