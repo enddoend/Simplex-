@@ -27,6 +27,10 @@
     if (typeof input !== 'object' || Array.isArray(input)) {
       throw new TypeError('PQDR state options must be a plain object.');
     }
+    const prototype = Object.getPrototypeOf(input);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('PQDR state options must be a plain object.');
+    }
     const mode = ownOption(input, 'mode', MODE.DISABLED) || MODE.DISABLED;
     if (!Object.values(MODE).includes(mode)) throw new TypeError('Unsupported local PQDR KEM mode.');
     const pqEnabled = ownOption(input, 'pqEnabled', true) !== false;
