@@ -118,10 +118,15 @@
       const entry = pending.get(key);
       if (!entry) return false;
       if (entry.expectedEntityId !== null) {
-        if (!response || typeof response !== 'object' || response.entityId === undefined ||
-            response.entityId === null) return false;
+        if (!response || typeof response !== 'object' || Array.isArray(response)) return false;
+        const prototype = Object.getPrototypeOf(response);
+        if (prototype !== Object.prototype && prototype !== null) return false;
+        const descriptor = Object.getOwnPropertyDescriptor(response, 'entityId');
+        // Never invoke a response-supplied getter while checking entity binding.
+        if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+            descriptor.value === undefined || descriptor.value === null) return false;
         let responseEntityId;
-        try { responseEntityId = asBytes(response.entityId); } catch (ignored) { return false; }
+        try { responseEntityId = asBytes(descriptor.value); } catch (ignored) { return false; }
         const expected = entry.expectedEntityId;
         if (responseEntityId.byteLength !== expected.byteLength) return false;
         for (let index = 0; index < expected.byteLength; index += 1) {
