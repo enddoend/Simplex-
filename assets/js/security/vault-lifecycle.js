@@ -56,7 +56,9 @@
     }
 
     function onActivity() {
-      if (!locked) scheduleIdleLock();
+      if (locked || destroyed) return;
+      if (doc.visibilityState === 'hidden') notifyLock('page-hidden', true);
+      else scheduleIdleLock();
     }
 
     function onVisibility() {
@@ -93,6 +95,10 @@
     function unlock() {
       if (destroyed) throw new Error('Vault lifecycle controller is destroyed.');
       locked = false;
+      if (doc.visibilityState === 'hidden') {
+        notifyLock('page-hidden', true);
+        return api;
+      }
       scheduleIdleLock();
       return api;
     }
