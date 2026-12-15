@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Creates the public Chatten landing page without duplicating it on reactivation.
+ * Creates the public VIP CHAT landing page without duplicating it on reactivation.
  */
 final class PFCC_Activation {
 
@@ -21,7 +21,7 @@ final class PFCC_Activation {
 	const NOTICE_OPTION = 'pfcc_activation_page_notice';
 
 	/**
-	 * Ensure a published Chatten page exists with the current dashboard shortcode.
+	 * Ensure a published VIP CHAT page exists with the current dashboard shortcode.
 	 *
 	 * @return void
 	 */
@@ -31,10 +31,10 @@ final class PFCC_Activation {
 			$saved_page = get_post( $saved_id );
 			if ( $saved_page && 'page' === $saved_page->post_type && 'trash' !== $saved_page->post_status ) {
 				$needs_update = (
-					'Chatten' !== $saved_page->post_title ||
+					'VIP CHAT' !== $saved_page->post_title ||
 					! has_shortcode( $saved_page->post_content, self::SHORTCODE ) ||
 					'publish' !== $saved_page->post_status ||
-					'chatten' !== $saved_page->post_name
+					'vip-chat' !== $saved_page->post_name
 				);
 				if ( $needs_update ) {
 					$content = $saved_page->post_content;
@@ -44,10 +44,10 @@ final class PFCC_Activation {
 					$updated = wp_update_post(
 						array(
 							'ID'           => $saved_id,
-							'post_title'   => 'Chatten',
+							'post_title'   => 'VIP CHAT',
 							'post_content' => $content,
 							'post_status'  => 'publish',
-							'post_name'    => 'chatten',
+							'post_name'    => 'vip-chat',
 						),
 						true
 					);
@@ -61,14 +61,14 @@ final class PFCC_Activation {
 			}
 		}
 
-		$existing = get_page_by_path( 'chatten', OBJECT, 'page' );
+		$existing = get_page_by_path( 'vip-chat', OBJECT, 'page' );
 		if ( $existing && has_shortcode( $existing->post_content, self::SHORTCODE ) ) {
-			if ( 'publish' !== $existing->post_status || 'Chatten' !== $existing->post_title ) {
+			if ( 'publish' !== $existing->post_status || 'VIP CHAT' !== $existing->post_title ) {
 				$updated = wp_update_post(
 					array(
 						'ID'          => $existing->ID,
-						'post_title'  => 'Chatten',
-						'post_name'   => 'chatten',
+						'post_title'  => 'VIP CHAT',
+						'post_name'   => 'vip-chat',
 						'post_status' => 'publish',
 					),
 					true
@@ -87,15 +87,15 @@ final class PFCC_Activation {
 			array(
 				'post_type'    => 'page',
 				'post_status'  => 'publish',
-				'post_title'   => 'Chatten',
-				'post_name'    => 'chatten',
+				'post_title'   => 'VIP CHAT',
+				'post_name'    => 'vip-chat',
 				'post_content' => '[pf_cc_chat]',
 			),
 			true
 		);
 
 		if ( is_wp_error( $page_id ) || ! $page_id ) {
-			$message = is_wp_error( $page_id ) ? $page_id->get_error_message() : __( 'WordPress could not create the Chatten page.', 'pf-cc-encrypted-chat' );
+			$message = is_wp_error( $page_id ) ? $page_id->get_error_message() : __( 'WordPress could not create the VIP CHAT page.', 'pf-cc-encrypted-chat' );
 			self::store_notice( $message );
 			return;
 		}
@@ -148,7 +148,7 @@ final class PFCC_Activation {
 		?>
 		<div class="notice notice-error">
 			<p><?php echo esc_html( $message ); ?></p>
-			<p><?php echo esc_html__( 'Create a WordPress page titled Chatten and add the shortcode [pf_cc_chat].', 'pf-cc-encrypted-chat' ); ?></p>
+			<p><?php echo esc_html__( 'Create a WordPress page titled VIP CHAT and add the shortcode [pf_cc_chat].', 'pf-cc-encrypted-chat' ); ?></p>
 		</div>
 		<?php
 		delete_option( self::NOTICE_OPTION );
