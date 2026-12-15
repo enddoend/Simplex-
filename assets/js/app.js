@@ -239,15 +239,29 @@
 			async function openContact(contact, button) {
 				selector.querySelectorAll('button').forEach((item) => { item.disabled = false; });
 				button.disabled = true;
-				thread.replaceChildren(element('p', 'pfcc-muted', 'Loading encrypted local thread…'));
+				thread.replaceChildren(element('p', 'pfcc-muted', 'Rechecking membership access…'));
 				try {
-					const records = await threadStore.list(Number(contact.id), 100);
+					// Membership may expire after the initial contact list was rendered.
+					// Re-fetch the server-authoritative gate immediately before local history access.
+					const latest = await api('contacts');
+					const current = Array.isArray(latest.items)
+						? latest.items.find((item) => item && Number(item.id) === Number(contact.id))
+						: null;
+					if (!current || current.status !== 'approved' || current.can_access_chat !== true) {
+						button.remove();
+						thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', 'Access denied. This contact is no longer approved or the required membership is inactive.'));
+						feedback.textContent = 'Membership access changed. The conversation has been locked.';
+						return;
+					}
+					thread.replaceChildren(element('p', 'pfcc-muted', 'Loading encrypted local thread…'));
+					const records = await threadStore.list(Number(current.id), 100);
 					if (!records.length) {
 						thread.replaceChildren(element('p', 'pfcc-muted', 'No messages are stored locally for this contact yet.'));
 						return;
 					}
 					await window.PFCCThreadView.render(thread, records, null);
 				} catch (error) {
+					button.disabled = false;
 					thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'The encrypted thread could not be opened.'));
 				}
 			}
