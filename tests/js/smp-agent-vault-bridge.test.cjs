@@ -11,7 +11,8 @@ function fixture() {
     async put(id, value) { records.set(id, value); },
     async putMany(rows) { rows.forEach((row) => records.set(row.id, row.value)); },
     async list() { return Array.from(records.keys()).map((id) => ({ id })); },
-    async delete(id) { records.delete(id); }
+    async delete(id) { records.delete(id); },
+    async close() {}
   };
   const bridge = bridgeApi.create({
     sessionStore: store,
@@ -248,4 +249,19 @@ test('close drains in-flight vault operations before zeroizing the session', asy
   assert.equal((await read).state, 'read-complete');
   assert.equal(await closing, true);
   assert.equal(closeCalls, 1);
+});
+
+
+test('rejects bridge sessions without an explicit shutdown path', () => {
+  const store = {
+    async get() { return null; },
+    async put() {},
+    async putMany() {},
+    async list() { return []; },
+    async delete() {}
+  };
+  assert.throws(() => bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) { return operation(); }
+  }), /closeable unlocked encrypted IndexedDB vault session/);
 });
