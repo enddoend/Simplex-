@@ -1,0 +1,95 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const factory = require('../../assets/js/protocol/smp-e2e-crypto-provider.js');
+
+function makeBackend(overrides = {}) {
+  const calls = [];
+  const backend = {
+    algorithm: 'SimpleX-E2E-PQDR',
+    curve: 'X448',
+    kem: 'sntrup761',
+    version: 'test-wasm-1',
+    async selfTest() { calls.push('selfTest'); return { passed: true, algorithm: 'SimpleX-E2E-PQDR' }; },
+    async randomBytes(n) { calls.push('randomBytes'); return new Uint8Array(n).fill(7); },
+    async x448GenerateKeyPair() { calls.push('x448GenerateKeyPair'); return { publicKey: new Uint8Array(56), privateKey: new Uint8Array(56) }; },
+    async x448DiffieHellman() { calls.push('x448DiffieHellman'); return new Uint8Array(56).fill(1); },
+    async sntrup761GenerateKeyPair() { calls.push('sntrup761GenerateKeyPair'); return { publicKey: new Uint8Array(1158), privateKey: new Uint8Array(1763) }; },
+    async sntrup761Encapsulate() { calls.push('sntrup761Encapsulate'); return { ciphertext: new Uint8Array(1039), sharedSecret: new Uint8Array(32).fill(2) }; },
+    async sntrup761Decapsulate() { calls.push('sntrup761Decapsulate'); return new Uint8Array(32).fill(2); },
+    async hkdfSha512(_ikm, _salt, _info, n) { calls.push('hkdfSha512'); return new Uint8Array(n).fill(3); },
+    async aes256GcmEncrypt() { calls.push('aes256GcmEncrypt'); return { ciphertext: new Uint8Array([1, 2]), tag: new Uint8Array(16) }; },
+    async aes256GcmDecrypt() { calls.push('aes256GcmDecrypt'); return new Uint8Array([9, 8]); },
+    async destroy() { calls.push('destroy'); },
+    ...overrides
+  };
+  return { backend, calls };
+}
+
+test('refuses missing or non-SimpleX cryptographic backends', () => {
+  assert.throws(() => factory.create(null), /reviewed SimpleX/);
+  const { backend } = makeBackend();
+  backend.kem = 'ML-KEM';
+  assert.throws(() => factory.create(backend), /do not match/);
+});
+
+test('requires a successful explicit backend self-test before crypto calls', async () => {
+  const { backend, calls } = makeBackend();
+  const crypto = factory.create(backend);
+  await assert.rejects(crypto.randomBytes(32), /self-test has not passed/);
+  await crypto.initialize();
+  assert.equal(crypto.isReady(), true);
+  assert.deepEqual(calls, ['selfTest']);
+});
+
+test('rejects failed or mismatched backend self-tests', async () => {
+  for (const result of [{ passed: false, algorithm: 'SimpleX-E2E-PQDR' }, { passed: true, algorithm: 'other' }]) {
+    const { backend } = makeBackend({ async selfTest() { return result; } });
+    const crypto = factory.create(backend);
+    await assert.rejects(crypto.initialize(), /self-test/);
+    assert.equal(crypto.isReady(), false);
+  }
+});
+
+test('validates X448 and SNTRUP761 key and shared-secret sizes', async () => {
+  const { backend } = makeBackend();
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  assert.equal((await crypto.x448GenerateKeyPair()).publicKey.length, 56);
+  assert.equal((await crypto.x448DiffieHellman(new Uint8Array(56), new Uint8Array(56))).length, 56);
+  assert.equal((await crypto.sntrup761GenerateKeyPair()).privateKey.length, 1763);
+  assert.equal((await crypto.sntrup761Encapsulate(new Uint8Array(1158))).ciphertext.length, 1039);
+  assert.equal((await crypto.sntrup761Decapsulate(new Uint8Array(1763), new Uint8Array(1039))).length, 32);
+});
+
+test('rejects malformed primitive output instead of passing it into the ratchet', async () => {
+  const { backend } = makeBackend({
+    async x448GenerateKeyPair() { return { publicKey: new Uint8Array(55), privateKey: new Uint8Array(56) }; }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(crypto.x448GenerateKeyPair(), /exactly 56 bytes/);
+});
+
+test('validates HKDF output, AES-GCM IV, key, and authentication tag sizes', async () => {
+  const { backend } = makeBackend();
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  assert.equal((await crypto.hkdfSha512(new Uint8Array([1]), new Uint8Array(0), new Uint8Array([2]), 96)).length, 96);
+  const encrypted = await crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([1]), new Uint8Array([2]));
+  assert.equal(encrypted.tag.length, 16);
+  assert.deepEqual(await crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), encrypted.ciphertext, encrypted.tag, new Uint8Array([2])), new Uint8Array([9, 8]));
+  await assert.rejects(crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(12), new Uint8Array(1), new Uint8Array(0)), /exactly 16 bytes/);
+  await assert.rejects(crypto.hkdfSha512(new Uint8Array(1), new Uint8Array(0), new Uint8Array(0), 16321), /between 1 and 16320/);
+});
+
+test('copies byte inputs and prevents use after backend destruction', async () => {
+  const { backend, calls } = makeBackend();
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const privateKey = new Uint8Array(56).fill(4);
+  await crypto.x448DiffieHellman(privateKey, new Uint8Array(56));
+  privateKey.fill(0);
+  await crypto.destroy();
+  assert.equal(calls.at(-1), 'destroy');
+  await assert.rejects(crypto.randomBytes(8), /destroyed/);
+});
