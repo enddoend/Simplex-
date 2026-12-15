@@ -338,3 +338,10 @@ The 0.58.5 EREADY preparation boundary adds an atomic beginAgentRatchetResync op
 ### Inbound EREADY control-message handling (0.58.6)
 
 The inbound processor now recognizes a parsed EREADY control message after the injected authenticated decrypt/parse stage. It validates the embedded last-decrypted external message ID against the persisted pending synchronization record, while still validating and advancing the enclosing serialized agent-message sequence/hash as a normal authenticated agent envelope. The repository commits the ratchet state, processed ciphertext/ACK ledger, decoded control record, ordinary agent-chain successor and synchronization completion in one encrypted-store batch under the contact lock. A mismatch or missing pending synchronization aborts the whole batch. This is protocol orchestration only: the router decryptor and Double Ratchet implementation remain injected and are not supplied by this change.
+
+
+### Ratchet synchronization state model (0.58.7)
+
+Added a pure, tested state-transition module based on the upstream resynchronization RFC's final state model: RSOk, RSAllowed, RSRequired, RSStarted and RSAgreed. It models recoverable versus required desynchronization, local resync initiation, peer AgentRatchetKey receipt, self-healing on a successfully decrypted message, and application-send blocking while synchronization is required/started/agreed.
+
+This module is deliberately not connected to the live message path yet. In particular, the existing EREADY repository path is not a complete implementation of the upstream AgentRatchetKey negotiation, X448/PQDR setup, SNTRUP761 KEM flow or role-dependent EREADY exchange. The conformance plan is in docs/technical/SIMPLEX-CRYPTO-PORTING-PLAN.md.
