@@ -61,3 +61,14 @@ test('local key rotation cannot silently enable PQ on a disabled connection', ()
   const waiting = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed).state;
   assert.equal(kem.markLocalKemKeyRotated(waiting).hasPendingKemPrivateKey, true);
 });
+
+
+test('revalidates frozen caller-supplied state instead of trusting its shape', () => {
+  const forged = Object.freeze({
+    mode: kem.MODE.ACTIVE,
+    pqEnabled: false,
+    allowDowngrade: false,
+    hasPendingKemPrivateKey: true
+  });
+  assert.throws(() => kem.applyInbound(forged, accepted), /requires PQ to be enabled/);
+});
