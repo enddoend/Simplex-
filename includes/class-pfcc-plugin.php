@@ -176,6 +176,48 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-block-codec',
+			PFCC_URL . 'assets/js/protocol/smp-block-codec.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-transmission-codec',
+			PFCC_URL . 'assets/js/protocol/smp-transmission-codec.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-correlation-manager',
+			PFCC_URL . 'assets/js/protocol/smp-correlation-manager.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-response-dispatcher',
+			PFCC_URL . 'assets/js/protocol/smp-response-dispatcher.js',
+			array( 'pfcc-smp-correlation-manager' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-wss-transport',
+			PFCC_URL . 'assets/js/protocol/smp-wss-transport.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-connection-runtime',
+			PFCC_URL . 'assets/js/protocol/smp-connection-runtime.js',
+			array( 'pfcc-smp-wss-transport', 'pfcc-smp-wire-pipeline', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-block-codec', 'pfcc-smp-transmission-codec', 'pfcc-smp-correlation-manager', 'pfcc-smp-response-dispatcher' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-smp-wire-pipeline',
 			PFCC_URL . 'assets/js/protocol/smp-wire-pipeline.js',
 			array(),
@@ -199,7 +241,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-connection-runtime' ),
 			PFCC_VERSION,
 			true
 		);
