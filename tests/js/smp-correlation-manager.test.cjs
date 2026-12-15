@@ -117,3 +117,32 @@ test('exposes live pending state and clears it after settlement', async () => {
   assert.equal(request.isPending, false);
   assert.equal(await request.promise, 'response');
 });
+
+
+test('does not resolve a correlated response bound to a different entity ID', async () => {
+  const manager = make();
+  const expectedEntityId = new Uint8Array(16).fill(0x11);
+  const wrongEntityId = new Uint8Array(16).fill(0x22);
+  const request = manager.request({ entityId: expectedEntityId });
+  expectedEntityId.fill(0);
+  assert.equal(manager.resolve(request.correlationId, {
+    entityId: wrongEntityId,
+    command: new TextEncoder().encode('OK')
+  }), false);
+  assert.equal(request.isPending, true);
+  assert.equal(manager.pendingCount, 1);
+  assert.equal(manager.resolve(request.correlationId, {
+    entityId: new Uint8Array(16).fill(0x11),
+    command: new TextEncoder().encode('OK')
+  }), true);
+  assert.equal((await request.promise).entityId[0], 0x11);
+});
+
+test('keeps an entity-bound request pending when a response omits its entity ID', async () => {
+  const manager = make();
+  const request = manager.request({ entityId: new Uint8Array(16).fill(0x33) });
+  assert.equal(manager.resolve(request.correlationId, { command: new TextEncoder().encode('OK') }), false);
+  assert.equal(request.isPending, true);
+  request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
+});
