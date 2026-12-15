@@ -1,0 +1,318 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const sessionApi = require('../../assets/js/protocol/smp-frame-session.js');
+const frameCodec = require('../../assets/js/protocol/smp-frame-codec.js');
+
+const bytes = (text) => new TextEncoder().encode(text);
+
+function fakeTransport() {
+  let receiver = null;
+  let closed = false;
+  const sent = [];
+  const transport = {
+    sendBlock(block) {
+      if (closed) throw new Error('closed');
+      sent.push(block.slice());
+    },
+    setReceiver(callback) {
+      receiver = callback;
+      return () => { receiver = null; };
+    },
+    close() { closed = true; }
+  };
+  return {
+    transport,
+    sent,
+    deliver(block) { if (receiver) receiver(block); },
+    isClosed() { return closed; },
+    hasReceiver() { return typeof receiver === 'function'; }
+  };
+}
+
+test('sends a complete SMP transport block through the injected ordered block adapter', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{ command: bytes('PING'), correlationId: new Uint8Array(24).fill(9) }]);
+  assert.equal(fake.sent.length, 1);
+  assert.equal(fake.sent[0].byteLength, 16384);
+  const [decoded] = frameCodec.decodeBlock(fake.sent[0]);
+  assert.deepEqual(decoded.command, bytes('PING'));
+  assert.equal(session.getState(), 'open');
+});
+
+test('delivers all decoded router responses together as one frozen batch', () => {
+  const fake = fakeTransport();
+  let received = null;
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses(batch) { received = batch; }
+  });
+  fake.deliver(frameCodec.encodeBlock([
+    { command: bytes('PONG'), correlationId: new Uint8Array(24).fill(1) },
+    { command: bytes('MSG encrypted'), correlationId: new Uint8Array(0), entityId: bytes('queue') }
+  ]));
+  assert.equal(received.length, 2);
+  assert.equal(received[0].tag, 'PONG');
+  assert.equal(received[1].tag, 'MSG');
+  assert.equal(new TextDecoder().decode(received[1].payload), 'encrypted');
+  assert.equal(Object.isFrozen(received), true);
+  assert.equal(Object.isFrozen(received[0]), true);
+  session.close();
+  assert.equal(fake.hasReceiver(), false);
+  assert.equal(fake.isClosed(), true);
+});
+
+test('fails closed on malformed transport blocks and unknown router response tags', () => {
+  for (const block of [
+    new Uint8Array(10),
+    frameCodec.encodeBlock([{ command: bytes('UNKNOWN') }])
+  ]) {
+    const fake = fakeTransport();
+    let errors = 0;
+    const session = sessionApi.create({
+      transport: fake.transport,
+      onError() { errors += 1; }
+    });
+    fake.deliver(block);
+    assert.equal(session.getState(), 'failed');
+    assert.equal(fake.isClosed(), true);
+    assert.equal(errors, 1);
+    assert.throws(() => session.send([{ command: bytes('PING') }]), /not open/);
+  }
+});
+
+test('fails closed if the batched response consumer throws', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses() { throw new Error('consumer failure'); }
+  });
+  fake.deliver(frameCodec.encodeBlock([{ command: bytes('PONG') }]));
+  assert.equal(session.getState(), 'failed');
+  assert.equal(fake.isClosed(), true);
+});
+
+test('rejects accessor-backed session options without invoking getters', () => {
+  const fake = fakeTransport();
+  let invoked = false;
+  const options = {};
+  Object.defineProperty(options, 'transport', {
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  assert.throws(() => sessionApi.create(options), /accessor properties/);
+  assert.equal(invoked, false);
+});
+
+test('rejects transport adapters with inherited or accessor-backed methods', () => {
+  const inherited = Object.create({
+    sendBlock() {},
+    setReceiver() {},
+    close() {}
+  });
+  assert.throws(() => sessionApi.create({ transport: inherited }), /plain object/);
+
+  const fake = fakeTransport();
+  const adapter = {
+    setReceiver: fake.transport.setReceiver,
+    close: fake.transport.close
+  };
+  Object.defineProperty(adapter, 'sendBlock', {
+    get() { throw new Error('getter must not run'); }
+  });
+  assert.throws(() => sessionApi.create({ transport: adapter }), /own data method/);
+});
+
+test('rejects non-boolean service-auth configuration', () => {
+  const fake = fakeTransport();
+  assert.throws(() => sessionApi.create({ transport: fake.transport, serviceAuth: 'yes' }), /must be a boolean/);
+});
+
+test('correlates router responses with registered request IDs and entity IDs', () => {
+  const fake = fakeTransport();
+  let received = null;
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses(batch) { received = batch; }
+  });
+  const correlationId = new Uint8Array(24).fill(44);
+  const queueId = new Uint8Array(16).fill(8);
+  session.registerRequest({
+    correlationId,
+    expectedTags: ['OK'],
+    entityId: queueId
+  });
+  session.send([{
+    authorization: bytes('signed'),
+    correlationId,
+    entityId: queueId,
+    command: bytes('SUB')
+  }]);
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    entityId: queueId,
+    command: bytes('OK')
+  }]));
+  assert.equal(received[0].correlation.kind, 'response');
+  assert.equal(received[0].correlation.matched, true);
+  assert.equal(session.getState(), 'open');
+  session.close();
+});
+
+test('fails closed when a correlated response has the wrong expected tag', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const correlationId = new Uint8Array(24).fill(45);
+  session.registerRequest({ correlationId, expectedTags: ['OK'] });
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    command: bytes('ERR AUTH')
+  }]));
+  assert.equal(session.getState(), 'failed');
+  assert.equal(fake.isClosed(), true);
+  assert.throws(() => session.registerRequest({
+    correlationId: new Uint8Array(24).fill(46),
+    expectedTags: ['OK']
+  }), /not open/);
+});
+
+
+test('enforces SMP command authorization and queue identity before writing a block', () => {
+  const cases = [
+    { command: bytes('PING'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('SUB'), authorization: bytes(), entityId: bytes('queue-id-123456') },
+    { command: bytes('GET'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('NEW'), authorization: bytes('sig'), entityId: bytes('queue-id-123456') },
+    { command: bytes('SKEY'), authorization: bytes('sig'), entityId: bytes() }
+  ];
+  for (const transmission of cases) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    assert.equal(session.getState(), 'open');
+    session.close();
+  }
+});
+
+test('accepts PING without authorization or queue ID and rejects unknown outbound commands', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{ command: bytes('PING') }]);
+  assert.equal(fake.sent.length, 1);
+  assert.throws(() => session.send([{ command: bytes('MADEUP') }]), /Unknown SMP command tag/);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+test('accepts an authorized recipient SUB with a bounded queue ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(7),
+    command: bytes('SUB')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('validates supported command argument grammar before transport write', () => {
+  const queueId = new Uint8Array(16).fill(3);
+  const auth = bytes('signature');
+  const invalid = [
+    { authorization: auth, entityId: queueId, command: bytes('SUB extra') },
+    { authorization: auth, entityId: queueId, command: bytes('GET unexpected') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x00') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x05abc') }
+  ];
+  for (const transmission of invalid) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts ACK with one complete length-prefixed message ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const messageId = new Uint8Array(24).fill(5);
+  const payload = new Uint8Array(25);
+  payload[0] = 24;
+  payload.set(messageId, 1);
+  const command = new Uint8Array(4 + payload.length);
+  command.set(bytes('ACK '));
+  command.set(payload, 4);
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(6),
+    command
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('rejects malformed SEND command arguments before transport write', () => {
+  const queueId = new Uint8Array(16).fill(8);
+  for (const command of [
+    bytes('SEND'),
+    bytes('SEND X encrypted'),
+    bytes('SEND T'),
+    bytes('SEND F '),
+    bytes('SEND T\tencrypted')
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([{ entityId: queueId, command }]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    entityId: new Uint8Array(16).fill(9),
+    command: bytes('SEND T encrypted-placeholder')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('rejects malformed KEY and SKEY public-key payloads before transport write', () => {
+  for (const tag of ['KEY', 'SKEY']) {
+    for (const suffix of [[], [0], [2, 1], [1, 1, 2]]) {
+      const fake = fakeTransport();
+      const session = sessionApi.create({ transport: fake.transport });
+      const command = new Uint8Array([...bytes(tag + ' '), ...suffix]);
+      assert.throws(() => session.send([{
+        authorization: bytes('signature'),
+        entityId: new Uint8Array(16).fill(7),
+        command
+      }]));
+      assert.equal(fake.sent.length, 0);
+      session.close();
+    }
+  }
+});
+
+test('accepts KEY and SKEY with one complete public-key shortString', () => {
+  for (const tag of ['KEY', 'SKEY']) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    const command = new Uint8Array([...bytes(tag + ' '), 3, 0x10, 0x20, 0x30]);
+    session.send([{
+      authorization: bytes('signature'),
+      entityId: new Uint8Array(16).fill(4),
+      command
+    }]);
+    assert.equal(fake.sent.length, 1);
+    session.close();
+  }
+});
