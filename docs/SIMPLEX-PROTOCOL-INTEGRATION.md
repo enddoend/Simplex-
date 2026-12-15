@@ -202,3 +202,13 @@ The helper `assets/js/protocol/smp-direct-command-policy.js` checks a deliberate
 - `SEND` requires a 16–24 byte sender queue ID; authorization may be absent only because the protocol permits the initial queue-confirmation message to be unsigned.
 
 The helper rejects unknown command policies rather than guessing. It validates only envelope presence/shape: it does **not** verify signatures, determine whether an unsigned `SEND` is actually the first confirmation, parse command arguments, establish queue ownership, or authenticate a router response. Those checks belong to the trusted Agent implementation and command-specific state machine. The helper is not yet wired into a live SMP transport.
+
+
+## Bounded SMP command argument parsing
+
+The new `assets/js/protocol/smp-command-argument-codec.js` parses only command forms whose grammar is currently implemented and reviewed:
+
+- No-argument forms: `PING`, `SUB`, `GET`, `OFF`, `DEL`, `QUE`, `LDEL`.
+- `ACK`: one non-empty SMP `shortString` message ID, encoded as a one-byte length followed by exactly that many bytes.
+
+It rejects trailing bytes, truncated values, malformed decoded records and unsupported command grammars. It intentionally does not parse `NEW`, `SEND`, key-bearing commands, or variable-length link/notification commands yet. The parser is a standalone validation layer and is not yet wired into a live SMP Agent or transport.
