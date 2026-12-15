@@ -103,7 +103,7 @@ test('rejects duplicate IDs, malformed receipts and ambiguous outbox claims', as
 test('requires authenticated receipt input dependencies and a valid contact', async () => {
   assert.throws(() => Processor.create({}), /repository/);
   const env = setup([]);
-  await assert.rejects(env.processor.process('../bad', [receipt(1)]), /contact ID/);
+  await assert.rejects(env.processor.prepare('../bad', [receipt(1)]), /contact ID/);
   await assert.rejects(env.processor.process('contact-a', []), /non-empty/);
 });
 
