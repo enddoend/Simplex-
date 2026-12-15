@@ -395,3 +395,83 @@ test('requires a SHA-256 digest for the next inbound agent chain state', async (
   assert.equal(await repository.get('ratchet', 'contact-empty-hash'), null);
   assert.equal((await repository.get('session', 'chain-contact-empty-hash')).nextMessageId, 0n);
 });
+
+
+test('completes pending EREADY synchronization under the contact lock without advancing the agent chain', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  const chain = {
+    nextMessageId: 42n,
+    previousHash: new Uint8Array(32).fill(9),
+    hashAlgorithm: 'SHA-256'
+  };
+  const pending = {
+    version: 1,
+    ratchetSyncPending: true,
+    lastDecryptedExternalMessageId: 77n,
+    initiatedAt: 'test'
+  };
+  await repository.put('session', 'chain-contact-a', chain);
+  await repository.put('session', 'ratchet-sync-contact-a', pending);
+  let held = false;
+  const lockManager = {
+    async run(id, operation) {
+      assert.equal(id, 'contact-a');
+      held = true;
+      try { return await operation(); } finally { held = false; }
+    }
+  };
+  const validator = {
+    validate(message, expected) {
+      assert.equal(held, true);
+      assert.deepEqual(message, { type: 'ratchet_ready', readyMessageId: 77n });
+      assert.equal(expected.lastDecryptedExternalMessageId, 77n);
+      return { accepted: true, lastDecryptedExternalMessageId: 77n, ratchetSyncPending: false };
+    }
+  };
+  const result = await repository.completeAgentRatchetResync(
+    'contact-a', lockManager, { type: 'ratchet_ready', readyMessageId: 77n }, validator
+  );
+  assert.equal(result.status, 'completed');
+  assert.equal(result.lastDecryptedExternalMessageId, 77n);
+  const savedSync = await repository.get('session', 'ratchet-sync-contact-a');
+  assert.equal(savedSync.ratchetSyncPending, false);
+  assert.equal(savedSync.confirmedLastDecryptedExternalMessageId, 77n);
+  assert.deepEqual(await repository.get('session', 'chain-contact-a'), chain);
+  assert.equal(held, false);
+});
+
+test('does not complete EREADY synchronization when validator rejects the message', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await repository.put('session', 'chain-contact-b', {
+    nextMessageId: 8n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256'
+  });
+  await repository.put('session', 'ratchet-sync-contact-b', {
+    version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 10n
+  });
+  const lockManager = { run: async (_id, operation) => operation() };
+  const validator = { validate() { throw new Error('EREADY mismatch'); } };
+  await assert.rejects(
+    repository.completeAgentRatchetResync('contact-b', lockManager, {}, validator),
+    /EREADY mismatch/
+  );
+  const saved = await repository.get('session', 'ratchet-sync-contact-b');
+  assert.equal(saved.ratchetSyncPending, true);
+});
+
+test('refuses EREADY completion without a valid pending sync and existing chain state', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const lockManager = { run: async (_id, operation) => operation() };
+  const validator = { validate() { throw new Error('must not be called'); } };
+  await assert.rejects(
+    repository.completeAgentRatchetResync('missing', lockManager, {}, validator),
+    /pending ratchet synchronization/
+  );
+  await repository.put('session', 'ratchet-sync-no-chain', {
+    version: 1, ratchetSyncPending: true, lastDecryptedExternalMessageId: 1n
+  });
+  await assert.rejects(
+    repository.completeAgentRatchetResync('no-chain', lockManager, {}, validator),
+    /ordinary agent message chain/
+  );
+});
