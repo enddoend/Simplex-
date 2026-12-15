@@ -175,7 +175,7 @@
     const expectedKeys = ['sqliteVersion', 'cipherVersion', 'vfsName', 'pragmas', 'compileOptions', 'customFunctions'];
     exactKeys(observed, expectedKeys, 'SQLite runtime observations');
 
-    const sqliteVersion = string(own(observed, 'sqliteVersion', 'Observed SQLite version'), 'Observed SQLite version', /^3\\.[0-9]{1,3}\\.[0-9]{1,3}$/);
+    const sqliteVersion = string(own(observed, 'sqliteVersion', 'Observed SQLite version'), 'Observed SQLite version', /^3\.[0-9]{1,3}\\.[0-9]{1,3}$/);
     const cipherVersion = string(own(observed, 'cipherVersion', 'Observed SQLCipher version'), 'Observed SQLCipher version');
     const vfsName = string(own(observed, 'vfsName', 'Observed SQLite VFS name'), 'Observed SQLite VFS name', /^[A-Za-z0-9._-]{1,64}$/);
     if (sqliteVersion !== own(profile, 'sqliteVersion', 'Profile SQLite version')) {
