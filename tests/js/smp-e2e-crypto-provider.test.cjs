@@ -333,3 +333,23 @@ test('waits for active crypto calls and input zeroization before backend teardow
   assert.equal(backendDestroyed, true);
   assert.equal(calls.at(-1), 'destroy');
 });
+
+
+test('rejects crypto calls after destruction without invoking the backend', async () => {
+  let dhCalls = 0;
+  const { backend } = makeBackend({
+    async x448DiffieHellman() {
+      dhCalls += 1;
+      return new Uint8Array(56).fill(9);
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await crypto.destroy();
+  await assert.rejects(
+    crypto.x448DiffieHellman(new Uint8Array(56).fill(3), new Uint8Array(56).fill(4)),
+    /destroyed/
+  );
+  assert.equal(dhCalls, 0);
+  assert.equal(crypto.isReady(), false);
+});
