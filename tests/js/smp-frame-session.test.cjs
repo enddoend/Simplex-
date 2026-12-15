@@ -445,13 +445,13 @@ test('holds the queue gate through the final transport write and checks authorit
   blockedSession.close();
 });
 
-test('rejects invalid or asynchronous SEND queue-state resolver results', () => {
-  for (const resolver of [() => 'unknown', () => Promise.resolve('secured')]) {
-    const fake = fakeTransport();
-    const session = sessionApi.create({
-      transport: fake.transport,
-      getQueueSecurityState: resolver
-    });
+test('rejects an invalid atomic queue SEND gate at session construction', () => {
+  const fake = fakeTransport();
+  assert.throws(() => sessionApi.create({
+    transport: fake.transport,
+    queueSendGate: { run: true }
+  }), /trusted asynchronous run method/);
+});
     assert.throws(() => session.send([{
       entityId: new Uint8Array(16).fill(3),
       command: bytes('SEND T confirmation')
