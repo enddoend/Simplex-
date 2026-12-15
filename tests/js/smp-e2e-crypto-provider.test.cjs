@@ -93,3 +93,26 @@ test('copies byte inputs and prevents use after backend destruction', async () =
   assert.equal(calls.at(-1), 'destroy');
   await assert.rejects(crypto.randomBytes(8), /destroyed/);
 });
+
+
+test('does not become ready when backend destruction races its asynchronous self-test', async () => {
+  let releaseSelfTest;
+  let notifyStarted;
+  const started = new Promise((resolve) => { notifyStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseSelfTest = resolve; });
+  const { backend } = makeBackend({
+    async selfTest() {
+      notifyStarted();
+      await gate;
+      return { passed: true, algorithm: 'SimpleX-E2E-PQDR' };
+    }
+  });
+  const crypto = factory.create(backend);
+  const initialization = crypto.initialize();
+  await started;
+  await crypto.destroy();
+  releaseSelfTest();
+  await assert.rejects(initialization, /destroyed/);
+  assert.equal(crypto.isReady(), false);
+  await assert.rejects(crypto.randomBytes(8), /destroyed/);
+});
