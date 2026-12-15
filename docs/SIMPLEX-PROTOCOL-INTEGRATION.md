@@ -216,9 +216,10 @@ The helper rejects unknown command policies rather than guessing. It validates o
 
 ## Bounded SMP command argument parsing
 
-The new `assets/js/protocol/smp-command-argument-codec.js` parses only command forms whose grammar is currently implemented and reviewed:
+The `assets/js/protocol/smp-command-argument-codec.js` parses a bounded subset of command grammars:
 
 - No-argument forms: `PING`, `SUB`, `GET`, `OFF`, `DEL`, `QUE`, `LDEL`.
 - `ACK`: one non-empty SMP `shortString` message ID, encoded as a one-byte length followed by exactly that many bytes.
+- `SEND`: the outer command grammar `notificationFlag SP smpEncMessage`; the flag is exactly `T` or `F`, followed by one ASCII space and a non-empty encrypted-message byte sequence capped at 16,048 bytes.
 
-It rejects trailing bytes, truncated values, malformed decoded records and unsupported command grammars. It intentionally does not parse `NEW`, `SEND`, key-bearing commands, or variable-length link/notification commands yet. The parser is a standalone validation layer and is not yet wired into a live SMP Agent or transport.
+The `SEND` check validates only the outer flag/separator/body boundary and size. It does not parse the encrypted public header, nonce, confirmation/client-message layout, padding, authenticate the sender, or decrypt the E2E payload. The initial unsigned confirmation exception is still not bound to trusted per-queue state; after a queue is secured, `SEND` must be authorized. Unsupported `NEW`, key-bearing, and variable-length link/notification command grammars remain rejected by this decoder. The parser is a validation layer, not a live SMP Agent or transport.
