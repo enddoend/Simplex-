@@ -640,3 +640,45 @@
 	.pfcc-thread-view { max-height: 52vh; padding: .5rem; }
 	.pfcc-thread-view .pfcc-message { max-width: 94%; }
 }
+
+
+/* Searchable contact rail and compact status hierarchy (0.56.0). */
+.pfcc-conversation-search {
+	width: 100%;
+	min-width: 0;
+	min-height: 46px;
+	padding: .65rem .9rem;
+	border: 1px solid var(--pfcc-border);
+	border-radius: 12px;
+	background: rgba(0,0,0,.2);
+	color: var(--pfcc-text);
+	font: inherit;
+}
+.pfcc-conversation-search::placeholder { color: var(--pfcc-muted); opacity: .8; }
+.pfcc-conversation-count {
+	margin: -.25rem 0 0;
+	color: var(--pfcc-muted);
+	font-size: .78rem;
+	letter-spacing: .02em;
+}
+.pfcc-conversation-list button[hidden] { display: none; }
+.pfcc-conversation-contact {
+	position: relative;
+	border-radius: 12px;
+	transition: background-color .16s ease, border-color .16s ease, transform .16s ease;
+}
+.pfcc-conversation-contact:hover:not(:disabled) {
+	border-color: rgba(197,166,106,.8);
+	background: #d2b77f;
+	transform: translateY(-1px);
+}
+.pfcc-conversation-contact:disabled {
+	border-color: rgba(197,166,106,.6);
+	box-shadow: inset 0 0 0 1px rgba(197,166,106,.16);
+}
+.pfcc-conversation-panel > .pfcc-vault-status { margin: 0; }
+.pfcc-conversation-panel .pfcc-thread-view:empty { min-height: 3.25rem; }
+@media (max-width: 520px) {
+	.pfcc-conversation-search { min-height: 48px; }
+	.pfcc-conversation-panel { gap: .6rem; }
+}
