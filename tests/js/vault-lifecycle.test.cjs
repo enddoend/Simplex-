@@ -73,6 +73,17 @@ test('locks immediately when the document becomes hidden', () => {
   assert.deepEqual(h.locks, ['page-hidden']);
 });
 
+test('does not unlock or leave an un-timed session when unlock is attempted in a hidden tab', () => {
+  const h = harness();
+  h.lifecycle.start();
+  h.doc.visibilityState = 'hidden';
+  h.lifecycle.unlock();
+  assert.equal(h.lifecycle.isLocked(), true);
+  assert.equal(h.timers.size, 0);
+  assert.deepEqual(h.locks, ['page-hidden']);
+  assert.equal(h.channel.messages.length, 1);
+});
+
 test('locks on pagehide and clears the idle timer', () => {
   const h = harness();
   h.lifecycle.start().unlock();
