@@ -28,7 +28,7 @@ test('admits a complete synchronous encrypted SQLite VFS contract', () => {
   const { adapter } = fixture();
   const admitted = api.create(adapter);
   assert.equal(admitted.contract, api.contract);
-  assert.equal(admitted.guarantees.encryptedAtRest, true);
+  assert.equal(admitted.declaredGuarantees.encryptedAtRest, true);
   assert.equal(Object.isFrozen(admitted.methods), true);
 });
 
@@ -100,7 +100,7 @@ test('does not expose the caller-owned adapter or mutable guarantee object', () 
   const admitted = api.create(adapter);
   adapter.guarantees.encryptedAtRest = false;
   assert.equal(admitted.guarantees.encryptedAtRest, true);
-  assert.equal(Object.isFrozen(admitted.guarantees), true);
+  assert.equal(Object.isFrozen(admitted.declaredGuarantees), true);
 });
 
 test('rejects non-plain adapter and method namespaces', () => {
@@ -109,4 +109,34 @@ test('rejects non-plain adapter and method namespaces', () => {
   const other = fixture().adapter;
   other.file = Object.create(other.file);
   assert.throws(() => api.create(other), /plain object/);
+});
+
+test('labels guarantee flags as adapter assertions, not verified properties', () => {
+  const { adapter } = fixture();
+  const admitted = api.create(adapter);
+  assert.equal(admitted.assurance, 'adapter-asserted-not-verified');
+  assert.equal(admitted.declaredGuarantees.encryptedAtRest, true);
+  assert.equal(Object.prototype.hasOwnProperty.call(admitted, 'guarantees'), false);
+});
+
+test('rejects accessor-backed then result without executing the getter', () => {
+  const { adapter } = fixture();
+  let invoked = false;
+  adapter.file.sync = () => {
+    const result = {};
+    Object.defineProperty(result, 'then', {
+      get() { invoked = true; return () => {}; }
+    });
+    return result;
+  };
+  const admitted = api.create(adapter);
+  assert.throws(() => admitted.methods.sync(), /accessor-backed then/);
+  assert.equal(invoked, false);
+});
+
+test('rejects inherited native Promise thenable results', () => {
+  const { adapter } = fixture();
+  adapter.file.sync = () => Promise.resolve(0);
+  const admitted = api.create(adapter);
+  assert.throws(() => admitted.methods.sync(), /Promise or thenable/);
 });
