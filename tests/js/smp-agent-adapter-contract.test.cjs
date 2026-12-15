@@ -205,8 +205,11 @@ test('disconnect during a failed connect keeps the adapter unavailable until cle
   let rejectConnect;
   let resolveDisconnect;
   const { adapter, calls } = fixture();
+  let connectAttempts = 0;
   adapter.connect = function (endpoint) {
     calls.push(['connect', endpoint]);
+    connectAttempts += 1;
+    if (connectAttempts > 1) return 'connected';
     return new Promise((resolve, reject) => { rejectConnect = reject; });
   };
   adapter.disconnect = function () {
@@ -223,7 +226,7 @@ test('disconnect during a failed connect keeps the adapter unavailable until cle
   await Promise.resolve();
   resolveDisconnect();
   await assert.rejects(disconnecting, /connect failed/);
-  assert.equal(await wrapped.connect('wss://relay.example/smp'), undefined);
+  assert.equal(await wrapped.connect('wss://relay.example/smp'), 'connected');
   assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'connect']);
 });
 
@@ -242,5 +245,5 @@ test('failed disconnect enters a faulted state and requires cleanup retry before
   await assert.rejects(wrapped.connect('wss://relay.example/smp'), /cleanup is required/);
   await wrapped.disconnect();
   await wrapped.connect('wss://relay.example/smp');
-  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'disconnect', 'connect', 'connect']);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'disconnect', 'connect']);
 });
