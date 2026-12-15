@@ -138,10 +138,11 @@ test('rejects and zeroizes key material returned after backend destruction', asy
   await crypto.initialize();
   const operation = crypto.x448GenerateKeyPair();
   await started;
-  await crypto.destroy();
+  const teardown = crypto.destroy();
+  assert.equal(crypto.isReady(), false);
   releaseOperation();
   await assert.rejects(operation, /destroyed/);
-  assert.equal(crypto.isReady(), false);
+  await teardown;
   assert.equal(latePair.publicKey.every((byte) => byte === 0), true);
   assert.equal(latePair.privateKey.every((byte) => byte === 0), true);
 });
