@@ -42,7 +42,7 @@
       for (let i = 0; i < 8; i += 1) agentMessageId = (agentMessageId << 8n) | BigInt(bytes[offset++]);
       const hash = readShortString(bytes, offset, 'Receipt message hash');
       offset = hash.nextOffset;
-      if (hash.value.length < 1) throw new RangeError('Receipt message hash must not be empty.');
+      if (hash.value.length !== 32) throw new RangeError('Receipt message hash must be exactly 32 bytes (SHA-256).');
       if (offset + 2 > bytes.length) throw new RangeError('A_RCVD receipt-info length is truncated.');
       const infoLength = (bytes[offset] << 8) | bytes[offset + 1];
       offset += 2;
