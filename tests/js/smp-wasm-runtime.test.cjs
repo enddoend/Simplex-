@@ -29,6 +29,7 @@ function setup(overrides = {}) {
   const runtime = runtimeApi.create({
     artifactGate,
     webAssembly: wasm,
+    allowedImports: [{ module: 'env', name: 'clock', kind: 'function' }],
     async resolveImports() { events.push('resolve'); return { env: { clock() { return 0; } } }; },
     ...overrides
   });
@@ -104,4 +105,49 @@ test('rejects callable imports that are not functions', async () => {
   await assert.rejects(runtime.start({}, ['simplex_agent_init']), /must be callable/);
   assert.deepEqual(events, ['verify', 'compile', 'resolve']);
   assert.equal(runtime.getInstance(), null);
+});
+
+test('rejects undeclared host capabilities even when resolver returns them', async () => {
+  const { runtime, events } = setup({
+    async resolveImports() {
+      events.push('resolve');
+      return { env: { clock() { return 0; }, readFile() { return 'secret'; } } };
+    }
+  });
+  await assert.rejects(runtime.start({}, ['simplex_agent_init']), /undeclared or missing members/);
+  assert.deepEqual(events, ['verify', 'compile', 'resolve']);
+  assert.equal(runtime.getInstance(), null);
+});
+
+test('rejects a module import absent from the explicit allowlist before resolving host imports', async () => {
+  const { runtime, events } = setup({
+    webAssembly: {
+      Module: { imports: () => [{ module: 'env', name: 'clock', kind: 'function' }, { module: 'wasi_snapshot_preview1', name: 'fd_read', kind: 'function' }] },
+      async compile() { events.push('compile'); return {}; },
+      async instantiate() { events.push('instantiate'); return { exports: { simplex_agent_init() {} } }; }
+    }
+  });
+  await assert.rejects(runtime.start({}, ['simplex_agent_init']), /not present in the explicit host capability allowlist/);
+  assert.deepEqual(events, ['verify', 'compile']);
+});
+
+test('requires explicit import policy at runtime construction', () => {
+  assert.throws(() => runtimeApi.create({
+    artifactGate: { async verify() {} },
+    webAssembly: { async compile() {} },
+    resolveImports: async () => ({})
+  }), /allowlist/);
+});
+
+test('rejects unsupported WASM import kinds instead of passing unchecked capabilities', async () => {
+  const { runtime, events } = setup({
+    webAssembly: {
+      Module: { imports: () => [{ module: 'env', name: 'memory', kind: 'memory' }] },
+      async compile() { events.push('compile'); return {}; },
+      async instantiate() { events.push('instantiate'); return { exports: { simplex_agent_init() {} } }; }
+    },
+    allowedImports: [{ module: 'env', name: 'memory', kind: 'function' }]
+  });
+  await assert.rejects(runtime.start({}, ['simplex_agent_init']), /unsupported import kind/);
+  assert.deepEqual(events, ['verify', 'compile']);
 });
