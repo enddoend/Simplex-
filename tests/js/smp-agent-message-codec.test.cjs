@@ -62,14 +62,14 @@ function encodeReceiptList(receipts) {
 
 test('parses A_RCVD delivery receipts using the SimpleX Agent Protocol v4 wire layout', () => {
   const payload = encodeReceiptList([
-    { agentMessageId: 7n, messageHash: new Uint8Array([1, 2, 3]), receiptInfo: new Uint8Array([9, 8]) },
-    { agentMessageId: 0x0102030405060708n, messageHash: new Uint8Array([4, 5]), receiptInfo: new Uint8Array(0) }
+    { agentMessageId: 7n, messageHash: new Uint8Array(32).fill(1), receiptInfo: new Uint8Array([9, 8]) },
+    { agentMessageId: 0x0102030405060708n, messageHash: new Uint8Array(32).fill(2), receiptInfo: new Uint8Array(0) }
   ]);
   const parsed = codec.parse(codec.encodeHeader(99n, new Uint8Array([7]), Buffer.concat([Buffer.from('V'), payload])));
   assert.equal(parsed.type, 'delivery_receipts');
   assert.equal(parsed.receipts.length, 2);
   assert.equal(parsed.receipts[0].agentMessageId, 7n);
-  assert.deepEqual(parsed.receipts[0].messageHash, new Uint8Array([1, 2, 3]));
+  assert.deepEqual(parsed.receipts[0].messageHash, new Uint8Array(32).fill(1));
   assert.deepEqual(parsed.receipts[0].receiptInfo, new Uint8Array([9, 8]));
   assert.equal(parsed.receipts[1].agentMessageId, 0x0102030405060708n);
 });
@@ -77,13 +77,16 @@ test('parses A_RCVD delivery receipts using the SimpleX Agent Protocol v4 wire l
 test('rejects empty, truncated, duplicate and trailing A_RCVD receipt data', () => {
   assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([0])), /at least one/);
   assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0])), /header is truncated/);
-  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0xaa, 0])), /truncated/);
+  const truncatedInfo = Buffer.concat([Buffer.from([1]), Buffer.alloc(8), Buffer.from([32]), Buffer.alloc(32), Buffer.from([0])]);
+  assert.throws(() => codec.parseDeliveryReceipts(truncatedInfo), /receipt-info length is truncated/);
+  const shortHash = encodeReceiptList([{ agentMessageId: 1n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }]);
+  assert.throws(() => codec.parseDeliveryReceipts(shortHash), /exactly 32 bytes/);
   const duplicate = encodeReceiptList([
-    { agentMessageId: 5n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) },
-    { agentMessageId: 5n, messageHash: new Uint8Array([2]), receiptInfo: new Uint8Array(0) }
+    { agentMessageId: 5n, messageHash: new Uint8Array(32).fill(1), receiptInfo: new Uint8Array(0) },
+    { agentMessageId: 5n, messageHash: new Uint8Array(32).fill(2), receiptInfo: new Uint8Array(0) }
   ]);
   assert.throws(() => codec.parseDeliveryReceipts(duplicate), /duplicate/);
-  const valid = encodeReceiptList([{ agentMessageId: 1n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }]);
+  const valid = encodeReceiptList([{ agentMessageId: 1n, messageHash: new Uint8Array(32).fill(1), receiptInfo: new Uint8Array(0) }]);
   assert.throws(() => codec.parseDeliveryReceipts(Buffer.concat([Buffer.from(valid), Buffer.from([0])])), /trailing/);
 });
 
