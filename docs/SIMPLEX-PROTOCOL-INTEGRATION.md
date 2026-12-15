@@ -129,3 +129,10 @@ This is lifecycle coordination at the facade boundary only. It does not prove th
 
 
 The lifecycle guard also treats failed disconnect cleanup as a `faulted` condition: reconnect attempts are rejected until a subsequent disconnect cleanup succeeds. If disconnect is requested while connect is pending, the facade waits for that attempt, invokes adapter cleanup even if connect failed, and preserves the original connection error for the caller. This prevents a new connection from racing with unfinished cleanup. These rules coordinate the facade only; adapter-specific socket teardown still requires its own tests.
+
+
+## Browser WSS transport primitive
+
+`assets/js/protocol/smp-wss-transport.js` provides a narrow browser WebSocket transport primitive. It accepts only credential-free `wss://` endpoints, requests binary `ArrayBuffer` frames, rejects text and oversized frames, copies inbound and outbound frame bytes, enforces a configurable outbound `bufferedAmount` ceiling, and closes the socket if the frame consumer throws. Observability callback failures are isolated so they cannot interrupt transport state transitions. Connection timeout, socket errors and close events update the exposed transport state.
+
+This module is deliberately not an SMP client or Agent Protocol implementation. It does not serialize SMP commands, parse router responses, authenticate relay identity beyond the browser's TLS/WebSocket origin validation, implement queue handshakes, acknowledgements, retries or message sequencing, or provide end-to-end encryption. It is not yet wired into the Agent adapter facade or plugin UI. A conforming protocol codec/agent must own those responsibilities and be tested against an upstream reference implementation.
