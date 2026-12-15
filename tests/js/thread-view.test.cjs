@@ -69,3 +69,15 @@ test('limits presentation to the newest 100 records', async () => {
   assert.equal(root.children[0].children[0].textContent, '20');
   assert.equal(root.children[99].children[0].textContent, '119');
 });
+
+test('does not leave a partially rendered thread when decryption fails mid-batch', async () => {
+  const root = container();
+  const rows = [record(), record({ messageId: 'qrstuvwxyzABCDEF', createdAt: 200 })];
+  let calls = 0;
+  await assert.rejects(render(root, rows, async () => {
+    calls += 1;
+    if (calls === 2) throw new Error('Authentication tag mismatch');
+    return 'first message';
+  }), /Authentication tag mismatch/);
+  assert.equal(root.children.length, 0);
+});
