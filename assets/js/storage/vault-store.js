@@ -129,6 +129,7 @@
       this.databaseVersion = DATABASE_VERSION;
       this.database = null;
       this.opening = null;
+      this.sessions = new Set();
       if (!this.indexedDB || !this.crypto || !this.vaultCrypto) {
         throw new Error('IndexedDB, Web Crypto and PFCCVaultCrypto are required.');
       }
@@ -206,6 +207,14 @@
 
       const owner = this;
       let active = true;
+      const closeSession = async () => {
+        if (!active) return;
+        active = false;
+        keySession.close();
+        owner.sessions.delete(closeSession);
+        await owner.close();
+      };
+      owner.sessions.add(closeSession);
       const assertActive = () => {
         if (!active) throw new Error('Vault key session is locked.');
       };
@@ -299,10 +308,7 @@
           await done;
         },
         async close() {
-          if (!active) return;
-          active = false;
-          keySession.close();
-          await owner.close();
+          await closeSession();
         }
       };
       return sessionStore;
@@ -409,6 +415,10 @@
     }
 
     async close() {
+      // A store-level shutdown must invalidate every outstanding protocol key
+      // session, not merely close the shared IndexedDB connection.
+      const sessions = Array.from(this.sessions);
+      await Promise.all(sessions.map((closeSession) => closeSession()));
       if (this.database) {
         this.database.close();
         this.database = null;
