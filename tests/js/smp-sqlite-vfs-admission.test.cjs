@@ -45,7 +45,7 @@ test('snapshots and binds the VFS method surface at admission', () => {
 test('rejects a missing SQLite file operation', () => {
   const { adapter } = fixture();
   delete adapter.file.sync;
-  assert.throws(() => api.create(adapter), /SQLite file method is required: sync/);
+  assert.throws(() => api.create(adapter), /SQLite file method sync is required/);
 });
 
 test('rejects asynchronous VFS methods instead of adapting promises', () => {
