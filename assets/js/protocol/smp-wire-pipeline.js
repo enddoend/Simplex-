@@ -110,6 +110,7 @@
 
       const write = () => {
         if (closed) throw new Error('SMP wire pipeline is closed.');
+        if (request.isPending !== true) throw new Error('SMP request is no longer pending; transport write cancelled.');
         transport.send(block);
       };
       if (isSend) {
