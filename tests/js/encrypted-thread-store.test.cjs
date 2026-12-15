@@ -31,7 +31,7 @@ function msg(overrides) {
 test('persists only ciphertext and bounded protocol metadata in the vault session', async () => {
   const { thread, records } = setup();
   await thread.append(12, msg());
-  const stored = records.get('chat/thread/12/abcdefghijklmnop');
+  const stored = records.get('simplex/thread/12/abcdefghijklmnop');
   assert.equal(stored.schema, 1);
   assert.equal(stored.ciphertext, 'AQIDBA==');
   assert.equal(Object.hasOwn(stored, 'text'), false);
