@@ -37,7 +37,7 @@
 
     // Call only with A_RCVD receipts extracted from an authenticated, decrypted
     // SimpleX Agent Protocol message. This module does not authenticate the input.
-    async function process(contactId, receipts, options) {
+    async function prepare(contactId, receipts) {
       if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
         throw new TypeError('A valid local contact ID is required.');
       }
@@ -108,19 +108,30 @@
         }
         // All matching receipts are committed together. If IndexedDB rejects
         // the transaction, no subset of this receipt batch is acknowledged.
-        if (writes.length) await repository.putMany(writes);
         return Object.freeze({
+          writes: Object.freeze(writes),
+          result: Object.freeze({
           acknowledged: Object.freeze(result.acknowledged),
           alreadyAcknowledged: Object.freeze(result.alreadyAcknowledged),
           unmatched: Object.freeze(result.unmatched),
           hashMismatch: Object.freeze(result.hashMismatch)
+          })
         });
+      };
+      return apply();
+    }
+
+    async function process(contactId, receipts, options) {
+      const apply = async () => {
+        const prepared = await prepare(contactId, receipts);
+        if (prepared.writes.length) await repository.putMany(prepared.writes);
+        return prepared.result;
       };
       if (options && options.lockHeld === true) return apply();
       return lockManager.run(contactId, apply);
     }
 
-    return Object.freeze({ process });
+    return Object.freeze({ process, prepare });
   }
 
   return Object.freeze({ create });
