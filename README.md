@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.41.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.42.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -228,8 +228,8 @@ The inbound notification handler now accepts decoded SMP transmission envelopes,
 This closes an important routing gap in the earlier helper API. The actual ACK command signer/session callback is still an injected dependency and is not yet connected to the live wire pipeline. Router-body decryption, sender-to-recipient E2EE decryption, agent envelope parsing, and real relay testing remain outstanding.
 
 
-## Atomic inbound ratchet processing (0.41.0)
+## Atomic inbound ratchet processing (0.42.0)
 
 `ProtocolRepository.commitInboundRatchetStep()` adds the durable commit boundary after router delivery has been acknowledged. It acquires the per-contact cross-tab lock, verifies that the ciphertext and ACK ledger exist and that the delivery is acknowledged, then invokes an injected processing step. Only if that step returns both a next ratchet state and a decoded message record does the repository atomically persist the updated ratchet state, the decoded message record, and the ledger's `processed` status in one encrypted-vault batch.
 
-If router authentication, agent-envelope validation, E2EE decryption, or ratchet processing throws, no ratchet state or plaintext record is committed; the original router ciphertext and acknowledged ledger remain available for a controlled retry/diagnostic path. Already processed deliveries are treated as duplicates. The repository method is an orchestration/storage boundary only: it does not implement any cryptographic primitive, authenticate the sender, or claim interoperability. Those functions must be supplied by a reviewed implementation of the negotiated SimpleX agent protocol and tested with official vectors before enabling live chat.
+If router authentication, agent-envelope validation, E2EE decryption, or ratchet processing throws, no ratchet state or plaintext record is committed; the original router ciphertext and acknowledged ledger remain available for a controlled retry/diagnostic path. Already processed deliveries are treated as duplicates. The repository method is an orchestration/storage boundary only: it does not implement any cryptographic primitive, authenticate the sender, or claim interoperability. Those functions must be supplied by a reviewed implementation of the negotiated SimpleX agent protocol and tested with official vectors before enabling live chat. The inbound commit boundary now also binds the encrypted router message, ACK ledger and delivery record to the same 24-byte router message ID and exact recipient queue ID; mismatched or legacy records without that binding fail closed rather than advancing ratchet state.
