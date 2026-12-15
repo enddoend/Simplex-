@@ -440,6 +440,7 @@
 		let lifecycle = null;
 		let protocolSession = null;
 		let agentVaultBridge = null;
+		let protocolClosePromise = Promise.resolve();
 		let creating = false;
 
 		function closeProtocolSession() {
@@ -447,11 +448,15 @@
 			const activeSession = protocolSession;
 			agentVaultBridge = null;
 			protocolSession = null;
-			if (activeBridge && typeof activeBridge.close === 'function') {
-				activeBridge.close().catch(() => { /* The bridge drains admitted operations before closing the key session. */ });
-			} else if (activeSession && typeof activeSession.close === 'function') {
-				activeSession.close().catch(() => { /* Lock state is already closed locally. */ });
-			}
+			if (!activeBridge && !activeSession) return protocolClosePromise;
+			const closing = activeBridge && typeof activeBridge.close === 'function'
+				? activeBridge.close()
+				: (activeSession && typeof activeSession.close === 'function' ? activeSession.close() : Promise.resolve());
+			// A failed shutdown stays observable so another key session cannot
+			// silently open while the previous session may still be alive.
+			protocolClosePromise = Promise.resolve(closing);
+			protocolClosePromise.catch(() => { /* The next unlock reports this failure. */ });
+			return protocolClosePromise;
 		}
 
 		function showLocked(message) {
@@ -476,7 +481,10 @@
 				lifecycle.unlock();
 				// A hidden document is rejected by the lifecycle controller; do not
 				// continue by rendering an unlocked panel after its lock callback.
-				if (lifecycle.isLocked()) return;
+				if (lifecycle.isLocked()) {
+					closeProtocolSession();
+					return;
+				}
 			}
 			form.hidden = true;
 			lock.hidden = false;
@@ -557,7 +565,15 @@
 				}
 				// Keep decrypted protocol records available only through the vault's
 				// non-extractable in-memory key session. The lifecycle callback closes it.
+				// Do not open a new key session until a previous lock has drained.
+				// A rejected shutdown remains fail-closed for this page lifetime.
+				await protocolClosePromise;
 				protocolSession = await store.unlockProtocolStore(value);
+				if (lifecycle && lifecycle.isLocked()) {
+					await protocolSession.close();
+					protocolSession = null;
+					return;
+				}
 				// The Agent bridge owns shutdown of this key-bearing session and
 				// serializes its namespaced records across same-origin tabs.
 				if (window.PFCCSimplexWebLockProvider && window.PFCCSimplexAgentVaultBridge &&
