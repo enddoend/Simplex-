@@ -393,3 +393,8 @@ This module is an integration boundary, **not a cryptographic implementation**. 
 The browser client now has a separate fail-closed state transition validator for the three wire-level KEM header states. It keeps classical/no-KEM sessions classical, moves a received proposal into an awaiting-peer state with an explicit encapsulate-and-reply action, and accepts an accepted-KEM header only when the local state records a matching pending KEM private key. It rejects unexpected no-KEM downgrade headers unless the connection policy explicitly allows disabling PQ, and rejects peer PQ parameters when local policy has PQ disabled.
 
 This is a state/policy validator only. It does not generate or retain private keys, encapsulate or decapsulate, derive ratchet keys, or advance encrypted message chains. The returned actions must be completed by the reviewed cryptographic backend and an atomic encrypted ratchet-state transaction before this can be considered operational PQDR. See the official [SimpleX PQDR specification](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/pqdr.md) for the three KEM states and the parallel KEM/DH ratchet design.
+
+
+### PQDR header validation hardening (0.58.18)
+
+The KEM transition validator now independently validates the complete decoded header metadata before any transition: maximum E2E version is an unsigned 16-bit value, the DH public-key field is a bounded non-empty byte string, and both message counters are unsigned 32-bit values. This duplicates critical boundary checks intentionally so the state machine cannot be called with a partial or forged object that bypassed the wire codec. It remains a validation/policy layer, not an implementation of X448, SNTRUP761 or the Double Ratchet.
