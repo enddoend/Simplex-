@@ -830,3 +830,32 @@ test('rejects receipt updates that invent an outbox record or change its immutab
   ), /does not match an existing eligible outbox record/);
   assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 0);
 });
+
+test('allows a verified receipt to resolve an ambiguous unknown outbox delivery', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const routerId = 'a7'.repeat(24), queueId = 'b8'.repeat(16), contactId = 'contact-unknown-receipt';
+  const hash = new Uint8Array(32).fill(0x42);
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 2 } },
+    { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+    { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([1]) } },
+    { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } },
+    { type: 'pending', id: 'out-unknown', value: {
+      contactId, status: 'unknown', agentMessageId: 91n, agentMessageHash: hash
+    } }
+  ]);
+  const lock = { run: async (_id, operation) => operation() };
+  await repository.commitInboundRatchetStep(contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 3 }, message: { type: 'delivery_receipts' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
+      additionalRecords: [{ type: 'pending', id: 'out-unknown', value: {
+        contactId, status: 'acknowledged', receiptVerified: true,
+        agentMessageId: 91n, agentMessageHash: hash, receiptInfo: new Uint8Array([4])
+      } }]
+    })
+  );
+  assert.equal((await repository.get('pending', 'out-unknown')).status, 'acknowledged');
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 3);
+});
