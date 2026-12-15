@@ -148,3 +148,33 @@ test('rejects accessor-backed DH-ratchet decisions without invoking getters', ()
   assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), proposed, context), /own boolean data property/);
   assert.equal(invoked, false);
 });
+
+
+test('accepts null-prototype state records but rejects class instances and exotic objects', () => {
+  const nullPrototypeState = Object.assign(Object.create(null), {
+    mode: kem.MODE.DISABLED,
+    pqEnabled: true,
+    allowDowngrade: false,
+    hasPendingKemPrivateKey: false
+  });
+  assert.deepEqual(kem.createState(nullPrototypeState), kem.createState());
+  class StateRecord {
+    constructor() {
+      this.mode = kem.MODE.DISABLED;
+      this.pqEnabled = true;
+      this.allowDowngrade = false;
+      this.hasPendingKemPrivateKey = false;
+    }
+  }
+  assert.throws(() => kem.createState(new StateRecord()), /plain object/);
+  assert.throws(() => kem.createState(new Date()), /plain object/);
+});
+
+test('copies KEM byte fields before returning deferred or actionable decisions', () => {
+  const sourceKey = new Uint8Array(key);
+  const sourceHeader = { ...proposed, kemEncapsulationKey: sourceKey };
+  const result = kem.applyInbound(kem.createState({ pqEnabled: true }), sourceHeader, { dhRatchet: true });
+  sourceKey.fill(0);
+  assert.deepEqual(result.peerEncapsulationKey, key);
+  assert.notEqual(result.peerEncapsulationKey, sourceKey);
+});
