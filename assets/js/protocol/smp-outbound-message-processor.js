@@ -67,8 +67,12 @@
         transmitted = true;
         const request = runtime.sendRequest(command, context && context.requestFields ? context.requestFields : {});
         const envelope = await request.promise;
-        if (!envelope || typeof envelope.command !== 'string' || !/^ACK(?:\s|$)/.test(envelope.command)) {
-          throw new Error('SMP did not return the expected ACK response.');
+        if (!envelope || !(envelope.command instanceof Uint8Array)) {
+          throw new Error('SMP response envelope did not contain a binary command.');
+        }
+        const response = responseParser.parse(envelope.command);
+        if (!response || response.category !== 'response' || response.type !== 'OK') {
+          throw new Error('SMP SEND did not receive the protocol OK response.');
         }
         record = outboxState.deliveryOutcome(record, 'acknowledged', 'SMP OK response received');
         await repository.put('pending', record.id, { ...pending, status: 'acknowledged', acknowledgedAt: record.updatedAt });
