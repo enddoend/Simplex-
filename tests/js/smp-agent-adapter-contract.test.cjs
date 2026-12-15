@@ -113,3 +113,88 @@ test('does not claim that adapter metadata proves cryptographic authenticity', (
   assert.equal('authenticated' in wrapped.metadata, false);
   assert.equal('verified' in wrapped.metadata, false);
 });
+
+
+test('rejects all data-plane operations until WSS connection succeeds', async () => {
+  const { adapter, calls } = fixture();
+  const wrapped = contract.createAgentAdapter(adapter);
+  await assert.rejects(wrapped.createConnection({}), /not connected/);
+  await assert.rejects(wrapped.sendEncrypted(new Uint8Array([1])), /not connected/);
+  await assert.rejects(wrapped.receive(), /not connected/);
+  await assert.rejects(wrapped.acknowledge({}), /not connected/);
+  assert.equal(calls.length, 0);
+});
+
+test('coalesces concurrent connects to the same relay and rejects a competing endpoint', async () => {
+  let resolveConnect;
+  let connectCount = 0;
+  const { adapter, calls } = fixture();
+  adapter.connect = function (endpoint) {
+    connectCount += 1;
+    calls.push(['connect', endpoint]);
+    return new Promise(resolve => { resolveConnect = resolve; });
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  const first = wrapped.connect('wss://relay.example/smp');
+  const second = wrapped.connect('wss://relay.example/smp');
+  await assert.rejects(wrapped.connect('wss://other.example/smp'), /different relay/);
+  await Promise.resolve();
+  assert.equal(connectCount, 1);
+  resolveConnect('ready');
+  assert.equal(await first, 'ready');
+  assert.equal(await second, 'ready');
+});
+
+test('requires a successful connection before operations and disables calls immediately on disconnect', async () => {
+  const { adapter, calls } = fixture();
+  const wrapped = contract.createAgentAdapter(adapter);
+  await wrapped.connect('wss://relay.example/smp');
+  await wrapped.createConnection({ id: 'contact-1' });
+  assert.equal(await wrapped.sendEncrypted(new Uint8Array([4, 5])), 2);
+  await wrapped.receive();
+  await wrapped.acknowledge({ id: 'receipt-1' });
+  assert.deepEqual(calls.map(call => call[0]), [
+    'connect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge'
+  ]);
+
+  await wrapped.disconnect();
+  await assert.rejects(wrapped.receive(), /not connected/);
+  assert.deepEqual(calls.map(call => call[0]), [
+    'connect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge', 'disconnect'
+  ]);
+});
+
+test('failed connection returns the adapter to disconnected state and permits retry', async () => {
+  const { adapter, calls } = fixture();
+  let attempts = 0;
+  adapter.connect = function (endpoint) {
+    calls.push(['connect', endpoint]);
+    attempts += 1;
+    if (attempts === 1) throw new Error('temporary failure');
+    return 'connected';
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  await assert.rejects(wrapped.connect('wss://relay.example/smp'), /temporary failure/);
+  await assert.rejects(wrapped.sendEncrypted(new Uint8Array([1])), /not connected/);
+  assert.equal(await wrapped.connect('wss://relay.example/smp'), 'connected');
+  assert.equal(await wrapped.sendEncrypted(new Uint8Array([1])), 1);
+});
+
+test('disconnect waits for an in-progress connect and remains idempotent', async () => {
+  let resolveConnect;
+  const { adapter, calls } = fixture();
+  adapter.connect = function (endpoint) {
+    calls.push(['connect', endpoint]);
+    return new Promise(resolve => { resolveConnect = resolve; });
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  const connecting = wrapped.connect('wss://relay.example/smp');
+  const disconnecting = wrapped.disconnect();
+  await assert.rejects(wrapped.receive(), /not connected/);
+  await Promise.resolve();
+  resolveConnect('connected');
+  await connecting;
+  await disconnecting;
+  await wrapped.disconnect();
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect']);
+});
