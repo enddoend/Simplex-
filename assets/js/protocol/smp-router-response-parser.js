@@ -24,12 +24,37 @@
   }
 
   function parse(commandBytes, errorParser) {
-    if (!decoder) throw new Error('TextDecoder with fatal UTF-8 support is required.');
     const bytes = bytesOf(commandBytes).slice();
     if (!bytes.length) throw new RangeError('SMP command must not be empty.');
+
+    // SMP v23 MSG is not UTF-8 text after the command token. It contains a
+    // one-byte-length-prefixed 24-byte router message ID followed by binary
+    // router-encrypted delivery data. Parse it before any text decoding.
+    if (bytes.byteLength >= 4 && bytes[0] === 0x4d && bytes[1] === 0x53 &&
+        bytes[2] === 0x47 && bytes[3] === 0x20) {
+      if (bytes.byteLength < 4 + 1 + 24 + 16) {
+        throw new RangeError('SMP MSG notification is truncated.');
+      }
+      const idLength = bytes[4];
+      if (idLength !== 24) throw new RangeError('SMP MSG router message ID must be exactly 24 bytes.');
+      const messageId = bytes.slice(5, 5 + idLength);
+      const encryptedBody = bytes.slice(5 + idLength);
+      if (encryptedBody.byteLength > 16082) {
+        throw new RangeError('SMP MSG encrypted delivery body exceeds the v23 maximum.');
+      }
+      return Object.freeze({
+        type: 'MSG',
+        category: 'notification',
+        messageId,
+        encryptedBody,
+        raw: bytes
+      });
+    }
+
+    if (!decoder) throw new Error('TextDecoder with fatal UTF-8 support is required.');
     let command;
     try { command = decoder.decode(bytes); } catch (error) { throw new SyntaxError('SMP command is not valid UTF-8.'); }
-    if (/[\r\n\0]/.test(command)) throw new SyntaxError('SMP command contains forbidden control characters.');
+    if (/[\\r\\n\\0]/.test(command)) throw new SyntaxError('SMP command contains forbidden control characters.');
     const space = command.indexOf(' ');
     const type = space === -1 ? command : command.slice(0, space);
     const payload = space === -1 ? '' : command.slice(space + 1);
@@ -41,12 +66,12 @@
     if (['PONG','OK','END','DELD','ALLS'].includes(type) && payload !== '') {
       throw new SyntaxError('Unexpected payload for SMP router response ' + type + '.');
     }
-    if (['IDS','LNK','SOK','SOKS','MSG','NMSG','ENDS','NID','PKEY','PRES','RRES','INFO','RNAME'].includes(type) && payload === '') {
+    if (['IDS','LNK','SOK','SOKS','NMSG','ENDS','NID','PKEY','PRES','RRES','INFO','RNAME'].includes(type) && payload === '') {
       throw new SyntaxError('Missing payload for SMP router response ' + type + '.');
     }
     return Object.freeze({
       type,
-      category: type === 'ERR' ? 'error' : (NOTIFICATIONS.has(type) ? 'notification' : 'response'),
+      category: NOTIFICATIONS.has(type) ? 'notification' : 'response',
       payload,
       raw: bytes
     });
