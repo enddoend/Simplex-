@@ -297,3 +297,8 @@ This moves enforcement beyond the standalone frame-session helper to the actual 
 
 
 The connection runtime also checks the SMP command tag before delegating to the wire pipeline. An authenticated runtime refuses `SEND` immediately when no asynchronous queue gate has been injected. The wire pipeline repeats this check and holds the gate through the transport write. This gives two enforcement points along the supported runtime path; it does not protect code that deliberately bypasses the runtime and accesses the raw transport directly.
+
+
+## SEND cancellation during shutdown
+
+The wire pipeline re-checks its closed state immediately before the transport write inside the queue-gate callback. If shutdown occurs while a SEND is waiting to acquire the queue lock, the correlation manager rejects the pending request and the later gate callback cannot write to the transport. A gate rejection likewise rejects the pending request and leaves the transport untouched. Tests cover both delayed lock acquisition during close and gate failure. The queue lock must still be implemented as a correctly serialized cross-tab lock by the injected lock manager.
