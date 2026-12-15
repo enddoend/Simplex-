@@ -87,3 +87,22 @@ test('returns defensive immutable snapshots', () => {
   assert.equal(result.declaredCapabilities.encryptedAtRest, true);
   assert.equal(Object.isFrozen(result.pragmas), true);
 });
+
+test('rejects duplicate compile options', () => {
+  assert.throws(() => api.create(fixture({ compileOptions: ['SQLITE_HAS_CODEC', 'SQLITE_HAS_CODEC'] }), REVISION), /Duplicate SQLite compile option/);
+});
+
+test('rejects duplicate custom function names', () => {
+  assert.throws(() => api.create(fixture({
+    customFunctions: [
+      { name: 'simplex_xor_md5_combine', arity: 2 },
+      { name: 'simplex_xor_md5_combine', arity: 2 }
+    ]
+  }), REVISION), /Duplicate SQLite custom function/);
+});
+
+test('rejects extra custom function descriptor fields', () => {
+  assert.throws(() => api.create(fixture({
+    customFunctions: [{ name: 'simplex_xor_md5_combine', arity: 2, trusted: true }]
+  }), REVISION), /exactly the required fields/);
+});
