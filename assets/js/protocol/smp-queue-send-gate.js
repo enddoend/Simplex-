@@ -54,7 +54,7 @@
         if (stored.state === 'secured' && !hasAuthorization) {
           throw new Error('SMP SEND on a secured queue requires authorization.');
         }
-        return operation();
+        return operation(stored.state);
       });
     }
 
