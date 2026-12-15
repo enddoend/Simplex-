@@ -138,7 +138,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-smp-inbound-message-processor',
 			PFCC_URL . 'assets/js/protocol/smp-inbound-message-processor.js',
-			array( 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-smp-agent-message-codec', 'pfcc-smp-agent-message-chain', 'pfcc-smp-delivery-receipt-processor' ),
+			array( 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-smp-agent-message-codec', 'pfcc-smp-agent-message-chain', 'pfcc-smp-eready-validator', 'pfcc-smp-delivery-receipt-processor' ),
 			PFCC_VERSION,
 			true
 		);
@@ -223,6 +223,13 @@ final class PFCC_Plugin {
 			'pfcc-smp-session-supervisor',
 			PFCC_URL . 'assets/js/protocol/smp-session-supervisor.js',
 			array( 'pfcc-smp-router-trust-gate' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-outbound-message-processor',
+			PFCC_URL . 'assets/js/protocol/smp-outbound-message-processor.js',
+			array( 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-smp-outbox-state', 'pfcc-smp-command-builder', 'pfcc-smp-connection-runtime', 'pfcc-smp-router-response-parser', 'pfcc-smp-ratchet-sync-state' ),
 			PFCC_VERSION,
 			true
 		);
@@ -313,7 +320,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-inbound-message-processor', 'pfcc-smp-delivery-receipt-processor', 'pfcc-smp-agent-envelope', 'pfcc-smp-agent-message-codec', 'pfcc-smp-agent-message-chain', 'pfcc-smp-ratchet-sync-state', 'pfcc-smp-eready-validator', 'pfcc-smp-eready-sync-coordinator', 'pfcc-smp-connection-runtime', 'pfcc-smp-command-builder', 'pfcc-smp-queue-controller' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-inbound-message-processor', 'pfcc-smp-delivery-receipt-processor', 'pfcc-smp-agent-envelope', 'pfcc-smp-agent-message-codec', 'pfcc-smp-agent-message-chain', 'pfcc-smp-ratchet-sync-state', 'pfcc-smp-eready-validator', 'pfcc-smp-eready-sync-coordinator', 'pfcc-smp-connection-runtime', 'pfcc-smp-command-builder', 'pfcc-smp-queue-controller', 'pfcc-smp-outbound-message-processor' ),
 			PFCC_VERSION,
 			true
 		);
