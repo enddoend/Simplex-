@@ -333,3 +333,8 @@ The EREADY path now has a repository-backed coordinator. It runs under the same 
 
 
 The 0.58.5 EREADY preparation boundary adds an atomic beginAgentRatchetResync operation. It requires existing ratchet and ordinary agent-chain state, refuses to overwrite an already pending synchronization, and commits the ratchet transition plus the expected EREADY message ID in one encrypted-store batch under the contact lock. The caller must be the reviewed cryptographic ratchet engine and supply the explicit evidence marker; this marker is an integration contract, not cryptographic proof by itself. The coordinator exposes separate begin and process operations. No current UI or live protocol engine invokes these operations yet.
+
+
+### Inbound EREADY control-message handling (0.58.6)
+
+The inbound processor now recognizes a parsed EREADY control message after the injected authenticated decrypt/parse stage. It validates the embedded last-decrypted external message ID against the persisted pending synchronization record, while still validating and advancing the enclosing serialized agent-message sequence/hash as a normal authenticated agent envelope. The repository commits the ratchet state, processed ciphertext/ACK ledger, decoded control record, ordinary agent-chain successor and synchronization completion in one encrypted-store batch under the contact lock. A mismatch or missing pending synchronization aborts the whole batch. This is protocol orchestration only: the router decryptor and Double Ratchet implementation remain injected and are not supplied by this change.
