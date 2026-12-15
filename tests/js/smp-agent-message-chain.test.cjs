@@ -1,10 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const chain = require('../../assets/js/protocol/smp-agent-message-chain.js');
+const codec = require('../../assets/js/protocol/smp-agent-message-codec.js');
 
 test('accepts the expected sequential ID and exact previous hash', () => {
   const result = chain.validate(
-    { messageId: 8n, previousHash: new Uint8Array([1, 2, 3]) },
+    { messageId: 8n, previousHash: new Uint8Array(32).fill(1) },
     { nextMessageId: 8n, previousHash: new Uint8Array([1, 2, 3]) }
   );
   assert.equal(result.accepted, true);
@@ -12,15 +13,15 @@ test('accepts the expected sequential ID and exact previous hash', () => {
 });
 
 test('rejects a skipped, replayed or out-of-order agent message ID', () => {
-  const expected = { nextMessageId: 8n, previousHash: new Uint8Array([1]) };
-  assert.throws(() => chain.validate({ messageId: 7n, previousHash: new Uint8Array([1]) }, expected), /sequence mismatch/);
-  assert.throws(() => chain.validate({ messageId: 9n, previousHash: new Uint8Array([1]) }, expected), /sequence mismatch/);
+  const expected = { nextMessageId: 8n, previousHash: new Uint8Array(32).fill(1) };
+  assert.throws(() => chain.validate({ messageId: 7n, previousHash: new Uint8Array(32).fill(1) }, expected), /sequence mismatch/);
+  assert.throws(() => chain.validate({ messageId: 9n, previousHash: new Uint8Array(32).fill(1) }, expected), /sequence mismatch/);
 });
 
 test('rejects a mismatched previous-message hash, including length mismatch', () => {
-  const expected = { nextMessageId: 8n, previousHash: new Uint8Array([1, 2]) };
-  assert.throws(() => chain.validate({ messageId: 8n, previousHash: new Uint8Array([1, 3]) }, expected), /hash mismatch/);
-  assert.throws(() => chain.validate({ messageId: 8n, previousHash: new Uint8Array([1]) }, expected), /hash mismatch/);
+  const expected = { nextMessageId: 8n, previousHash: new Uint8Array(32).fill(1) };
+  assert.throws(() => chain.validate({ messageId: 8n, previousHash: new Uint8Array(32).fill(2) }, expected), /hash mismatch/);
+  assert.throws(() => chain.validate({ messageId: 8n, previousHash: new Uint8Array(0) }, expected), /hash mismatch/);
 });
 
 test('does not mutate the supplied chain state and rejects exhausted IDs', () => {
@@ -41,7 +42,7 @@ test('computes SHA-256 over the exact serialized agent message bytes', async () 
 
 test('validates the chain and returns the hash for the next previousHash field', async () => {
   const { webcrypto } = require('node:crypto');
-  const serializedMessage = new TextEncoder().encode('exact serialized agent message');
+  const serializedMessage = codec.encodeHeader(8n, new Uint8Array([9]), new Uint8Array([0x48]));
   const currentHash = await chain.hashSerializedMessage(serializedMessage, webcrypto);
   const result = await chain.validateAndHash(
     { messageId: 8n, previousHash: new Uint8Array([9]), serializedMessage },
