@@ -190,6 +190,7 @@ test('commits inbound ratchet state, decoded message and processed ledger atomic
       finally { lockHeld = false; }
     }
   };
+  await repository.initializeAgentChain('creator-7-subscriber-12', 0n, new Uint8Array(0), lockManager);
   const result = await repository.commitInboundRatchetStep(
     'creator-7-subscriber-12',
     lockManager,
@@ -223,6 +224,7 @@ test('does not advance inbound ratchet or expose decoded data when crypto stage 
     { type: 'session', id: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc', value: { version: 1, status: 'acknowledged', messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
+  await repository.initializeAgentChain('contact-fail', 0n, new Uint8Array(0), lockManager);
   await assert.rejects(repository.commitInboundRatchetStep(
     'contact-fail', lockManager,
     { messageRecordId: 'msg-cccccccccccccccccccccccccccccccccccccccccccccccc', ledgerRecordId: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc' },
@@ -243,6 +245,7 @@ test('requires acknowledged delivery and suppresses already processed inbound du
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   const delivery = { messageRecordId: 'msg-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', ledgerRecordId: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' };
+  await repository.initializeAgentChain('contact-1', 0n, new Uint8Array(0), lockManager);
   await assert.rejects(repository.commitInboundRatchetStep('contact-1', lockManager, delivery, async () => ({
     nextState: {}, message: { body: 'must not process' }
   })), /durably acknowledged/);
@@ -262,6 +265,7 @@ test('rejects malformed inbound step results without partial state writes', asyn
     { type: 'session', id: 'ack-111111111111111111111111111111111111111111111111', value: { version: 1, status: 'acknowledged', messageId: '111111111111111111111111111111111111111111111111', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
+  await repository.initializeAgentChain('contact-invalid', 0n, new Uint8Array(0), lockManager);
   await assert.rejects(repository.commitInboundRatchetStep(
     'contact-invalid', lockManager,
     { messageRecordId: 'msg-111111111111111111111111111111111111111111111111', ledgerRecordId: 'ack-111111111111111111111111111111111111111111111111' },
@@ -284,6 +288,7 @@ test('rejects a ledger bound to another recipient queue before ratchet processin
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   let called = false;
+  await repository.initializeAgentChain('contact-queue-mismatch', 0n, new Uint8Array(0), lockManager);
   await assert.rejects(repository.commitInboundRatchetStep(
     'contact-queue-mismatch',
     lockManager,
