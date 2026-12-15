@@ -49,20 +49,43 @@
     return descriptor.value;
   }
 
+  function backendField(value, name, label, optional) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (!descriptor && optional) return undefined;
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError(label + ' must be an own data property.');
+    }
+    return descriptor.value;
+  }
+
   function providerError(message) {
     return new Error('SimpleX E2EE crypto provider: ' + message);
   }
 
   function create(provider) {
     if (!provider || typeof provider !== 'object') throw new TypeError('A reviewed SimpleX cryptographic backend is required.');
-    if (provider.algorithm !== 'SimpleX-E2E-PQDR' || provider.curve !== 'X448' || provider.kem !== 'sntrup761') {
+    // Capture backend metadata and methods once. Accessor-backed properties are
+    // rejected so merely validating an injected backend cannot execute code.
+    const metadata = Object.freeze({
+      algorithm: backendField(provider, 'algorithm', 'Crypto backend algorithm'),
+      curve: backendField(provider, 'curve', 'Crypto backend curve'),
+      kem: backendField(provider, 'kem', 'Crypto backend KEM'),
+      version: backendField(provider, 'version', 'Crypto backend version')
+    });
+    if (metadata.algorithm !== 'SimpleX-E2E-PQDR' || metadata.curve !== 'X448' || metadata.kem !== 'sntrup761') {
       throw new TypeError('Crypto backend algorithms do not match the SimpleX E2E profile.');
     }
-    if (typeof provider.version !== 'string' || provider.version.length < 1 || provider.version.length > 64) {
+    if (typeof metadata.version !== 'string' || metadata.version.length < 1 || metadata.version.length > 64) {
       throw new TypeError('Crypto backend version metadata is required.');
     }
+    const methods = Object.create(null);
     for (const method of REQUIRED_METHODS) {
-      if (typeof provider[method] !== 'function') throw new TypeError('Crypto backend is missing required method: ' + method + '.');
+      methods[method] = backendField(provider, method, 'Crypto backend method ' + method);
+      if (typeof methods[method] !== 'function') throw new TypeError('Crypto backend is missing required method: ' + method + '.');
+    }
+    const destroyBackend = backendField(provider, 'destroy', 'Crypto backend destroy method', true);
+    if (destroyBackend !== undefined && typeof destroyBackend !== 'function') {
+      throw new TypeError('Crypto backend destroy method must be a function.');
     }
 
     let initialized = false;
@@ -78,11 +101,11 @@
 
     async function initialize() {
       if (destroyed) throw providerError('backend has been destroyed.');
-      if (initialized) return Object.freeze({ ready: true, version: provider.version });
+      if (initialized) return Object.freeze({ ready: true, version: metadata.version });
       if (initializing) return initializing;
       initializing = (async function () {
         let result;
-        try { result = await provider.selfTest(); }
+        try { result = await methods.selfTest.call(provider); }
         catch (error) { throw providerError('self-test failed.'); }
         // Destruction may race an asynchronous self-test. Never allow a late
         // self-test result to resurrect a backend after its owner has closed it.
@@ -148,7 +171,7 @@
         trackedOperation = new Promise((resolve) => { finishOperation = resolve; });
         activeOperations.add(trackedOperation);
         operationStarted = true;
-        result = await provider[method].apply(provider, args);
+        result = await methods[method].apply(provider, args);
         // A primitive may finish after destroy() has locked the backend. Reject
         // its result and erase any returned key material before it can escape.
         if (destroyed) {
@@ -323,8 +346,8 @@
         // Keep the backend alive until in-flight operations have completed
         // and their wrapper-owned input copies have been zeroized.
         await Promise.allSettled(pending);
-        if (typeof provider.destroy === 'function') {
-          try { await provider.destroy(); } catch (error) { /* best-effort backend teardown */ }
+        if (destroyBackend) {
+          try { await destroyBackend.call(provider); } catch (error) { /* best-effort backend teardown */ }
         }
       })();
       return destroying;
@@ -333,7 +356,7 @@
     return Object.freeze({
       initialize,
       isReady: () => initialized && !destroyed,
-      version: provider.version,
+      version: metadata.version,
       sizes: SIZES,
       x448GenerateKeyPair,
       x448DiffieHellman,
