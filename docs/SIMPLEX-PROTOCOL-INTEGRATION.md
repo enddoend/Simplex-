@@ -361,3 +361,11 @@ the underlying Agent disconnect method. This prevents transport teardown from
 racing an already admitted send, receive, connection-creation, or receipt
 operation. It does not cancel a hung operation; the reviewed Agent integration
 must enforce bounded operation timeouts and deterministic transport cleanup.
+
+
+The registry also re-checks the adapter's own immutable identity fields
+(protocol family, transport, source revision, and build ID) after asynchronous
+provenance verification and immediately before wrapping. This rejects a
+time-of-check/time-of-use substitution where a mutable adapter changes its
+claimed build or upstream revision while the verifier is running. The check
+does not replace cryptographic artifact verification by the trusted loader.
