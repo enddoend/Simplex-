@@ -105,15 +105,23 @@
     async function call(method, args) {
       assertReady();
       let result;
-      try { result = await provider[method].apply(provider, args); }
-      catch (error) { throw providerError(method + ' operation failed.'); }
-      // A primitive may finish after destroy() has locked the backend. Reject
-      // its result and erase any returned key material before it can escape.
-      if (destroyed) {
-        wipeLateOutput(result);
-        throw providerError('backend has been destroyed.');
+      try {
+        result = await provider[method].apply(provider, args);
+        // A primitive may finish after destroy() has locked the backend. Reject
+        // its result and erase any returned key material before it can escape.
+        if (destroyed) {
+          wipeLateOutput(result);
+          throw providerError('backend has been destroyed.');
+        }
+        return result;
+      } catch (error) {
+        if (error && error.message === 'SimpleX E2EE crypto provider: backend has been destroyed.') throw error;
+        throw providerError(method + ' operation failed.');
+      } finally {
+        // args contains wrapper-owned copies, never the caller's buffers.
+        // Clear those copies after the backend has finished using them.
+        for (const argument of args) wipeLateOutput(argument);
       }
-      return result;
     }
 
     async function x448GenerateKeyPair() {
