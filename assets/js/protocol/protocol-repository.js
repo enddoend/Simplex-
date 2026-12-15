@@ -164,10 +164,11 @@
 
       return lockManager.run(contactId, async () => {
         this.assertAvailable();
-        const [currentState, storedMessage, ledger] = await Promise.all([
+        const [currentState, storedMessage, ledger, chainState] = await Promise.all([
           this.get('ratchet', contactId),
           this.get('received', delivery.messageRecordId),
-          this.get('session', delivery.ledgerRecordId)
+          this.get('session', delivery.ledgerRecordId),
+          this.get('session', 'chain-' + contactId)
         ]);
         if (!storedMessage || !ledger || ledger.version !== 1) {
           throw new Error('Inbound ciphertext or delivery ledger is missing; refusing ratchet update.');
@@ -195,7 +196,7 @@
         // The injected factory must perform router-layer decryption, authenticated
         // agent-envelope validation and E2EE/ratchet decryption using reviewed
         // protocol implementations. No state changes if any stage throws.
-        const step = await createStep(currentState, storedMessage);
+        const step = await createStep(currentState, storedMessage, chainState);
         if (!step || !Object.prototype.hasOwnProperty.call(step, 'nextState') ||
             !step.message || typeof step.message !== 'object' ||
             Array.isArray(step.message)) {
@@ -213,11 +214,22 @@
           status: 'processed',
           processedAt: timestamp
         };
-        await this.putMany([
+        const records = [
           { type: 'ratchet', id: contactId, value: step.nextState },
           { type: 'received', id: delivery.messageRecordId, value: nextReceived },
           { type: 'session', id: delivery.ledgerRecordId, value: nextLedger }
-        ]);
+        ];
+        if (Object.prototype.hasOwnProperty.call(step, 'chainState')) {
+          if (!step.chainState || typeof step.chainState.nextMessageId !== 'bigint' ||
+              step.chainState.nextMessageId < 0n || step.chainState.nextMessageId > 0xffffffffffffffffn ||
+              !(step.chainState.previousHash instanceof Uint8Array) ||
+              (step.chainState.previousHash.length !== 0 && step.chainState.previousHash.length !== 32) ||
+              step.chainState.hashAlgorithm !== 'SHA-256') {
+            throw new TypeError('Next SimpleX agent chain state is invalid.');
+          }
+          records.push({ type: 'session', id: 'chain-' + contactId, value: step.chainState });
+        }
+        await this.putMany(records);
         return { status: 'processed', messageRecordId: delivery.messageRecordId };
       });
     }
