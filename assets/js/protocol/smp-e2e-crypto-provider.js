@@ -76,10 +76,44 @@
       finally { initializing = null; }
     }
 
+    function wipeLateOutput(value, seen) {
+      if (!value || (typeof value !== 'object' && typeof value !== 'function')) return;
+      const visited = seen || new WeakSet();
+      if (visited.has(value)) return;
+      visited.add(value);
+      try {
+        if (value instanceof ArrayBuffer) {
+          new Uint8Array(value).fill(0);
+          return;
+        }
+        if (ArrayBuffer.isView(value)) {
+          new Uint8Array(value.buffer, value.byteOffset, value.byteLength).fill(0);
+          return;
+        }
+        const descriptors = Object.getOwnPropertyDescriptors(value);
+        for (const descriptor of Object.values(descriptors)) {
+          if (Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            wipeLateOutput(descriptor.value, visited);
+          }
+        }
+      } catch (error) {
+        // Best effort: never expose a late result after destruction, even if
+        // a backend returns an exotic object that cannot be zeroized.
+      }
+    }
+
     async function call(method, args) {
       assertReady();
-      try { return await provider[method].apply(provider, args); }
+      let result;
+      try { result = await provider[method].apply(provider, args); }
       catch (error) { throw providerError(method + ' operation failed.'); }
+      // A primitive may finish after destroy() has locked the backend. Reject
+      // its result and erase any returned key material before it can escape.
+      if (destroyed) {
+        wipeLateOutput(result);
+        throw providerError('backend has been destroyed.');
+      }
+      return result;
     }
 
     async function x448GenerateKeyPair() {
