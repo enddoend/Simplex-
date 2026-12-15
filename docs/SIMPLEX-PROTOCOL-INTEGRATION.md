@@ -141,3 +141,12 @@ This module is deliberately not an SMP client or Agent Protocol implementation. 
 ### WSS transport race and backpressure hardening
 
 The browser transport now ignores late `open` events after a timed-out or locally closed connection attempt, preventing a rejected connection promise from being followed by an incorrectly reopened transport. Socket errors after an established open state trigger a controlled close. The outbound backpressure check includes the size of the frame being added (`bufferedAmount + frameBytes`), not only the bytes already queued. If an inbound frame handler returns a promise that rejects, the transport closes rather than leaving an unhandled rejection. Regression tests cover these cases. These changes harden the transport primitive only; they do not add SMP framing or Agent semantics.
+
+
+## SMP transport block codec (2026-12-15)
+
+`assets/js/protocol/smp-transport-block-codec.js` implements only the outer fixed-size SMP transport-block envelope described in the SMP specification: a 16,384-byte block, a big-endian Word16 unpadded payload length, a one-byte transmission count, and repeated big-endian Word16 transmission lengths followed by opaque transmission bytes. The remaining outer block bytes must be the specified `#` padding. The parser rejects wrong block sizes, invalid lengths, empty or truncated transmission entries, count mismatches, trailing payload bytes and invalid padding. Both directions copy byte arrays and the encoder enforces the one-byte count and block capacity limits.
+
+This is framing validation, not a complete SMP implementation. It does not parse authorization, correlation IDs, entity IDs, SMP commands or router responses; it does not create signatures/authenticators, verify router identity, perform the TLS 1.3 transport handshake, negotiate ALPN, or encrypt/decrypt SMP envelopes. It is not yet connected to the WSS transport primitive. SMP itself is transport-agnostic and specifies ordered reliable byte-stream semantics; the reference transport described in the specification is TLS over TCP, while WebSockets are only a possible alternate transport and require compatible router support. A browser WSS connection cannot be assumed to work with arbitrary public relays.
+
+Reference: [SimpleX Messaging Protocol, “SMP Transmission and transport block structure” and “Transport connection with the SMP router”](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md).
