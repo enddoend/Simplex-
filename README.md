@@ -403,3 +403,8 @@ The KEM transition validator now independently validates the complete decoded he
 ## Restrict Content Pro access gate tests
 
 The RCP adapter in `includes/class-pfcc-membership.php` grants access only when the current WordPress user has an active RCP membership whose object type is `membership` and whose object ID exactly matches the Creator's configured membership level. Unexpected API shapes, missing methods, thrown exceptions, inactive memberships and mismatched users or levels all fail closed. The standalone regression suite is `tests/php/membership-adapter-test.php` and is included in the PHP 8.1–8.3 CI matrix. This test suite verifies the adapter contract with controlled API doubles; it does not replace an integration test against the actual RCP version installed on the target WordPress site.
+
+
+## Encrypted local conversation thread repository
+
+Version work adds `assets/js/storage/encrypted-thread-store.js`, a browser-side repository that requires an already-unlocked encrypted vault session and a caller-supplied exclusive per-contact lock. It stores ciphertext bytes and bounded delivery metadata in the vault, deduplicates message IDs, applies a constrained delivery-state transition graph, and caps each local thread at 500 retained records. The module is registered as an app dependency. It is a storage layer only: it does not encrypt messages itself, decrypt message bodies, connect to an SMP relay, or make the UI send messages yet. The SimpleX crypto/transport engine must supply ciphertext and authenticated delivery events before this repository can be used for live conversations.
