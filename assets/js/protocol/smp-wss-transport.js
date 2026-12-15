@@ -91,6 +91,10 @@
 
         candidate.addEventListener('open', () => {
           if (attempt !== generation) return;
+          if (settled || state !== 'connecting') {
+            try { if (candidate.readyState < READY.CLOSING) candidate.close(4001, 'stale-connect'); } catch (_) {}
+            return;
+          }
           settled = true;
           clearTimeout(timeout);
           setState('open');
@@ -107,11 +111,19 @@
             close(1009, 'frame-size-invalid');
             return;
           }
-          try { onFrame(frame.slice()); }
-          catch (_) { close(1011, 'frame-handler-failed'); }
+          try {
+            const result = onFrame(frame.slice());
+            if (result && typeof result.then === 'function') {
+              result.catch(() => close(1011, 'frame-handler-failed'));
+            }
+          } catch (_) { close(1011, 'frame-handler-failed'); }
         });
         candidate.addEventListener('error', () => {
           if (attempt !== generation) return;
+          if (settled && state === 'open') {
+            close(1011, 'socket-error');
+            return;
+          }
           if (!settled) {
             settled = true;
             clearTimeout(timeout);
@@ -140,7 +152,7 @@
       if (bytes.byteLength < 1 || bytes.byteLength > maxFrameBytes) {
         throw new RangeError('Protocol frame size is outside the permitted range.');
       }
-      if (Number.isFinite(socket.bufferedAmount) && socket.bufferedAmount > maxBufferedBytes) {
+      if (Number.isFinite(socket.bufferedAmount) && socket.bufferedAmount + bytes.byteLength > maxBufferedBytes) {
         throw new Error('SMP transport outbound buffer limit exceeded.');
       }
       // Pass a copy so callers cannot mutate bytes after the transport accepts them.
