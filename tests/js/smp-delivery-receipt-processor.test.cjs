@@ -139,3 +139,15 @@ test('does not partially acknowledge receipts when the atomic repository batch f
   assert.equal(env.records.get('out-1').status, 'awaiting_ack');
   assert.equal(env.records.get('out-2').status, 'awaiting_ack');
 });
+
+test('prepare stages verified receipt updates without writing before the caller commits atomically', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const prepared = await env.processor.prepare('contact-a', [receipt(11)]);
+  assert.equal(prepared.writes.length, 1);
+  assert.equal(prepared.writes[0].value.status, 'acknowledged');
+  assert.equal(prepared.writes[0].value.receiptVerified, true);
+  assert.equal(env.calls.length, 0);
+  assert.equal(env.records.get('out-1').status, 'awaiting_ack');
+});
