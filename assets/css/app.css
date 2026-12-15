@@ -560,3 +560,46 @@
 @media (max-width: 420px) {
 	.pfcc-chat-compact { width: 100%; margin: 0; padding: max(.65rem, env(safe-area-inset-top)) max(.65rem, env(safe-area-inset-right)) max(.65rem, env(safe-area-inset-bottom)) max(.65rem); }
 }
+
+
+/* Default mobile-first and high-density display baseline (0.54.0). */
+.pfcc-app {
+	width: min(100%, 1180px);
+	min-width: 0;
+	margin-inline: auto;
+	padding-inline: max(clamp(.75rem, 3vw, 2rem), env(safe-area-inset-left)) max(clamp(.75rem, 3vw, 2rem), env(safe-area-inset-right));
+	font-size: clamp(1rem, .96rem + .12vw, 1.0625rem);
+	line-height: 1.5;
+	-webkit-text-size-adjust: 100%;
+	text-size-adjust: 100%;
+}
+.pfcc-app :is(.pfcc-card, .pfcc-notice, .pfcc-device-row, form, section) { min-width: 0; }
+.pfcc-app :is(input, textarea, select) { min-height: 48px; font-size: 16px; }
+.pfcc-app textarea { min-height: 112px; }
+.pfcc-app :is(button, .pfcc-link, a.pfcc-link) { min-height: 48px; }
+.pfcc-app :is(img, video, canvas, svg) { max-width: 100%; }
+.pfcc-app img { height: auto; }
+.pfcc-app :is(button, a, input, select, textarea) { touch-action: manipulation; }
+.pfcc-app :focus-visible { outline: 2px solid var(--pfcc-gold); outline-offset: 3px; }
+.pfcc-app { overflow-wrap: anywhere; }
+.pfcc-app :is(.pfcc-stat-grid, .pfcc-creator-grid) { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr)); }
+
+@media (max-width: 782px) {
+	.pfcc-app { width: 100%; margin-block: 0; padding-block: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-bottom)); }
+	.pfcc-chat-compact { padding-inline: max(.75rem, env(safe-area-inset-left)) max(.75rem, env(safe-area-inset-right)); }
+	.pfcc-app :is(.pfcc-stat-grid, .pfcc-creator-grid) { grid-template-columns: minmax(0, 1fr); }
+	.pfcc-app :is(.pfcc-directory-search, .pfcc-vault-form, .pfcc-application-form) { width: 100%; max-width: none; }
+	.pfcc-app :is(.pfcc-directory-search button, .pfcc-vault-form button, .pfcc-application-form button, .pfcc-device-manager > button) { width: 100%; }
+	.pfcc-app .pfcc-pagination { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+	.pfcc-app { padding-inline: max(.625rem, env(safe-area-inset-left)) max(.625rem, env(safe-area-inset-right)); }
+	.pfcc-app .pfcc-card { padding: .7rem; }
+	.pfcc-app .pfcc-pagination { gap: .5rem; }
+}
+@media (min-resolution: 2dppx) {
+	.pfcc-app :is(svg, canvas) { image-rendering: auto; shape-rendering: geometricPrecision; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.pfcc-app *, .pfcc-admin * { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
