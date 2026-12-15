@@ -99,7 +99,7 @@ test('does not expose the caller-owned adapter or mutable guarantee object', () 
   const { adapter } = fixture();
   const admitted = api.create(adapter);
   adapter.guarantees.encryptedAtRest = false;
-  assert.equal(admitted.guarantees.encryptedAtRest, true);
+  assert.equal(admitted.declaredGuarantees.encryptedAtRest, true);
   assert.equal(Object.isFrozen(admitted.declaredGuarantees), true);
 });
 
