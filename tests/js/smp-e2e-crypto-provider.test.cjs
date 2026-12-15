@@ -116,3 +116,32 @@ test('does not become ready when backend destruction races its asynchronous self
   assert.equal(crypto.isReady(), false);
   await assert.rejects(crypto.randomBytes(8), /destroyed/);
 });
+
+
+test('rejects and zeroizes key material returned after backend destruction', async () => {
+  let releaseOperation;
+  let notifyStarted;
+  const started = new Promise((resolve) => { notifyStarted = resolve; });
+  const gate = new Promise((resolve) => { releaseOperation = resolve; });
+  const latePair = {
+    publicKey: new Uint8Array(56).fill(4),
+    privateKey: new Uint8Array(56).fill(9)
+  };
+  const { backend } = makeBackend({
+    async x448GenerateKeyPair() {
+      notifyStarted();
+      await gate;
+      return latePair;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const operation = crypto.x448GenerateKeyPair();
+  await started;
+  await crypto.destroy();
+  releaseOperation();
+  await assert.rejects(operation, /destroyed/);
+  assert.equal(crypto.isReady(), false);
+  assert.equal(latePair.publicKey.every((byte) => byte === 0), true);
+  assert.equal(latePair.privateKey.every((byte) => byte === 0), true);
+});
