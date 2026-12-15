@@ -298,3 +298,51 @@ test('rejects a ledger bound to another recipient queue before ratchet processin
   assert.equal(called, false);
   assert.equal(await repository.get('ratchet', 'contact-queue-mismatch'), null);
 });
+
+test('initializes and persists a protocol-derived agent chain exactly once', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  const initialHash = new Uint8Array(32).fill(0x5a);
+  const result = await repository.initializeAgentChain('contact-chain', 42n, initialHash, lockManager);
+  assert.deepEqual(result, { contactId: 'contact-chain', nextMessageId: 42n });
+  const stored = await repository.get('session', 'chain-contact-chain');
+  assert.equal(stored.nextMessageId, 42n);
+  assert.equal(stored.hashAlgorithm, 'SHA-256');
+  assert.deepEqual(stored.previousHash, initialHash);
+  await assert.rejects(
+    repository.initializeAgentChain('contact-chain', 0n, new Uint8Array(0), lockManager),
+    /already initialized/
+  );
+  assert.equal((await repository.get('session', 'chain-contact-chain')).nextMessageId, 42n);
+});
+
+test('rejects malformed initial agent chain state before storage', async () => {
+  const store = makeStore();
+  const repository = new ProtocolRepository({ store });
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  await assert.rejects(repository.initializeAgentChain('contact-bad', -1n, new Uint8Array(0), lockManager), /unsigned 64-bit/);
+  await assert.rejects(repository.initializeAgentChain('contact-bad', 1n, new Uint8Array(31), lockManager), /32-byte/);
+  assert.equal(await repository.get('session', 'chain-contact-bad'), null);
+});
+
+test('fails closed on inbound delivery when agent chain was not initialized', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await repository.putMany([
+    { type: 'received', id: 'msg-dddddddddddddddddddddddddddddddddddddddddddddddd', value: {
+      messageId: 'dddddddddddddddddddddddddddddddddddddddddddddddd', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1])
+    } },
+    { type: 'session', id: 'ack-dddddddddddddddddddddddddddddddddddddddddddddddd', value: {
+      version: 1, status: 'acknowledged', messageId: 'dddddddddddddddddddddddddddddddddddddddddddddddd', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    } }
+  ]);
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  let decryptCalled = false;
+  await assert.rejects(repository.commitInboundRatchetStep(
+    'contact-no-chain', lockManager,
+    { messageRecordId: 'msg-dddddddddddddddddddddddddddddddddddddddddddddddd', ledgerRecordId: 'ack-dddddddddddddddddddddddddddddddddddddddddddddddd' },
+    async () => { decryptCalled = true; return { nextState: {}, message: {} }; }
+  ), /chain state is missing or invalid/);
+  assert.equal(decryptCalled, false);
+  assert.equal(await repository.get('ratchet', 'contact-no-chain'), null);
+});
