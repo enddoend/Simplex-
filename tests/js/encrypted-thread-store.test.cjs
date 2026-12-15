@@ -57,7 +57,6 @@ test('snapshots single-message bytes and metadata before waiting for the contact
   input.messageId = 'qrstuvwxyzABCDEF';
   input.createdAt = 999;
   input.deliveryState = 'failed';
-  release();
   await pending;
   const stored = records.get('simplex/thread/12/abcdefghijklmnop');
   assert.equal(stored.ciphertext, 'AQIDBA==');
@@ -133,9 +132,7 @@ test('accepts received and acknowledged only after the injected SMP receipt veri
 });
 
 test('snapshots and freezes receipt metadata before asynchronous verification', async () => {
-  let release;
   let observed;
-  const gate = new Promise((resolve) => { release = resolve; });
   const { thread } = setup({
     verifyReceipt: async ({ receipt }) => {
       observed = receipt;
