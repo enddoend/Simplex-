@@ -4,8 +4,8 @@ const kem = require('../../assets/js/protocol/smp-pqdr-kem-state.js');
 
 const key = new Uint8Array(1158).fill(0x31);
 const ciphertext = new Uint8Array(1039).fill(0x41);
-const none = { kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
-const proposed = { kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
+const base = { maxVersion: 3, dhPublicKey: new Uint8Array(56).fill(0x44), prevMsgCount: 0, msgCount: 1 };\nconst none = { ...base, kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
+const proposed = { ...base, kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
 const accepted = { kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
 
 test('classical sessions remain classical when no KEM is present', () => {
@@ -51,7 +51,7 @@ test('rejects accepted headers without a matching pending private key', () => {
 });
 
 test('rejects malformed KEM material and peer KEM when local policy disables PQ', () => {
-  assert.throws(() => kem.applyInbound(kem.createState(), { kem: 'proposed', kemEncapsulationKey: new Uint8Array(1157) }), /valid SNTRUP761/);
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...base, kem: 'proposed', kemEncapsulationKey: new Uint8Array(1157) }), /valid SNTRUP761/);
   assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: false }), proposed), /policy is disabled/);
   assert.throws(() => kem.createState({ mode: kem.MODE.ACTIVE }), /pending local KEM private key/);
 });
@@ -71,4 +71,13 @@ test('revalidates frozen caller-supplied state instead of trusting its shape', (
     hasPendingKemPrivateKey: true
   });
   assert.throws(() => kem.applyInbound(forged, accepted), /requires PQ to be enabled/);
+});
+
+
+test('rejects incomplete or out-of-range decoded PQDR header metadata', () => {
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, maxVersion: -1 }), /unsigned 16-bit/);
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(0) }), /DH public key/);
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, msgCount: 0x100000000 }), /unsigned 32-bit/);
+  const { maxVersion, ...missingVersion } = none;
+  assert.throws(() => kem.applyInbound(kem.createState(), missingVersion), /maximum E2E version/);
 });
