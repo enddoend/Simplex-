@@ -98,3 +98,30 @@ test('does not process repeated KEM header material outside a DH ratchet step', 
 test('requires an explicit DH-ratchet decision before processing KEM material', () => {
   assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), proposed), /explicit DH-ratchet decision/);
 });
+
+
+test('rejects accessor-backed local PQDR state options without invoking getters', () => {
+  let invoked = false;
+  const unsafe = Object.defineProperty({}, 'mode', {
+    enumerable: true,
+    get() { invoked = true; return kem.MODE.ACTIVE; }
+  });
+  assert.throws(() => kem.createState(unsafe), /own data property/);
+  assert.equal(invoked, false);
+});
+
+test('revalidates frozen state snapshots before local KEM rotation and downgrade', () => {
+  const forged = Object.freeze({
+    mode: kem.MODE.ACTIVE,
+    pqEnabled: false,
+    allowDowngrade: true,
+    hasPendingKemPrivateKey: true
+  });
+  assert.throws(() => kem.markLocalKemKeyRotated(forged), /requires PQ to be enabled/);
+  assert.throws(() => kem.disableByPolicy(forged), /requires PQ to be enabled/);
+});
+
+test('rejects non-object state input instead of coercing it to defaults', () => {
+  assert.throws(() => kem.createState('active'), /must be a plain object/);
+  assert.throws(() => kem.createState([]), /must be a plain object/);
+});
