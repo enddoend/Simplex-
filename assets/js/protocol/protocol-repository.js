@@ -454,6 +454,15 @@
                 !(record.value.receiptInfo instanceof Uint8Array)) {
               throw new TypeError('Only fully correlated, verified outbox receipt updates for this contact may join the inbound ratchet transaction.');
             }
+            const previousOutbox = await this.get('pending', record.id);
+            if (!previousOutbox || previousOutbox.contactId !== contactId ||
+                !['sending', 'awaiting_ack'].includes(previousOutbox.status) ||
+                previousOutbox.agentMessageId !== record.value.agentMessageId ||
+                !(previousOutbox.agentMessageHash instanceof Uint8Array) ||
+                previousOutbox.agentMessageHash.byteLength !== 32 ||
+                previousOutbox.agentMessageHash.some((byte, index) => byte !== record.value.agentMessageHash[index])) {
+              throw new Error('Verified receipt update does not match an existing eligible outbox record; refusing inbound commit.');
+            }
           }
           records.push(...step.additionalRecords);
         }
