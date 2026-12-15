@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.39.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.40.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -219,3 +219,10 @@ The WordPress script dependency graph now registers and enqueues both inbound co
 The router response parser now handles SMP v23 `MSG` notifications as binary data. It validates the 24-byte length-prefixed router message ID, preserves the encrypted router-delivery body without text decoding, rejects truncated/oversized payloads and refuses the obsolete text-shaped mock form. The inbound handler passes that exact router ID and encrypted body into the durable encrypted-vault ledger. WordPress now registers the response parser and makes it a dependency of the inbound handler.
 
 Protocol reference: [SimpleX Messaging Protocol v23 — Deliver queue message](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md#deliver-queue-message). The implementation parses the wire framing only; it does not yet decrypt the router layer, decrypt the sender-to-recipient E2EE layer, validate the inner agent envelope, or prove relay interoperability. The ACK callback still must be wired to the authenticated SMP session and should resolve only after the matching ACK operation is validated.
+
+
+## Queue-bound inbound delivery and ACK (0.40.0)
+
+The inbound notification handler now accepts decoded SMP transmission envelopes, not just a detached command byte array. It requires an empty correlation ID (notification semantics) and a recipient queue/entity ID of 16–24 bytes. For `MSG`, it passes the binary router message ID, encrypted router-delivery body, and exact recipient queue ID to the durable ledger. The ledger persists the queue context with the encrypted payload and invokes the ACK sender with `(queueId, messageId)`, so an ACK can be formed for the correct recipient queue. Duplicate message IDs presented under another queue are rejected.
+
+This closes an important routing gap in the earlier helper API. The actual ACK command signer/session callback is still an injected dependency and is not yet connected to the live wire pipeline. Router-body decryption, sender-to-recipient E2EE decryption, agent envelope parsing, and real relay testing remain outstanding.
