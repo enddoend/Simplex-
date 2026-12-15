@@ -25,8 +25,8 @@
     const repository = settings.repository;
     const lockManager = settings.lockManager;
     const outboxState = settings.outboxState;
-    if (!repository || typeof repository.scan !== 'function' || typeof repository.put !== 'function') {
-      throw new TypeError('An encrypted protocol repository with scan and put support is required.');
+    if (!repository || typeof repository.scan !== 'function' || typeof repository.putMany !== 'function') {
+      throw new TypeError('An encrypted protocol repository with scan and atomic putMany support is required.');
     }
     if (!lockManager || typeof lockManager.run !== 'function') {
       throw new TypeError('A cross-tab contact lock manager is required.');
@@ -64,6 +64,7 @@
       const apply = async () => {
         const pending = await repository.scan('pending');
         const result = { acknowledged: [], alreadyAcknowledged: [], unmatched: [], hashMismatch: [] };
+        const writes = [];
         for (const receipt of normalized) {
           const sameId = pending.filter((entry) => entry.value &&
             entry.value.contactId === contactId &&
@@ -92,15 +93,22 @@
             'acknowledged',
             'Authenticated SimpleX A_RCVD receipt matched agent message ID and SHA-256 hash'
           );
-          await repository.put('pending', entry.id, {
-            ...entry.value,
-            status: 'acknowledged',
-            acknowledgedAt: acknowledged.updatedAt,
-            receiptInfo: receipt.receiptInfo.slice(),
-            receiptVerified: true
+          writes.push({
+            type: 'pending',
+            id: entry.id,
+            value: {
+              ...entry.value,
+              status: 'acknowledged',
+              acknowledgedAt: acknowledged.updatedAt,
+              receiptInfo: receipt.receiptInfo.slice(),
+              receiptVerified: true
+            }
           });
           result.acknowledged.push(receipt.agentMessageId);
         }
+        // All matching receipts are committed together. If IndexedDB rejects
+        // the transaction, no subset of this receipt batch is acknowledged.
+        if (writes.length) await repository.putMany(writes);
         return Object.freeze({
           acknowledged: Object.freeze(result.acknowledged),
           alreadyAcknowledged: Object.freeze(result.alreadyAcknowledged),
