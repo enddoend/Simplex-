@@ -153,6 +153,20 @@ test('snapshots and freezes receipt metadata before asynchronous verification', 
   assert.deepEqual([...observed.bytes], [7, 8]);
 });
 
+test('rejects non-byte typed arrays in receipt metadata', async () => {
+  let verifierCalls = 0;
+  const { thread } = setup({
+    verifyReceipt: async () => { verifierCalls += 1; return true; }
+  });
+  await thread.append(12, msg());
+  await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent');
+  await assert.rejects(
+    thread.updateDelivery(12, 'abcdefghijklmnop', 'received', { values: new Uint16Array([1, 2]) }),
+    /only Uint8Array and DataView/
+  );
+  assert.equal(verifierCalls, 0);
+});
+
 test('rejects cyclic, accessor-based, sparse and oversized receipt metadata before verification', async () => {
   let verifierCalls = 0;
   const { thread } = setup({
