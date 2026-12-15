@@ -2,14 +2,15 @@
   'use strict';
   const api = factory(
     typeof module === 'object' && module.exports ? require('./smp-frame-codec.js') : root.PFCCSmpFrameCodec,
-    typeof module === 'object' && module.exports ? require('./smp-command-tag-codec.js') : root.PFCCSmpCommandTagCodec
+    typeof module === 'object' && module.exports ? require('./smp-command-tag-codec.js') : root.PFCCSmpCommandTagCodec,
+    typeof module === 'object' && module.exports ? require('./smp-response-correlation.js') : root.PFCCSmpResponseCorrelation
   );
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.PFCCSmpFrameSession = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec, correlationApi) {
   'use strict';
 
-  if (!frameCodec || !tagCodec) {
+  if (!frameCodec || !tagCodec || !correlationApi) {
     throw new Error('SMP frame and command-tag codecs must be loaded before the frame session.');
   }
 
@@ -51,6 +52,7 @@
     const sendBlock = ownMethod(transport, 'sendBlock');
     const setReceiver = ownMethod(transport, 'setReceiver');
     const closeTransport = ownMethod(transport, 'close');
+    const correlation = correlationApi.create(ownData(options, 'correlationOptions', {}));
     const serviceAuth = ownData(options, 'serviceAuth', false);
     if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth must be a boolean.');
     const onResponsesValue = ownData(options, 'onResponses', null);
@@ -81,14 +83,16 @@
         const transmissions = frameCodec.decodeBlock(input, { serviceAuth });
         const staged = transmissions.map((transmission) => {
           const response = tagCodec.decodeResponse(transmission.command);
-          return Object.freeze({
+          const responseFields = {
             authorization: transmission.authorization.slice(),
             serviceSig: transmission.serviceSig ? transmission.serviceSig.slice() : null,
             correlationId: transmission.correlationId.slice(),
             entityId: transmission.entityId.slice(),
             tag: response.tag,
             payload: response.payload.slice()
-          });
+          };
+          const match = correlation.resolve(responseFields);
+          return Object.freeze(Object.assign(responseFields, { correlation: match }));
         });
         onResponses(Object.freeze(staged));
       } catch (error) {
@@ -103,6 +107,15 @@
       state = 'failed';
       try { closeTransport(); } catch (_) {}
       throw new Error('Could not register the SMP block receiver.');
+    }
+
+    function registerRequest(record) {
+      if (state !== 'open') throw new Error('SMP frame session is not open.');
+      return correlation.register(record);
+    }
+
+    function cancelRequest(correlationId) {
+      return correlation.cancel(correlationId);
     }
 
     function send(transmissions) {
@@ -133,6 +146,8 @@
 
     return Object.freeze({
       send,
+      registerRequest,
+      cancelRequest,
       close,
       getState: () => state
     });
