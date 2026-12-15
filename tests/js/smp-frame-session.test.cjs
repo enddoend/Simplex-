@@ -126,3 +126,49 @@ test('rejects non-boolean service-auth configuration', () => {
   const fake = fakeTransport();
   assert.throws(() => sessionApi.create({ transport: fake.transport, serviceAuth: 'yes' }), /must be a boolean/);
 });
+
+test('correlates router responses with registered request IDs and entity IDs', () => {
+  const fake = fakeTransport();
+  let received = null;
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses(batch) { received = batch; }
+  });
+  const correlationId = new Uint8Array(24).fill(44);
+  session.registerRequest({
+    correlationId,
+    expectedTags: ['OK'],
+    entityId: bytes('queue')
+  });
+  session.send([{
+    correlationId,
+    entityId: bytes('queue'),
+    command: bytes('PING')
+  }]);
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    entityId: bytes('queue'),
+    command: bytes('OK')
+  }]));
+  assert.equal(received[0].correlation.kind, 'response');
+  assert.equal(received[0].correlation.matched, true);
+  assert.equal(session.getState(), 'open');
+  session.close();
+});
+
+test('fails closed when a correlated response has the wrong expected tag', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const correlationId = new Uint8Array(24).fill(45);
+  session.registerRequest({ correlationId, expectedTags: ['OK'] });
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    command: bytes('ERR AUTH')
+  }]));
+  assert.equal(session.getState(), 'failed');
+  assert.equal(fake.isClosed(), true);
+  assert.throws(() => session.registerRequest({
+    correlationId: new Uint8Array(24).fill(46),
+    expectedTags: ['OK']
+  }), /not open/);
+});
