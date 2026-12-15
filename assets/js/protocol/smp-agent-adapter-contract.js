@@ -47,8 +47,8 @@
     if (transport !== 'wss') {
       throw new TypeError('SimpleX browser transport must be WSS.');
     }
-    if (typeof sourceRevision !== 'string' || !sourceRevision.trim() || sourceRevision.length > 128) {
-      throw new TypeError('Adapter sourceRevision must identify a pinned upstream revision.');
+    if (typeof sourceRevision !== 'string' || !/^[a-f0-9]{40,64}$/i.test(sourceRevision)) {
+      throw new TypeError('Adapter sourceRevision must be an immutable 40–64 character hexadecimal upstream commit ID.');
     }
     if (typeof buildId !== 'string' || !buildId.trim() || buildId.length > 128) {
       throw new TypeError('Adapter buildId must identify the reviewed adapter build.');
