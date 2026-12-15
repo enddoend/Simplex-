@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.38.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.39.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -209,6 +209,13 @@ The helper is registered as a WordPress script dependency but is not yet connect
 
 ## Inbound SMP notification handling (0.38.0)
 
-`assets/js/protocol/smp-inbound-notification-handler.js` adds a fail-closed dispatch layer between the router response parser and the durable inbound delivery ledger. It ignores correlated responses, delegates other notifications to a caller, and routes `MSG` notifications through an injected protocol-version-specific payload decoder before persistence and ACK processing. It refuses decoder output unless both the message ID and ciphertext are binary byte arrays. The layer deliberately does not guess the SMP `MSG` wire grammar: the exact decoder still has to be implemented and verified against the negotiated SimpleX protocol version and official test vectors.
+`assets/js/protocol/smp-inbound-notification-handler.js` adds a fail-closed dispatch layer between the router response parser and the durable inbound delivery ledger. It ignores correlated responses, delegates other notifications to a caller, and routes binary `MSG` notifications to the durable inbound delivery ledger. The parser reads the one-byte length-prefixed 24-byte router message ID and preserves the remaining router-encrypted delivery body as bytes; it does not coerce binary payloads to UTF-8. Text-shaped `MSG` frames are rejected. This framing follows the SMP v23 `message = "MSG" SP msgId encryptedRcvMsgBody` grammar. The handler keeps this router delivery ID separate from the higher-level chat `msgId`.
 
 The WordPress script dependency graph now registers and enqueues both inbound components in order. Tests cover message routing, notification delegation, correlated response filtering, malformed frames, decoder failures and vault/ledger errors. The inbound components remain building blocks; no live SMP socket or production message flow is connected yet.
+
+
+## Binary SMP message delivery parsing (0.39.0)
+
+The router response parser now handles SMP v23 `MSG` notifications as binary data. It validates the 24-byte length-prefixed router message ID, preserves the encrypted router-delivery body without text decoding, rejects truncated/oversized payloads and refuses the obsolete text-shaped mock form. The inbound handler passes that exact router ID and encrypted body into the durable encrypted-vault ledger. WordPress now registers the response parser and makes it a dependency of the inbound handler.
+
+Protocol reference: [SimpleX Messaging Protocol v23 — Deliver queue message](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md#deliver-queue-message). The implementation parses the wire framing only; it does not yet decrypt the router layer, decrypt the sender-to-recipient E2EE layer, validate the inner agent envelope, or prove relay interoperability. The ACK callback still must be wired to the authenticated SMP session and should resolve only after the matching ACK operation is validated.
