@@ -59,3 +59,19 @@ test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
     /Web Crypto SHA-256 is required/
   );
 });
+
+test('rejects malformed hash lengths outside the protocol SHA-256 size', () => {
+  assert.throws(() => chain.validate(
+    { messageId: 8n, previousHash: new Uint8Array([1, 2]) },
+    { nextMessageId: 8n, previousHash: new Uint8Array([1, 2]) }
+  ), /32 bytes/);
+});
+
+test('validateAndHash rejects serialized bytes that do not match the parsed header', async () => {
+  const { webcrypto } = require('node:crypto');
+  await assert.rejects(chain.validateAndHash(
+    { messageId: 8n, previousHash: new Uint8Array([9]), serializedMessage: new Uint8Array([0x4d, 0, 0, 0, 0, 0, 0, 0, 8, 1, 7, 0x48]) },
+    { nextMessageId: 8n, previousHash: new Uint8Array([9]) },
+    webcrypto
+  ), /does not match its parsed header/);
+});
