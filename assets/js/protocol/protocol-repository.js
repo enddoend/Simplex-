@@ -7,7 +7,7 @@
   'use strict';
 
   const TYPES = new Set(['queue', 'contact', 'ratchet', 'pending', 'received', 'profile', 'session']);
-  const MAX_ID = 96;
+  const MAX_ID = 128;
   const MAX_SCAN = 1000;
 
   function validateType(type) {
