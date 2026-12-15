@@ -355,3 +355,8 @@ The outbound message processor now reads the contact's persisted ratchet synchro
 ## SMP acceptance versus recipient delivery (0.58.9)
 
 An SMP router `OK` response to `SEND` confirms acceptance by the relay/router; it does not prove that the recipient's client received or decrypted the message. The outbound processor now records `awaiting_ack` and returns `accepted_by_smp`, reserving `acknowledged` for a later authenticated Agent Protocol delivery acknowledgement. The packet is not eligible for automatic retransmission while awaiting that acknowledgement. Tests assert this distinction and prevent the previous false-positive delivery status. The complete authenticated recipient-delivery acknowledgement path remains a separate integration task.
+
+
+## Agent Protocol v4 delivery-receipt parsing (0.58.10)
+
+The agent-message codec now parses the A_RCVD (`V`) command according to the upstream SMP Agent Protocol v4 wire layout: a non-empty one-byte-counted list of receipts, each containing an unsigned 64-bit agent message ID, a non-empty short-string message hash, and a two-byte-length-prefixed opaque receipt-info field. It rejects truncation, duplicate message IDs, empty lists and trailing bytes. Parsing is deliberately separate from outbox mutation: the application must still correlate each receipt to its persisted outgoing agent message ID and cryptographic message hash before marking a message delivered. Receipt-info remains opaque and is not interpreted here.
