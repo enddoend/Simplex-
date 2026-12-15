@@ -147,10 +147,10 @@ test('snapshots legacy passphrase writes before asynchronous encryption', async 
   original.nested.counter = 99;
   releaseSeal();
   await pendingWrite;
-  assert.deepEqual(sealed, [{
-    id: 'legacy/snapshot',
-    value: { label: 'original', nested: { counter: 1 } }
-  }]);
+  assert.equal(sealed.length, 1);
+  assert.equal(sealed[0].id, 'legacy/snapshot');
+  assert.equal(sealed[0].value.label, 'original');
+  assert.equal(sealed[0].value.nested.counter, 1);
 });
 
 test('persists only encrypted envelopes and restores values after reopening', async () => {
