@@ -111,9 +111,20 @@
         // SMP OK confirms router acceptance of SEND, not recipient delivery.
         // Keep the packet in awaiting_ack until an authenticated Agent Protocol
         // delivery acknowledgement is processed separately.
-        record = outboxState.deliveryOutcome(record, 'accepted', 'SMP router accepted SEND; recipient delivery is not yet confirmed');
-        await repository.put('pending', record.id, { ...pending, status: 'awaiting_ack', acceptedAt: record.updatedAt });
-        return Object.freeze({ status: 'accepted_by_smp', pendingId: record.id });
+        const deliveryStatus = await lockManager.run(contactId, async () => {
+          const latest = await repository.get('pending', record.id);
+          if (!latest) throw new Error('Durable outbox packet disappeared before delivery status reconciliation.');
+          // A fast authenticated A_RCVD may arrive before the SMP SEND response.
+          // Never overwrite that stronger acknowledgement with stale awaiting_ack.
+          if (latest.status === 'acknowledged') return 'acknowledged';
+          if (latest.status !== 'sending') {
+            throw new Error('Outbox state changed unexpectedly before SMP acceptance could be recorded.');
+          }
+          record = outboxState.deliveryOutcome(record, 'accepted', 'SMP router accepted SEND; recipient delivery is not yet confirmed');
+          await repository.put('pending', record.id, { ...latest, status: 'awaiting_ack', acceptedAt: record.updatedAt });
+          return 'accepted_by_smp';
+        });
+        return Object.freeze({ status: deliveryStatus, pendingId: record.id });
       } catch (error) {
         const current = await repository.get('pending', record.id).catch(() => null);
         if (current && current.status !== 'acknowledged' && current.status !== 'failed') {
