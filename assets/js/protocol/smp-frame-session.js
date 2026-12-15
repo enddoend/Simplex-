@@ -70,6 +70,7 @@
     function fail(error) {
       if (state !== 'open') return;
       state = 'failed';
+      correlation.clear();
       reportError(error);
       try { closeTransport(); } catch (_) {}
     }
@@ -137,6 +138,7 @@
     function close() {
       if (state === 'closed') return;
       state = 'closed';
+      correlation.clear();
       if (unsubscribe) {
         try { unsubscribe(); } catch (_) {}
         unsubscribe = null;
