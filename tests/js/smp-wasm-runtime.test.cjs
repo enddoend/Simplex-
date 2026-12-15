@@ -153,3 +153,37 @@ test('rejects unsupported WASM import kinds instead of passing unchecked capabil
   await assert.rejects(runtime.start({}, ['simplex_agent_init']), /unsupported import kind/);
   assert.deepEqual(events, ['verify', 'compile']);
 });
+
+test('rejects accessor-backed import policy entries without invoking getters', () => {
+  let invoked = false;
+  const entry = { name: 'clock', kind: 'function' };
+  Object.defineProperty(entry, 'module', {
+    get() { invoked = true; return 'env'; }
+  });
+  assert.throws(() => runtimeApi.create({
+    artifactGate: { async verify() {} },
+    webAssembly: { async compile() {} },
+    resolveImports: async () => ({}),
+    allowedImports: [entry]
+  }), /own data property/);
+  assert.equal(invoked, false);
+});
+
+test('rejects sparse import policy arrays and extra policy properties', () => {
+  const sparse = [];
+  sparse.length = 1;
+  assert.throws(() => runtimeApi.create({
+    artifactGate: { async verify() {} },
+    webAssembly: { async compile() {} },
+    resolveImports: async () => ({}),
+    allowedImports: sparse
+  }), /own data properties/);
+  const extra = [];
+  extra.audit = true;
+  assert.throws(() => runtimeApi.create({
+    artifactGate: { async verify() {} },
+    webAssembly: { async compile() {} },
+    resolveImports: async () => ({}),
+    allowedImports: extra
+  }), /extra properties/);
+});
