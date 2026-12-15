@@ -215,3 +215,42 @@ test('accepts an authorized recipient SUB with a bounded queue ID', () => {
   assert.equal(fake.sent.length, 1);
   session.close();
 });
+
+
+test('validates supported command argument grammar before transport write', () => {
+  const queueId = new Uint8Array(16).fill(3);
+  const auth = bytes('signature');
+  const invalid = [
+    { authorization: auth, entityId: queueId, command: bytes('SUB extra') },
+    { authorization: auth, entityId: queueId, command: bytes('GET unexpected') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x00') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x05abc') }
+  ];
+  for (const transmission of invalid) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts ACK with one complete length-prefixed message ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const messageId = new Uint8Array(24).fill(5);
+  const payload = new Uint8Array(25);
+  payload[0] = 24;
+  payload.set(messageId, 1);
+  const command = new Uint8Array(4 + payload.length);
+  command.set(bytes('ACK '));
+  command.set(payload, 4);
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(6),
+    command
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
