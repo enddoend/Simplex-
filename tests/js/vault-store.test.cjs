@@ -430,3 +430,22 @@ test('store-level close invalidates every active protocol key session', async ()
   await assert.rejects(session.get('private/session-record'), /locked/);
   assert.equal(store.sessions.size, 0);
 });
+
+
+test('closing one protocol session does not invalidate a sibling session', async () => {
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const first = await store.unlockProtocolStore(passphrase);
+  const second = await store.unlockProtocolStore(passphrase);
+  await second.put('private/shared-db-record', { value: 'still available' });
+  await first.close();
+  assert.equal(store.sessions.size, 1);
+  assert.deepEqual(await second.get('private/shared-db-record'), { value: 'still available' });
+  await store.close();
+  assert.equal(store.sessions.size, 0);
+  await assert.rejects(second.get('private/shared-db-record'), /locked/);
+});
