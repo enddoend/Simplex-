@@ -18,11 +18,23 @@ function fixture() {
     }
   };
   let lockCount = 0;
+  const queues = new Map();
   const lockManager = {
     async run(key, operation) {
       lockCount += 1;
       calls.push('lock:' + key);
-      return operation();
+      const previous = queues.get(key) || Promise.resolve();
+      let release;
+      const gate = new Promise((resolve) => { release = resolve; });
+      const tail = previous.then(() => gate);
+      queues.set(key, tail);
+      await previous;
+      try {
+        return await operation();
+      } finally {
+        release();
+        if (queues.get(key) === tail) queues.delete(key);
+      }
     }
   };
   let failAck = false;
@@ -88,4 +100,14 @@ test('rejects invalid IDs, plaintext-shaped values and missing cross-tab lock', 
   await assert.rejects(f.processor.process({ messageId: new Uint8Array(12), ciphertext: new Uint8Array([1]) }), /24 bytes/);
   await assert.rejects(f.processor.process({ messageId: new Uint8Array(24), ciphertext: 'not-bytes' }), /encrypted SMP message body/);
   assert.throws(() => create({ repository: f.repository, sendAck() {} }), /cross-tab/);
+});
+
+
+test('serializes concurrent delivery of the same SMP message ID', async () => {
+  const f = fixture();
+  const [first, second] = await Promise.all([f.processor.process(msg()), f.processor.process(msg())]);
+  assert.equal(first.status, 'acknowledged');
+  assert.equal(second.status, 'duplicate');
+  assert.equal(f.calls.filter((call) => call === 'persist-batch').length, 1);
+  assert.equal(f.calls.filter((call) => call === 'ack').length, 1);
 });
