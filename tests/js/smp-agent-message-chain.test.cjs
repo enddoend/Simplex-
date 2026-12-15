@@ -32,3 +32,30 @@ test('does not mutate the supplied chain state and rejects exhausted IDs', () =>
     { nextMessageId: 0xffffffffffffffffn, previousHash: new Uint8Array(0) }
   ), /exhausted/);
 });
+
+test('computes SHA-256 over the exact serialized agent message bytes', async () => {
+  const { webcrypto } = require('node:crypto');
+  const digest = await chain.hashSerializedMessage(new TextEncoder().encode('abc'), webcrypto);
+  assert.equal(Buffer.from(digest).toString('hex'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('validates the chain and returns the hash for the next previousHash field', async () => {
+  const { webcrypto } = require('node:crypto');
+  const serializedMessage = new TextEncoder().encode('exact serialized agent message');
+  const currentHash = await chain.hashSerializedMessage(serializedMessage, webcrypto);
+  const result = await chain.validateAndHash(
+    { messageId: 8n, previousHash: new Uint8Array([9]), serializedMessage },
+    { nextMessageId: 8n, previousHash: new Uint8Array([9]) },
+    webcrypto
+  );
+  assert.equal(result.nextMessageId, 9n);
+  assert.deepEqual(result.previousHash, currentHash);
+  assert.equal(result.hashAlgorithm, 'SHA-256');
+});
+
+test('fails closed when Web Crypto SHA-256 is unavailable', async () => {
+  await assert.rejects(
+    chain.hashSerializedMessage(new Uint8Array([1]), {}),
+    /Web Crypto SHA-256 is required/
+  );
+});
