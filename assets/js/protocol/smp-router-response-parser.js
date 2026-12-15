@@ -1,0 +1,42 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSmpRouterResponseParser = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const ROUTER_MESSAGES = new Set([
+    'IDS','MSG','OK','PONG','END','ENDS','DELD','NID','NMSG',
+    'LINK','SOK','SOKS','ALL','ALLS','PRXY','PRES','RRES','PKEY','RNAME'
+  ]);
+  const decoder = typeof TextDecoder === 'function'
+    ? new TextDecoder('utf-8', { fatal: true }) : null;
+
+  function bytesOf(value) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    throw new TypeError('SMP command must be binary data.');
+  }
+
+  function parse(commandBytes, errorParser) {
+    if (!decoder) throw new Error('TextDecoder with fatal UTF-8 support is required.');
+    const bytes = bytesOf(commandBytes).slice();
+    if (!bytes.length) throw new RangeError('SMP command must not be empty.');
+    let command;
+    try { command = decoder.decode(bytes); } catch (error) { throw new SyntaxError('SMP command is not valid UTF-8.'); }
+    if (/[\r\n\0]/.test(command)) throw new SyntaxError('SMP command contains forbidden control characters.');
+    const space = command.indexOf(' ');
+    const type = space === -1 ? command : command.slice(0, space);
+    const payload = space === -1 ? '' : command.slice(space + 1);
+    if (type === 'ERR') {
+      if (!errorParser || typeof errorParser.parse !== 'function') throw new TypeError('SMP error parser is required for ERR responses.');
+      return Object.freeze({ type: 'ERR', category: 'error', error: errorParser.parse(command) });
+    }
+    if (!ROUTER_MESSAGES.has(type)) throw new SyntaxError('Unknown or unsupported SMP router response.');
+    return Object.freeze({ type, category: type === 'MSG' || type === 'NMSG' ? 'notification' : 'response', payload, raw: bytes });
+  }
+
+  return Object.freeze({ parse, supportedTypes: Object.freeze(Array.from(ROUTER_MESSAGES).concat(['ERR'])) });
+});
