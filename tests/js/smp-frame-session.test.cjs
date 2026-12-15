@@ -273,14 +273,25 @@ test('rejects malformed SEND command arguments before transport write', () => {
   }
 });
 
-test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
+test('requires the asynchronous queue gate for valid outbound SEND commands', async () => {
   const fake = fakeTransport();
-  const session = sessionApi.create({ transport: fake.transport, getQueueSecurityState: () => 'unsecured' });
-  session.send([{
-    entityId: new Uint8Array(16).fill(9),
-    command: bytes('SEND T encrypted-placeholder')
-  }]);
+  const queueId = new Uint8Array(16).fill(9);
+  const lockCalls = [];
+  const session = sessionApi.create({
+    transport: fake.transport,
+    queueSendGate: {
+      async run(id, signed, operation) {
+        lockCalls.push({ id: id.slice(), signed });
+        return operation('unsecured');
+      }
+    }
+  });
+  const transmission = { entityId: queueId, command: bytes('SEND T encrypted-placeholder') };
+  assert.throws(() => session.send([transmission]), /sendWithQueueGate/);
+  assert.equal(fake.sent.length, 0);
+  await session.sendWithQueueGate([transmission]);
   assert.equal(fake.sent.length, 1);
+  assert.deepEqual(lockCalls, [{ id: queueId, signed: false }]);
   session.close();
 });
 
@@ -392,49 +403,46 @@ test('validates LSET link-data lengths before the transport write', () => {
 });
 
 
-test('requires a trusted queue-state resolver and enforces SEND authorization on the frame boundary', () => {
+test('holds the queue gate through the final transport write and checks authoritative state', async () => {
   const queueId = new Uint8Array(16).fill(0x2a);
-  const unsignedSend = { entityId: queueId, command: bytes('SEND T confirmation') };
-
-  const missing = fakeTransport();
-  const missingSession = sessionApi.create({ transport: missing.transport });
-  assert.throws(() => missingSession.send([unsignedSend]), /trusted Agent queue-state resolver/);
-  assert.equal(missing.sent.length, 0);
-  missingSession.close();
-
-  const unsecured = fakeTransport();
-  const unsecuredSession = sessionApi.create({
-    transport: unsecured.transport,
-    getQueueSecurityState(id) {
+  const fake = fakeTransport();
+  const order = [];
+  const gate = {
+    async run(id, signed, operation) {
+      order.push('lock-acquired');
       assert.deepEqual(id, queueId);
-      assert.notEqual(id, queueId);
-      return 'unsecured';
+      assert.equal(signed, true);
+      const result = await operation('secured');
+      order.push('lock-released');
+      return result;
     }
-  });
-  unsecuredSession.send([unsignedSend]);
-  assert.equal(unsecured.sent.length, 1);
-  assert.throws(() => unsecuredSession.send([{
-    authorization: bytes('unexpected-signature'),
-    entityId: queueId,
-    command: bytes('SEND T confirmation')
-  }]), /must be unsigned/);
-  assert.equal(unsecured.sent.length, 1);
-  unsecuredSession.close();
-
-  const secured = fakeTransport();
-  const securedSession = sessionApi.create({
-    transport: secured.transport,
-    getQueueSecurityState: () => 'secured'
-  });
-  assert.throws(() => securedSession.send([unsignedSend]), /requires authorization/);
-  assert.equal(secured.sent.length, 0);
-  securedSession.send([{
-    authorization: bytes('verified-agent-auth'),
+  };
+  const session = sessionApi.create({ transport: fake.transport, queueSendGate: gate });
+  await session.sendWithQueueGate([{
+    authorization: bytes('agent-authorization'),
     entityId: queueId,
     command: bytes('SEND T encrypted-message')
   }]);
-  assert.equal(secured.sent.length, 1);
-  securedSession.close();
+  assert.deepEqual(order, ['lock-acquired', 'lock-released']);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+
+  const blocked = fakeTransport();
+  const blockedSession = sessionApi.create({
+    transport: blocked.transport,
+    queueSendGate: {
+      async run(id, signed, operation) {
+        return operation('unsecured');
+      }
+    }
+  });
+  await assert.rejects(blockedSession.sendWithQueueGate([{
+    authorization: bytes('agent-authorization'),
+    entityId: queueId,
+    command: bytes('SEND T encrypted-message')
+  }]), /does not match the authoritative queue state/);
+  assert.equal(blocked.sent.length, 0);
+  blockedSession.close();
 });
 
 test('rejects invalid or asynchronous SEND queue-state resolver results', () => {
