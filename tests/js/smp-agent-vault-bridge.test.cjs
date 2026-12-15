@@ -90,3 +90,40 @@ test('close immediately blocks all subsequent reads and writes', async () => {
   await assert.rejects(bridge.get('agent', 'state'), /locked/);
   await assert.rejects(bridge.put('agent', 'state', { ready: false }), /locked/);
 });
+
+test('rejects accessor-backed Agent batch fields without invoking getters', async () => {
+  const { bridge } = fixture();
+  let invoked = false;
+  const record = { value: { counter: 1 } };
+  Object.defineProperty(record, 'key', {
+    enumerable: true,
+    get() { invoked = true; return 'ratchet-1'; }
+  });
+  await assert.rejects(bridge.putMany('ratchet', [record]), /own data properties/);
+  assert.equal(invoked, false);
+});
+
+test('rejects extra Agent batch fields and non-plain records', async () => {
+  const { bridge } = fixture();
+  await assert.rejects(bridge.putMany('agent', [
+    { key: 'one', value: { state: true }, extra: 'unexpected' }
+  ]), /exactly key and value/);
+  await assert.rejects(bridge.putMany('agent', [
+    Object.assign(Object.create({ inherited: true }), { key: 'two', value: { state: true } })
+  ]), /plain object/);
+});
+
+test('ignores accessor-backed IDs returned by a compromised list adapter', async () => {
+  const { bridge, store } = fixture();
+  store.list = async () => {
+    let invoked = false;
+    const row = {};
+    Object.defineProperty(row, 'id', {
+      enumerable: true,
+      get() { invoked = true; throw new Error('getter executed'); }
+    });
+    assert.equal(invoked, false);
+    return [row, { id: 'simplex/agent/queue/safe-key' }];
+  };
+  assert.deepEqual(await bridge.list('queue'), ['safe-key']);
+});
