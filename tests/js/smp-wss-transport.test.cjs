@@ -147,3 +147,17 @@ test('waits for the close event before allowing a fresh connection', async () =>
   await next;
   assert.equal(client.getState(), 'open');
 });
+
+
+test('rejects and closes a connection that never opens before its deadline', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    connectionTimeoutMs: 5
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  await assert.rejects(pending, /timed out/);
+  assert.deepEqual(socket.closeArgs, [4000, 'connection-timeout']);
+  assert.equal(client.getState(), 'closed');
+});
