@@ -266,7 +266,7 @@ test('rejects malformed SEND command arguments before transport write', () => {
     bytes('SEND T\tencrypted')
   ]) {
     const fake = fakeTransport();
-    const session = sessionApi.create({ transport: fake.transport });
+    const session = sessionApi.create({ transport: fake.transport, getQueueSecurityState: () => 'unsecured' });
     assert.throws(() => session.send([{ entityId: queueId, command }]));
     assert.equal(fake.sent.length, 0);
     session.close();
@@ -275,7 +275,7 @@ test('rejects malformed SEND command arguments before transport write', () => {
 
 test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
   const fake = fakeTransport();
-  const session = sessionApi.create({ transport: fake.transport });
+  const session = sessionApi.create({ transport: fake.transport, getQueueSecurityState: () => 'unsecured' });
   session.send([{
     entityId: new Uint8Array(16).fill(9),
     command: bytes('SEND T encrypted-placeholder')
@@ -389,4 +389,66 @@ test('validates LSET link-data lengths before the transport write', () => {
   assert.equal(invalidFake.sent.length, 0);
   session.close();
   invalidSession.close();
+});
+
+
+test('requires a trusted queue-state resolver and enforces SEND authorization on the frame boundary', () => {
+  const queueId = new Uint8Array(16).fill(0x2a);
+  const unsignedSend = { entityId: queueId, command: bytes('SEND T confirmation') };
+
+  const missing = fakeTransport();
+  const missingSession = sessionApi.create({ transport: missing.transport });
+  assert.throws(() => missingSession.send([unsignedSend]), /trusted Agent queue-state resolver/);
+  assert.equal(missing.sent.length, 0);
+  missingSession.close();
+
+  const unsecured = fakeTransport();
+  const unsecuredSession = sessionApi.create({
+    transport: unsecured.transport,
+    getQueueSecurityState(id) {
+      assert.deepEqual(id, queueId);
+      assert.notEqual(id, queueId);
+      return 'unsecured';
+    }
+  });
+  unsecuredSession.send([unsignedSend]);
+  assert.equal(unsecured.sent.length, 1);
+  assert.throws(() => unsecuredSession.send([{
+    authorization: bytes('unexpected-signature'),
+    entityId: queueId,
+    command: bytes('SEND T confirmation')
+  }]), /must be unsigned/);
+  assert.equal(unsecured.sent.length, 1);
+  unsecuredSession.close();
+
+  const secured = fakeTransport();
+  const securedSession = sessionApi.create({
+    transport: secured.transport,
+    getQueueSecurityState: () => 'secured'
+  });
+  assert.throws(() => securedSession.send([unsignedSend]), /requires authorization/);
+  assert.equal(secured.sent.length, 0);
+  securedSession.send([{
+    authorization: bytes('verified-agent-auth'),
+    entityId: queueId,
+    command: bytes('SEND T encrypted-message')
+  }]);
+  assert.equal(secured.sent.length, 1);
+  securedSession.close();
+});
+
+test('rejects invalid or asynchronous SEND queue-state resolver results', () => {
+  for (const resolver of [() => 'unknown', () => Promise.resolve('secured')]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({
+      transport: fake.transport,
+      getQueueSecurityState: resolver
+    });
+    assert.throws(() => session.send([{
+      entityId: new Uint8Array(16).fill(3),
+      command: bytes('SEND T confirmation')
+    }]), /trusted sender-queue security state/);
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
 });
