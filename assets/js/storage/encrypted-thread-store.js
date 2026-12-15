@@ -50,6 +50,7 @@
       if (typeof settings.withLock !== 'function') throw new TypeError('A per-contact exclusive lock is required.');
       this.store = settings.sessionStore;
       this.withLock = settings.withLock;
+      this.verifyReceipt = typeof settings.verifyReceipt === 'function' ? settings.verifyReceipt : null;
     }
 
     async append(contactId, message) {
@@ -93,7 +94,7 @@
         }));
     }
 
-    async updateDelivery(contactId, messageId, nextState) {
+    async updateDelivery(contactId, messageId, nextState, receipt) {
       validateContactId(contactId);
       if (typeof messageId !== 'string' || !ID_RE.test(messageId)) throw new TypeError('Message ID is invalid.');
       if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(nextState)) throw new TypeError('Delivery state is invalid.');
@@ -111,6 +112,11 @@
         if (record.deliveryState === nextState) return true;
         if (!allowed[record.deliveryState] || !allowed[record.deliveryState].includes(nextState)) {
           throw new Error('Invalid message delivery-state transition.');
+        }
+        if (nextState === 'received' || nextState === 'acknowledged') {
+          if (!this.verifyReceipt || !receipt || await this.verifyReceipt({ contactId, messageId, nextState, receipt, record: Object.freeze({ ...record }) }) !== true) {
+            throw new Error('An authenticated SMP delivery receipt is required for this state transition.');
+          }
         }
         record.deliveryState = nextState;
         await this.store.put(id, record);
