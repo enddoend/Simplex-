@@ -146,3 +146,14 @@ test('rejects accessor-backed authentication flags without invoking them', () =>
   assert.throws(() => sync.transition(S.OK, event), /own authenticated=true data property/);
   assert.equal(invoked, false);
 });
+
+
+test('maps official SimpleX agent crypto errors to recoverable or required sync states', () => {
+  for (const error of ['DECRYPT_AES', 'DECRYPT_CB', 'RATCHET_EARLIER']) {
+    assert.equal(sync.stateForCryptoError(error), S.ALLOWED, error);
+  }
+  for (const error of ['RATCHET_HEADER', 'RATCHET_SKIPPED', 'RATCHET_SYNC']) {
+    assert.equal(sync.stateForCryptoError(error), S.REQUIRED, error);
+  }
+  assert.throws(() => sync.stateForCryptoError('UNKNOWN'), /Unsupported/);
+});
