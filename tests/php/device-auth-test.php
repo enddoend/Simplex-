@@ -54,8 +54,8 @@ expect( false !== $key, 'OpenSSL can generate a P-256 test key' );
 $details = openssl_pkey_get_details( $key );
 // JWK EC coordinates are fixed-width unsigned big-endian integers. Some
 // OpenSSL/PHP combinations may omit leading zero octets in key details.
-$x = str_pad( $details['ec']['x'], 32, "\\0", STR_PAD_LEFT );
-$y = str_pad( $details['ec']['y'], 32, "\\0", STR_PAD_LEFT );
+$x = str_pad( $details['ec']['x'], 32, "\0", STR_PAD_LEFT );
+$y = str_pad( $details['ec']['y'], 32, "\0", STR_PAD_LEFT );
 $jwk = array( 'kty' => 'EC', 'crv' => 'P-256', 'x' => b64u( $x ), 'y' => b64u( $y ) );
 $db = new MockPFCCDB( $jwk );
 require_once dirname( __DIR__, 2 ) . '/includes/class-pfcc-device-auth.php';
