@@ -179,7 +179,7 @@ final class PFCC_REST {
 			array(
 				'plugin'                 => PFCC_VERSION,
 				'wordpress_integration'  => 'foundation',
-				'membership_integration' => 'not_configured',
+				'membership_integration' => ( function_exists( 'rcp_get_customer_by_user_id' ) && function_exists( 'rcp_get_membership_level' ) ) ? 'api_detected_unverified' : 'not_detected',
 				'browser_identity'       => 'not_configured',
 				'simplex_engine'         => 'not_selected',
 				'end_to_end_chat'        => 'not_available',
