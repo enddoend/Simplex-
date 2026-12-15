@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EncryptedThreadStore } = require('../../assets/js/storage/encrypted-thread-store.js');
 
-function setup() {
+function setup(options) {
   const records = new Map();
   const sessionStore = {
     async get(id) { return records.get(id) || null; },
@@ -18,7 +18,7 @@ function setup() {
     await previous;
     try { return await callback(); } finally { release(); }
   };
-  return { thread: new EncryptedThreadStore({ sessionStore, withLock }), records };
+  return { thread: new EncryptedThreadStore({ sessionStore, withLock, ...(options || {}) }), records };
 }
 function msg(overrides) {
   return { messageId: 'abcdefghijklmnop', direction: 'outbound', ciphertext: new Uint8Array([1,2,3,4]), createdAt: 100, deliveryState: 'queued', ...(overrides || {}) };
@@ -51,12 +51,22 @@ test('deduplicates message IDs under the per-contact lock', async () => {
   assert.equal(second.duplicate, true);
 });
 
-test('enforces the delivery state machine', async () => {
+test('requires authenticated SMP receipt verification for peer delivery states', async () => {
   const { thread } = setup();
   await thread.append(12, msg());
   assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent'), true);
-  assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'acknowledged'), true);
+  await assert.rejects(thread.updateDelivery(12, 'abcdefghijklmnop', 'acknowledged', { proof: 'untrusted' }), /authenticated SMP delivery receipt/);
+  await assert.rejects(thread.updateDelivery(12, 'abcdefghijklmnop', 'received'), /authenticated SMP delivery receipt/);
   await assert.rejects(thread.updateDelivery(12, 'abcdefghijklmnop', 'queued'), /Invalid message delivery-state/);
+});
+
+test('accepts received and acknowledged only after the injected SMP receipt verifier approves', async () => {
+  const { thread } = setup({ verifyReceipt: async ({ receipt, nextState, messageId }) => receipt.valid === true && receipt.state === nextState && receipt.messageId === messageId });
+  await thread.append(12, msg());
+  await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent');
+  await assert.rejects(thread.updateDelivery(12, 'abcdefghijklmnop', 'received', { valid: false, state: 'received', messageId: 'abcdefghijklmnop' }), /authenticated SMP delivery receipt/);
+  assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'received', { valid: true, state: 'received', messageId: 'abcdefghijklmnop' }), true);
+  assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'acknowledged', { valid: true, state: 'acknowledged', messageId: 'abcdefghijklmnop' }), true);
 });
 
 test('rejects invalid contact, plaintext-like payloads and malformed ciphertext', async () => {
