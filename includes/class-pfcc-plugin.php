@@ -171,6 +171,13 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-agent-adapter-registry',
+			PFCC_URL . 'assets/js/protocol/smp-agent-adapter-registry.js',
+			array( 'pfcc-smp-agent-adapter-contract' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-smp-agent-adapter-contract',
 			PFCC_URL . 'assets/js/protocol/smp-agent-adapter-contract.js',
 			array(),
