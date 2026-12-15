@@ -15,6 +15,7 @@
     const commandBuilder = settings.commandBuilder;
     const responseParser = settings.responseParser;
     const encodeAndEncrypt = settings.encodeAndEncrypt;
+    const ratchetSyncState = settings.ratchetSyncState;
 
     if (!repository || typeof repository.commitRatchetStep !== 'function' ||
         typeof repository.get !== 'function' || typeof repository.put !== 'function') {
@@ -33,6 +34,10 @@
     if (typeof encodeAndEncrypt !== 'function') {
       throw new TypeError('A reviewed SimpleX agent encoder and E2EE ratchet encryptor is required.');
     }
+    if (!ratchetSyncState || typeof ratchetSyncState.canSendApplicationMessage !== 'function' ||
+        !ratchetSyncState.STATES) {
+      throw new TypeError('The SimpleX ratchet synchronization state model is required.');
+    }
 
     async function sendText(contactId, text, context) {
       if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
@@ -45,6 +50,19 @@
 
       const packetId = 'out-' + createId();
       const committed = await repository.commitRatchetStep(contactId, lockManager, async (ratchetState) => {
+        // This check runs inside the same per-contact Web Lock as the ratchet
+        // transaction. A concurrent resynchronization cannot race past it.
+        const syncRecord = await repository.get('session', 'ratchet-sync-' + contactId);
+        const syncState = syncRecord && typeof syncRecord.state === 'string'
+          ? syncRecord.state
+          : (syncRecord && syncRecord.ratchetSyncPending === true
+            ? ratchetSyncState.STATES.STARTED
+            : ratchetSyncState.STATES.OK);
+        if (syncRecord && syncRecord.ratchetSyncPending === true ||
+            !ratchetSyncState.canSendApplicationMessage(syncState)) {
+          throw new Error('Application messages are blocked until SimpleX ratchet resynchronization completes.');
+        }
+
         const encrypted = await encodeAndEncrypt({ contactId, ratchetState, text, context: context || {} });
         if (!encrypted || !Object.prototype.hasOwnProperty.call(encrypted, 'nextState') ||
             !(encrypted.packet instanceof Uint8Array) ||
