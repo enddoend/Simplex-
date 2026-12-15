@@ -302,3 +302,8 @@ The connection runtime also checks the SMP command tag before delegating to the 
 ## SEND cancellation during shutdown
 
 The wire pipeline re-checks its closed state immediately before the transport write inside the queue-gate callback. If shutdown occurs while a SEND is waiting to acquire the queue lock, the correlation manager rejects the pending request and the later gate callback cannot write to the transport. A gate rejection likewise rejects the pending request and leaves the transport untouched. Tests cover both delayed lock acquisition during close and gate failure. The queue lock must still be implemented as a correctly serialized cross-tab lock by the injected lock manager.
+
+
+## Preventing cancelled and timed-out SEND writes
+
+Correlation requests now expose a read-only live `isPending` state. The wire pipeline checks that state immediately before every transport write, including inside the asynchronous queue-gate callback. Therefore a SEND cancelled by its caller, expired by its request timeout, or rejected during shutdown cannot be written later merely because it eventually acquires the queue lock. This does not cancel a lock acquisition already in progress; it ensures the callback cannot write after the associated request has settled.
