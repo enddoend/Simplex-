@@ -145,3 +145,62 @@ test('supplies synchronous verified queue state to the SMP frame SEND gate', asy
   assert.equal(sent.length, 2);
   session.close();
 });
+
+
+test('restores queue security state from the encrypted protocol repository before exposing lookups', async () => {
+  const records = new Map();
+  const repository = {
+    async scan(type) {
+      assert.equal(type, 'queue');
+      return Array.from(records, ([id, value]) => ({ id, value }));
+    },
+    async put(type, id, value) {
+      assert.equal(type, 'queue');
+      records.set(id, structuredClone(value));
+    }
+  };
+  const first = queueStateApi.create({ verifyEvent: async () => true, repository });
+  assert.throws(() => first.getState(id()), /await its ready promise/);
+  await first.ready;
+  await first.applyEvent(event('sender_queue_created', id(), 1));
+  await first.applyEvent(event('sender_queue_secured', id(), 2));
+  assert.equal(first.getState(id()), 'secured');
+
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository });
+  await restored.ready;
+  assert.equal(restored.getState(id()), 'secured');
+  await assert.rejects(restored.applyEvent(event('sender_queue_created', id(), 3)), /cannot replace/);
+});
+
+test('persists a verified queue transition before publishing it to synchronous readers', async () => {
+  let releaseWrite;
+  const writeGate = new Promise(resolve => { releaseWrite = resolve; });
+  let writeStarted = false;
+  const repository = {
+    async scan() { return []; },
+    async put() {
+      writeStarted = true;
+      await writeGate;
+    }
+  };
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository });
+  await state.ready;
+  const pending = state.applyEvent(event('sender_queue_created', id(), 1));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(writeStarted, true);
+  assert.equal(state.getState(id()), null);
+  releaseWrite();
+  await pending;
+  assert.equal(state.getState(id()), 'unsecured');
+});
+
+test('does not publish a queue transition when encrypted persistence fails', async () => {
+  const repository = {
+    async scan() { return []; },
+    async put() { throw new Error('vault write failed'); }
+  };
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository });
+  await state.ready;
+  await assert.rejects(state.applyEvent(event('sender_queue_created', id(), 1)), /vault write failed/);
+  assert.equal(state.getState(id()), null);
+});
