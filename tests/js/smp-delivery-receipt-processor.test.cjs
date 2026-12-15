@@ -198,3 +198,16 @@ test('staged writes cannot be mutated through a previously returned typed-array 
   assert.deepEqual(fresh[0].value.receiptInfo, new Uint8Array([7, 8]));
   assert.equal(fresh[0].value.status, 'acknowledged');
 });
+
+
+test('staged receipt snapshots deep-copy nested outbox packet metadata', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n,
+    agentMessageHash: hash, packet: { headers: { route: new Uint8Array([4, 5]) } }
+  } }]);
+  const prepared = await env.processor.prepare('contact-a', [receipt(11)]);
+  const exposed = prepared.writes;
+  exposed[0].value.packet.headers.route[0] = 99;
+  const fresh = prepared.writes;
+  assert.deepEqual(fresh[0].value.packet.headers.route, new Uint8Array([4, 5]));
+});
