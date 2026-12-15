@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.32.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.33.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -167,3 +167,12 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 `assets/js/protocol/smp-reconnect-policy.js` provides a bounded exponential retry-delay calculator with configurable symmetric jitter, deterministic random injection for tests, and strict input bounds. It is a policy primitive only: it does not automatically reconnect, retry commands, or replay pending messages. A future session supervisor must distinguish safe transport reconnects from commands whose delivery outcome is unknown, and must never blindly replay non-idempotent SMP operations.
 
 **0.32.0 verification boundary:** unit tests cover byte framing, request/response correlation, notification routing, malformed-frame handling, pending-request cleanup and retry-delay calculations. These tests do not demonstrate interoperability with a live SMP relay or end-to-end encrypted chat.
+
+
+## Session supervisor and outbox state (0.33.0)
+
+`assets/js/protocol/smp-session-supervisor.js` adds a guarded session lifecycle: idle, connecting, transport open, handshake, authenticated, degraded, closing, closed and failed. Application code can assert the authenticated state before enabling SMP commands. This is a state guard only; it does not perform TLS, router fingerprint checks, service-signature verification or a cryptographic handshake.
+
+`assets/js/protocol/smp-outbox-state.js` adds explicit delivery states and distinguishes a proven pre-send failure from an ambiguous outcome after a socket write. Ambiguous messages are not automatically retransmitted, avoiding accidental duplicate delivery. The state helper does not persist records itself; callers must atomically persist transitions in the encrypted protocol repository and only mark acknowledgement after validating the matching SMP ACK.
+
+**0.33.0 boundary:** these are tested protocol primitives, not a live connection. The app still does not instantiate the wire pipeline or session supervisor. No real SMP router interoperability or E2EE messaging is claimed.
