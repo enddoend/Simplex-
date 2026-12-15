@@ -69,7 +69,23 @@
             encrypted.packet.byteLength < 1 || encrypted.packet.byteLength > commandBuilder.maxEncryptedMessageBytes) {
           throw new TypeError('Encryptor must return nextState and a bounded encrypted Uint8Array packet.');
         }
-        return { nextState: encrypted.nextState, pending: { id: packetId, packet: encrypted.packet.slice() } };
+        const hasReceiptIdentity = encrypted.agentMessageId !== undefined || encrypted.agentMessageHash !== undefined;
+        if (hasReceiptIdentity && (typeof encrypted.agentMessageId !== 'bigint' ||
+            encrypted.agentMessageId < 0n || encrypted.agentMessageId > 0xffffffffffffffffn ||
+            !(encrypted.agentMessageHash instanceof Uint8Array) || encrypted.agentMessageHash.length !== 32)) {
+          throw new TypeError('Receipt correlation requires an unsigned 64-bit agent message ID and its 32-byte SHA-256 hash.');
+        }
+        return {
+          nextState: encrypted.nextState,
+          pending: {
+            id: packetId,
+            packet: encrypted.packet.slice(),
+            ...(hasReceiptIdentity ? {
+              agentMessageId: encrypted.agentMessageId,
+              agentMessageHash: encrypted.agentMessageHash.slice()
+            } : {})
+          }
+        };
       });
 
       let record = { id: committed.pendingId, status: 'pending', attempts: 0, contactId, createdAt: new Date().toISOString() };
