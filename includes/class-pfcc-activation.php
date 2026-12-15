@@ -23,7 +23,7 @@ final class PFCC_Activation {
 	 *
 	 * @return void
 	 */
-	public static function ensure_vip_chat_page() {
+	public static function ensure_chat_page() {
 		$saved_id = absint( get_option( self::PAGE_OPTION, 0 ) );
 		if ( $saved_id ) {
 			$saved_page = get_post( $saved_id );
@@ -31,7 +31,8 @@ final class PFCC_Activation {
 				$needs_update = (
 					'Chatten' !== $saved_page->post_title ||
 					! has_shortcode( $saved_page->post_content, self::SHORTCODE ) ||
-					'publish' !== $saved_page->post_status
+					'publish' !== $saved_page->post_status ||
+					'chatten' !== $saved_page->post_name
 				);
 				if ( $needs_update ) {
 					$content = $saved_page->post_content;
@@ -44,6 +45,7 @@ final class PFCC_Activation {
 							'post_title'   => 'Chatten',
 							'post_content' => $content,
 							'post_status'  => 'publish',
+							'post_name'    => 'chatten',
 						),
 						true
 					);
@@ -59,11 +61,12 @@ final class PFCC_Activation {
 
 		$existing = get_page_by_path( 'chatten', OBJECT, 'page' );
 		if ( $existing && has_shortcode( $existing->post_content, self::SHORTCODE ) ) {
-			if ( 'publish' !== $existing->post_status ) {
+			if ( 'publish' !== $existing->post_status || 'Chatten' !== $existing->post_title ) {
 				$updated = wp_update_post(
 					array(
 						'ID'          => $existing->ID,
 						'post_title'  => 'Chatten',
+						'post_name'   => 'chatten',
 						'post_status' => 'publish',
 					),
 					true
