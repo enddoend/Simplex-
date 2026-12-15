@@ -18,6 +18,26 @@
     return descriptor.value;
   }
 
+  const REQUIRED_AGENT_METHODS = Object.freeze(['connect', 'disconnect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge']);
+
+  function readAgentIdentity(adapter) {
+    const identity = {
+      protocolFamily: readOwnData(adapter, 'protocolFamily'),
+      transport: readOwnData(adapter, 'transport'),
+      sourceRevision: readOwnData(adapter, 'sourceRevision'),
+      buildId: readOwnData(adapter, 'buildId'),
+      methods: Object.create(null)
+    };
+    REQUIRED_AGENT_METHODS.forEach((name) => {
+      const method = readOwnData(adapter, name);
+      if (typeof method !== 'function') {
+        throw new TypeError('SimpleX Agent method ' + name + ' must be an own function.');
+      }
+      identity.methods[name] = method;
+    });
+    return identity;
+  }
+
   function create(options) {
     if (!options || typeof options !== 'object' ||
         !options.contract || typeof options.contract.createAgentAdapter !== 'function' ||
@@ -37,11 +57,12 @@
       }
       // Read only own data properties before invoking the verifier. This prevents
       // attacker-controlled getters from running during metadata inspection.
+      const initialIdentity = readAgentIdentity(adapter);
       const candidate = Object.freeze({
-        protocolFamily: readOwnData(adapter, 'protocolFamily'),
-        transport: readOwnData(adapter, 'transport'),
-        sourceRevision: readOwnData(adapter, 'sourceRevision'),
-        buildId: readOwnData(adapter, 'buildId')
+        protocolFamily: initialIdentity.protocolFamily,
+        transport: initialIdentity.transport,
+        sourceRevision: initialIdentity.sourceRevision,
+        buildId: initialIdentity.buildId
       });
       if (candidate.protocolFamily !== 'simplex-agent' || candidate.transport !== 'wss' ||
           typeof candidate.sourceRevision !== 'string' ||
@@ -63,15 +84,15 @@
         // The verifier is asynchronous. Re-read the immutable identity fields
         // immediately before wrapping so a mutable adapter cannot swap its
         // claimed revision/build while verification is in flight.
-        const currentIdentity = {
-          protocolFamily: readOwnData(adapter, 'protocolFamily'),
-          transport: readOwnData(adapter, 'transport'),
-          sourceRevision: readOwnData(adapter, 'sourceRevision'),
-          buildId: readOwnData(adapter, 'buildId')
-        };
+        const currentIdentity = readAgentIdentity(adapter);
         for (const key of Object.keys(candidate)) {
           if (currentIdentity[key] !== candidate[key]) {
             throw new Error('SimpleX Agent identity changed during provenance verification.');
+          }
+        }
+        for (const name of REQUIRED_AGENT_METHODS) {
+          if (currentIdentity.methods[name] !== initialIdentity.methods[name]) {
+            throw new Error('SimpleX Agent method set changed during provenance verification.');
           }
         }
         const wrapped = options.contract.createAgentAdapter(adapter);
