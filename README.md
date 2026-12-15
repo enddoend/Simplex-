@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.30.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.32.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -156,3 +156,14 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 ## SMP keepalive manager (0.31.0)
 
 `assets/js/protocol/smp-keepalive.js` is an injectable keepalive scheduler. It sends one PING at a time through a caller-supplied function, applies a bounded PONG timeout, retries after transient failures, resets the miss count after success, and stops after a configurable consecutive-failure threshold. Timers are injectable for deterministic tests and are cleared on stop. The module is registered as a dashboard dependency but is not started by the UI and is not connected to a live SMP session. The caller's `sendPing` promise must resolve only after the matching PONG has been validated by the SMP response/correlation layer; a mere successful WebSocket write is not a PONG.
+
+
+## SMP wire pipeline (0.32.0)
+
+`assets/js/protocol/smp-wire-pipeline.js` composes the existing fixed-block codec, transmission-envelope codec, correlation manager and response dispatcher. It can frame a caller-supplied command into one SMP transmission/block, send it through an injected transport, route correlated responses back to the waiting request, and deliver empty-correlation notifications separately. Malformed frames are rejected and reported without taking down the caller. Closing the pipeline rejects pending requests and closes the transport. The module is registered as a browser asset, but the dashboard does not instantiate it. It does not create the SMP client hello, authenticate a router, validate certificate fingerprints or service signatures, construct command authorization, parse command-specific response payloads, or encrypt chat messages. It MUST only be connected after a separately verified authenticated SMP session exists; the current code does not yet provide that session.
+
+## Reconnect backoff policy (0.32.0)
+
+`assets/js/protocol/smp-reconnect-policy.js` provides a bounded exponential retry-delay calculator with configurable symmetric jitter, deterministic random injection for tests, and strict input bounds. It is a policy primitive only: it does not automatically reconnect, retry commands, or replay pending messages. A future session supervisor must distinguish safe transport reconnects from commands whose delivery outcome is unknown, and must never blindly replay non-idempotent SMP operations.
+
+**0.32.0 verification boundary:** unit tests cover byte framing, request/response correlation, notification routing, malformed-frame handling, pending-request cleanup and retry-delay calculations. These tests do not demonstrate interoperability with a live SMP relay or end-to-end encrypted chat.
