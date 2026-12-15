@@ -51,8 +51,8 @@
           throw new TypeError('Delivery receipt must contain an unsigned 64-bit agent message ID.');
         }
         const messageHash = bytesOf(receipt.messageHash, 'Receipt message hash').slice();
-        if (messageHash.length < 1 || messageHash.length > 255) {
-          throw new RangeError('Receipt message hash must contain 1 to 255 bytes.');
+        if (messageHash.length !== 32) {
+          throw new RangeError('Receipt message hash must be exactly 32 bytes (SHA-256).');
         }
         const receiptInfo = bytesOf(receipt.receiptInfo, 'Receipt info').slice();
         const key = receipt.agentMessageId.toString();
