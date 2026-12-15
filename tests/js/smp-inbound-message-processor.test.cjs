@@ -126,3 +126,53 @@ test('rejects EREADY when no pending synchronization exists', async () => {
   });
   await assert.rejects(instance.process({ contactId: 'contact-no-sync', messageId }), /only valid while/);
 });
+
+
+test('routes authenticated A_RCVD receipts through the receipt processor under the existing contact lock', async () => {
+  const messageId = new Uint8Array(24).fill(6);
+  const receipts = [{ agentMessageId: 4n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }];
+  const deliveryReceipts = { type: 'delivery_receipts', messageId: 1n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts };
+  let captured = null;
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+        return createStep({}, {
+          messageId: '06'.repeat(24), queueId: '44'.repeat(16), ciphertext: new Uint8Array([1])
+        }, chainState, null);
+      }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain: { validateAndHash: async () => ({ nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' }) },
+    eReadyValidator,
+    deliveryReceiptProcessor: {
+      async process(contactId, inputReceipts, options) {
+        captured = { contactId, inputReceipts, options };
+        return { acknowledged: [4n] };
+      }
+    },
+    decryptAndValidate: async () => ({
+      nextState: {}, message: { type: 'control', body: 'delivery_receipts' }, agentMessage: deliveryReceipts
+    })
+  });
+  await instance.process({ contactId: 'contact-receipts', messageId });
+  assert.equal(captured.contactId, 'contact-receipts');
+  assert.equal(captured.inputReceipts, receipts);
+  assert.deepEqual(captured.options, { lockHeld: true });
+});
+
+test('fails closed if authenticated A_RCVD is received without receipt processor', async () => {
+  const messageId = new Uint8Array(24).fill(5);
+  const deliveryReceipts = { type: 'delivery_receipts', messageId: 1n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts: [] };
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
+        return createStep({}, { messageId: '05'.repeat(24), queueId: '55'.repeat(16), ciphertext: new Uint8Array([1]) }, chainState, null);
+      }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    decryptAndValidate: async () => ({ nextState: {}, message: { type: 'control' }, agentMessage: deliveryReceipts })
+  });
+  await assert.rejects(instance.process({ contactId: 'contact-receipts', messageId }), /receipt processor is required/);
+});
