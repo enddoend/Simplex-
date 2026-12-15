@@ -77,6 +77,21 @@
     function sendRequest(command, fields) {
       if (stopped) throw new Error('SMP connection runtime is closed.');
       settings.session.assertAuthenticated();
+      if (!(command instanceof Uint8Array) || command.byteLength < 1) {
+        throw new TypeError('SMP command must be non-empty binary data.');
+      }
+      let tagEnd = command.indexOf(0x20);
+      if (tagEnd < 0) tagEnd = command.byteLength;
+      let tag = '';
+      for (let index = 0; index < tagEnd; index += 1) {
+        const byte = command[index];
+        if (byte < 0x41 || byte > 0x5a) throw new TypeError('SMP command tag must use uppercase ASCII.');
+        tag += String.fromCharCode(byte);
+      }
+      if (tag === 'SEND' && (!settings.queueSendGate ||
+          typeof settings.queueSendGate.run !== 'function')) {
+        throw new Error('SMP SEND is disabled until an atomic cross-tab queue SEND gate is configured.');
+      }
       return pipeline.sendRequest(command, fields);
     }
 
