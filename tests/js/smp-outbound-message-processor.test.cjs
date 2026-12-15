@@ -36,14 +36,17 @@ function setup(sendRequest, syncRecord) {
   };
 }
 
-test('persists encrypted packet before transmission and records SMP OK response', async () => {
+test('persists encrypted packet before transmission and records router acceptance, not recipient delivery', async () => {
   let requestCalled = false;
   const env = setup(() => { requestCalled = true; return { promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }; });
   const result = await env.processor.sendText('contact_1', 'hello');
   assert.equal(requestCalled, true);
-  assert.equal(result.status, 'acknowledged');
+  assert.equal(result.status, 'accepted_by_smp');
   assert.equal(env.getEncryptCalls(), 1);
-  assert.equal(Array.from(env.records.values())[0].status, 'acknowledged');
+  const pending = Array.from(env.records.values())[0];
+  assert.equal(pending.status, 'awaiting_ack');
+  assert.equal(Outbox.mayTransmit({ id: 'pending', status: pending.status }), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(pending, 'acknowledgedAt'), false);
 });
 
 test('blocks application sends while a ratchet resynchronization is pending', async () => {
@@ -70,7 +73,8 @@ test('allows sends when no synchronization is pending or required', async () => 
     version: 1, ratchetSyncPending: false, state: RatchetSync.STATES.OK
   });
   const result = await env.processor.sendText('contact_1', 'hello');
-  assert.equal(result.status, 'acknowledged');
+  assert.equal(result.status, 'accepted_by_smp');
+  assert.equal(Array.from(env.records.values())[0].status, 'awaiting_ack');
 });
 
 test('marks lost response unknown and refuses automatic retransmission', async () => {
