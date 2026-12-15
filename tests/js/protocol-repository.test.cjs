@@ -793,3 +793,40 @@ test('rejects unverified additional inbound records before any ratchet commit', 
   ), /Only verified outbox receipt updates/);
   assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 4);
 });
+
+test('rejects receipt updates that invent an outbox record or change its immutable identity', async () => {
+  const routerId = 'e5'.repeat(24), queueId = 'f6'.repeat(16), contactId = 'contact-receipt-binding';
+  const setupRepository = async () => {
+    const repository = new ProtocolRepository({ store: makeStore() });
+    await repository.putMany([
+      { type: 'ratchet', id: contactId, value: { receiveCounter: 0 } },
+      { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+      { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([1]) } },
+      { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } },
+      { type: 'pending', id: 'out-bound', value: { contactId, status: 'awaiting_ack', agentMessageId: 8n, agentMessageHash: new Uint8Array(32).fill(8) } }
+    ]);
+    return repository;
+  };
+  const lock = { run: async (_id, operation) => operation() };
+  const makeStep = (id, agentMessageId, hash) => async () => ({
+    nextState: { receiveCounter: 1 }, message: { type: 'control' },
+    chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
+    additionalRecords: [{ type: 'pending', id, value: {
+      contactId, status: 'acknowledged', receiptVerified: true,
+      agentMessageId, agentMessageHash: hash, receiptInfo: new Uint8Array([1])
+    } }]
+  });
+  let repository = await setupRepository();
+  await assert.rejects(repository.commitInboundRatchetStep(contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    makeStep('out-invented', 8n, new Uint8Array(32).fill(8))
+  ), /does not match an existing eligible outbox record/);
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 0);
+
+  repository = await setupRepository();
+  await assert.rejects(repository.commitInboundRatchetStep(contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    makeStep('out-bound', 8n, new Uint8Array(32).fill(9))
+  ), /does not match an existing eligible outbox record/);
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 0);
+});
