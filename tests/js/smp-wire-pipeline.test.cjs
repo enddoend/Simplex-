@@ -22,7 +22,7 @@ function setup(extra) {
   return { pipeline, manager, sent, get closed() { return closed; } };
 }
 
-test('encodes a request through transmission and fixed SMP block layers', () => {
+test('encodes a request through transmission and fixed SMP block layers', async () => {
   const ctx = setup();
   const request = ctx.pipeline.sendRequest(new TextEncoder().encode('PING'));
   assert.equal(ctx.sent.length, 1);
@@ -32,6 +32,7 @@ test('encodes a request through transmission and fixed SMP block layers', () => 
   assert.equal(new TextDecoder().decode(decoded.command), 'PING');
   assert.equal(decoded.correlationId.byteLength, 24);
   request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
   ctx.pipeline.close();
 });
 
