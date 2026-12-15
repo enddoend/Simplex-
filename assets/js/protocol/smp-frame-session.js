@@ -55,7 +55,11 @@
     const setReceiver = ownMethod(transport, 'setReceiver');
     const closeTransport = ownMethod(transport, 'close');
     const correlation = correlationApi.create(ownData(options, 'correlationOptions', {}));
-    const getQueueSecurityState = ownData(options, 'getQueueSecurityState', null);\n    if (getQueueSecurityState !== null && typeof getQueueSecurityState !== 'function') {\n      throw new TypeError('getQueueSecurityState must be a trusted synchronous function.');\n    }\n    const serviceAuth = ownData(options, 'serviceAuth', false);
+    const getQueueSecurityState = ownData(options, 'getQueueSecurityState', null);
+    if (getQueueSecurityState !== null && typeof getQueueSecurityState !== 'function') {
+      throw new TypeError('getQueueSecurityState must be a trusted synchronous function.');
+    }
+    const serviceAuth = ownData(options, 'serviceAuth', false);
     if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth must be a boolean.');
     const onResponsesValue = ownData(options, 'onResponses', null);
     const onResponses = typeof onResponsesValue === 'function' ? onResponsesValue : function () {};
@@ -131,7 +135,18 @@
         transmissions.forEach((transmission) => {
           const commandBytes = ownData(transmission, 'command');
           const decodedCommand = tagCodec.decodeCommand(commandBytes);
-          let queueSecurityState;\n          if (decodedCommand.tag === 'SEND') {\n            if (!getQueueSecurityState) {\n              throw new TypeError('SMP SEND is disabled until a trusted Agent queue-state resolver is configured.');\n            }\n            const queueId = ownData(transmission, 'entityId');\n            if (!(queueId instanceof Uint8Array)) {\n              throw new TypeError('SMP SEND requires a sender queue ID.');\n            }\n            queueSecurityState = getQueueSecurityState(queueId.slice());\n          }\n          commandPolicy.validate(decodedCommand, transmission, queueSecurityState);
+          let queueSecurityState;
+          if (decodedCommand.tag === 'SEND') {
+            if (!getQueueSecurityState) {
+              throw new TypeError('SMP SEND is disabled until a trusted Agent queue-state resolver is configured.');
+            }
+            const queueId = ownData(transmission, 'entityId');
+            if (!(queueId instanceof Uint8Array)) {
+              throw new TypeError('SMP SEND requires a sender queue ID.');
+            }
+            queueSecurityState = getQueueSecurityState(queueId.slice());
+          }
+          commandPolicy.validate(decodedCommand, transmission, queueSecurityState);
           if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND' || decodedCommand.tag === 'KEY' || decodedCommand.tag === 'SKEY' || decodedCommand.tag === 'RKEY' || decodedCommand.tag === 'NKEY' || decodedCommand.tag === 'NEW' || decodedCommand.tag === 'LSET') {
             argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
           }
