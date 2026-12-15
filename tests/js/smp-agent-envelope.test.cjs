@@ -32,11 +32,10 @@ test('rejects truncated and malformed invitation links', () => {
 test('parses confirmation envelope flags without decrypting ratchet data', () => {
   const noPq = codec.parse(prefix('C', [0x30, 44]));
   assert.equal(noPq.pqEnabled, false);
-  assert.deepEqual(Array.from(noPq.encryptedConnectionInfo), [44]);
+  assert.deepEqual(Array.from(noPq.confirmationData), [44]);
   const pq = codec.parse(prefix('C', [0x31, 10, 11, 12, 99]));
   assert.equal(pq.pqEnabled, true);
-  assert.deepEqual(Array.from(pq.ratchetParameters), [10, 11, 12]);
-  assert.deepEqual(Array.from(pq.encryptedConnectionInfo), [99]);
+  assert.deepEqual(Array.from(pq.confirmationData), [10, 11, 12, 99]);
 });
 
 test('parses ratchet-key payload as opaque binary and rejects empty payload', () => {
