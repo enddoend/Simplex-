@@ -216,3 +216,36 @@ test('concurrent close calls await one underlying VaultStore shutdown', async ()
   assert.equal(await second, true);
   assert.equal(closeCalls, 1);
 });
+
+
+test('close drains in-flight vault operations before zeroizing the session', async () => {
+  let releaseRead;
+  let closeCalls = 0;
+  const sessionStore = {
+    get() {
+      return new Promise((resolve) => { releaseRead = () => resolve({ state: 'read-complete' }); });
+    },
+    async put() {},
+    async putMany() {},
+    async list() { return []; },
+    async delete() {},
+    async close() { closeCalls += 1; }
+  };
+  const bridge = bridgeApi.create({
+    sessionStore,
+    async withLock(name, operation) { return operation(); },
+    closeSession: () => sessionStore.close()
+  });
+
+  const read = bridge.get('agent', 'state');
+  await Promise.resolve();
+  const closing = bridge.close();
+  assert.equal(bridge.isActive(), false);
+  assert.equal(closeCalls, 0);
+  await assert.rejects(bridge.get('agent', 'another'), /locked/);
+
+  releaseRead();
+  assert.deepEqual(await read, { state: 'read-complete' });
+  assert.equal(await closing, true);
+  assert.equal(closeCalls, 1);
+});
