@@ -6,7 +6,7 @@ const codec = require('../../assets/js/protocol/smp-agent-message-codec.js');
 test('accepts the expected sequential ID and exact previous hash', () => {
   const result = chain.validate(
     { messageId: 8n, previousHash: new Uint8Array(32).fill(1) },
-    { nextMessageId: 8n, previousHash: new Uint8Array([1, 2, 3]) }
+    { nextMessageId: 8n, previousHash: new Uint8Array(32).fill(1) }
   );
   assert.equal(result.accepted, true);
   assert.equal(result.nextMessageId, 9n);
