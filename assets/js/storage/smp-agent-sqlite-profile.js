@@ -154,8 +154,93 @@
     });
   }
 
+  async function verifyRuntime(profile, adapter) {
+    plain(profile, 'Validated SQLite runtime profile');
+    if (own(profile, 'contract', 'Validated profile contract') !== CONTRACT ||
+        own(profile, 'assurance', 'Validated profile assurance') !== 'runtime-profile-claims-not-independently-verified') {
+      throw new TypeError('A validated SQLite runtime profile is required.');
+    }
+    plain(adapter, 'SQLite runtime inspector');
+    const inspectDescriptor = Object.getOwnPropertyDescriptor(adapter, 'inspect');
+    if (!inspectDescriptor || !Object.prototype.hasOwnProperty.call(inspectDescriptor, 'value') ||
+        typeof inspectDescriptor.value !== 'function') {
+      throw new TypeError('SQLite runtime inspector must expose an own inspect data method.');
+    }
+    const inspect = inspectDescriptor.value;
+    const pending = inspect.call(adapter);
+    if (!(pending instanceof Promise)) {
+      throw new TypeError('SQLite runtime inspector must return a native Promise.');
+    }
+    const observed = plain(await pending, 'SQLite runtime observations');
+    const expectedKeys = ['sqliteVersion', 'cipherVersion', 'vfsName', 'pragmas', 'compileOptions', 'customFunctions'];
+    exactKeys(observed, expectedKeys, 'SQLite runtime observations');
+
+    const sqliteVersion = string(own(observed, 'sqliteVersion', 'Observed SQLite version'), 'Observed SQLite version', /^3\\.[0-9]{1,3}\\.[0-9]{1,3}$/);
+    const cipherVersion = string(own(observed, 'cipherVersion', 'Observed SQLCipher version'), 'Observed SQLCipher version');
+    const vfsName = string(own(observed, 'vfsName', 'Observed SQLite VFS name'), 'Observed SQLite VFS name', /^[A-Za-z0-9._-]{1,64}$/);
+    if (sqliteVersion !== own(profile, 'sqliteVersion', 'Profile SQLite version')) {
+      throw new TypeError('Live SQLite version does not match the admitted profile.');
+    }
+    if (cipherVersion !== own(profile, 'cipherVersion', 'Profile SQLCipher version')) {
+      throw new TypeError('Live SQLCipher version does not match the admitted profile.');
+    }
+    if (vfsName !== own(profile, 'vfsName', 'Profile VFS name')) {
+      throw new TypeError('Live SQLite VFS does not match the admitted profile.');
+    }
+
+    const pragmas = plain(own(observed, 'pragmas', 'Observed SQLite pragmas'), 'Observed SQLite pragmas');
+    exactKeys(pragmas, Object.keys(REQUIRED_PRAGMAS), 'Observed SQLite pragmas');
+    Object.keys(REQUIRED_PRAGMAS).forEach((name) => {
+      if (own(pragmas, name, 'Observed SQLite pragma ' + name) !== REQUIRED_PRAGMAS[name]) {
+        throw new TypeError('Live SQLite pragma does not match the SimpleX Agent requirement: ' + name);
+      }
+    });
+
+    const options = denseArray(own(observed, 'compileOptions', 'Observed SQLite compile options'), 'Observed SQLite compile options');
+    const optionSet = new Set();
+    options.forEach((item) => {
+      const option = string(item, 'Observed SQLite compile option');
+      if (optionSet.has(option)) throw new TypeError('Duplicate observed SQLite compile option: ' + option);
+      optionSet.add(option);
+    });
+    if (!optionSet.has('SQLITE_HAS_CODEC')) {
+      throw new TypeError('Live SQLite runtime does not report SQLCipher codec support.');
+    }
+
+    const functions = denseArray(own(observed, 'customFunctions', 'Observed SQLite custom functions'), 'Observed SQLite custom functions');
+    const functionSet = new Set();
+    functions.forEach((item) => {
+      plain(item, 'Observed SQLite function descriptor');
+      exactKeys(item, ['name', 'arity'], 'Observed SQLite function descriptor');
+      const name = string(own(item, 'name', 'Observed SQLite function name'), 'Observed SQLite function name');
+      const arity = own(item, 'arity', 'Observed SQLite function arity');
+      if (!Number.isInteger(arity) || arity < -1 || arity > 127) {
+        throw new TypeError('Observed SQLite function arity is invalid.');
+      }
+      const key = name + '/' + arity;
+      if (functionSet.has(key)) throw new TypeError('Duplicate observed SQLite function: ' + key);
+      functionSet.add(key);
+    });
+    if (!functionSet.has('simplex_xor_md5_combine/2')) {
+      throw new TypeError('Live SQLite runtime is missing simplex_xor_md5_combine/2.');
+    }
+
+    return Object.freeze({
+      verified: true,
+      upstreamRevision: own(profile, 'upstreamRevision', 'Profile upstream revision'),
+      sqliteVersion,
+      cipherVersion,
+      vfsName,
+      pragmas: Object.freeze(Object.assign(Object.create(null), pragmas)),
+      compileOptions: Object.freeze(Array.from(optionSet)),
+      customFunctions: Object.freeze(Array.from(functionSet)),
+      assurance: 'adapter-reported-runtime-observations-not-independent-cryptographic-proof'
+    });
+  }
+
   return Object.freeze({
     create,
+    verifyRuntime,
     contract: CONTRACT,
     requiredPragmas: REQUIRED_PRAGMAS,
     requiredCapabilities: REQUIRED_CAPABILITIES
