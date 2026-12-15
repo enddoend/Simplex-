@@ -1,0 +1,12 @@
+{
+  "name": "simplex-wordpress-chat",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Experimental browser-side SimpleX integration scaffolding for a WordPress E2EE chat plugin.",
+  "scripts": {
+    "test": "node --test tests/js/*.test.cjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
