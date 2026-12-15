@@ -67,11 +67,13 @@
         reserve(input.byteLength);
         return input.slice(0);
       }
-      if (ArrayBuffer.isView(input)) {
+      if (input instanceof DataView) {
         reserve(input.byteLength);
         const buffer = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
-        if (input instanceof DataView) return new DataView(buffer);
-        return new input.constructor(buffer);
+        return new DataView(buffer);
+      }
+      if (ArrayBuffer.isView(input)) {
+        throw new TypeError('Receipt metadata supports only Uint8Array and DataView binary values.');
       }
       const isArray = Array.isArray(input);
       if (!isArray) {
