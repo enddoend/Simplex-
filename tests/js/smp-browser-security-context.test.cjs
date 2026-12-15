@@ -120,3 +120,40 @@ test('fails closed when Web Crypto is unavailable', () => {
   assert.throws(() => api.create(f.options), /Web Crypto is required/);
   assert.deepEqual(f.calls, []);
 });
+
+
+test('close waits for queue-state initialization before locking the encrypted vault', async () => {
+  let finishInitialization;
+  const f = fixture();
+  f.options.queueStateApi.create = () => ({
+    ready: new Promise((resolve) => { finishInitialization = resolve; })
+  });
+  const context = api.create(f.options);
+  let closed = false;
+  const closing = context.close().then(() => { closed = true; });
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(closed, false);
+  assert.equal(f.calls.includes('repository.lock'), false);
+  finishInitialization();
+  await closing;
+  assert.equal(closed, true);
+  assert.equal(f.calls.filter((call) => call === 'repository.lock').length, 1);
+});
+
+test('close waits for a rejected queue-state initializer before locking the encrypted vault', async () => {
+  let rejectInitialization;
+  const f = fixture();
+  f.options.queueStateApi.create = () => ({
+    ready: new Promise((resolve, reject) => { rejectInitialization = reject; })
+  });
+  const context = api.create(f.options);
+  const closing = context.close();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(f.calls.includes('repository.lock'), false);
+  rejectInitialization(new Error('recovery failed'));
+  await closing;
+  assert.equal(f.calls.filter((call) => call === 'repository.lock').length, 1);
+  await assert.rejects(context.ready, /recovery failed/);
+});
