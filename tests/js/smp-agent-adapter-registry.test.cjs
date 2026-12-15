@@ -55,6 +55,21 @@ test('rejects adapter identity changes while asynchronous provenance verificatio
   assert.equal(value.getAgent(), null);
 });
 
+test('rejects adapter method substitution while asynchronous provenance verification is pending', async () => {
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const implementation = adapter();
+  const originalSend = implementation.sendEncrypted;
+  const value = registry(() => wait);
+  const pending = value.register(implementation, {});
+  implementation.sendEncrypted = function () { throw new Error('substituted implementation'); };
+  release(true);
+  await assert.rejects(pending, /method set changed during provenance verification/);
+  assert.equal(value.getState(), 'empty');
+  assert.equal(value.getAgent(), null);
+  implementation.sendEncrypted = originalSend;
+});
+
 test('fails closed when provenance verification rejects or returns a non-true value', async () => {
   const denied = registry(async () => false);
   await assert.rejects(denied.register(adapter(), {}), /provenance verification failed/);
