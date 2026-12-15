@@ -509,3 +509,23 @@
 		transition-duration: .01ms !important;
 	}
 }
+
+
+/* Compact mobile layout refinements for the existing VIP CHAT workspace. */
+@media (max-width: 520px) {
+	.pfcc-app {
+		width: 100%;
+		margin: 0;
+		padding: max(.75rem, env(safe-area-inset-top)) max(.75rem, env(safe-area-inset-right)) max(.75rem, env(safe-area-inset-bottom)) max(.75rem);
+		border-right: 0;
+		border-left: 0;
+		border-radius: 0;
+	}
+	.pfcc-header h1 { font-size: clamp(1.45rem, 7vw, 2rem); }
+	.pfcc-stat-grid,
+	.pfcc-creator-grid { gap: .65rem; }
+	.pfcc-card { border-radius: 13px; }
+	.pfcc-notice { padding: .85rem; }
+	.pfcc-device-row { display: grid; grid-template-columns: minmax(0, 1fr); }
+	.pfcc-app :is(input, textarea, select, button, a) { max-width: 100%; }
+}
