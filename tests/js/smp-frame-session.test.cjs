@@ -141,9 +141,10 @@ test('correlates router responses with registered request IDs and entity IDs', (
     entityId: bytes('queue')
   });
   session.send([{
+    authorization: bytes('signed'),
     correlationId,
     entityId: bytes('queue'),
-    command: bytes('PING')
+    command: bytes('SUB')
   }]);
   fake.deliver(frameCodec.encodeBlock([{
     correlationId,
@@ -171,4 +172,45 @@ test('fails closed when a correlated response has the wrong expected tag', () =>
     correlationId: new Uint8Array(24).fill(46),
     expectedTags: ['OK']
   }), /not open/);
+});
+
+
+test('enforces SMP command authorization and queue identity before writing a block', () => {
+  const cases = [
+    { command: bytes('PING'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('SUB'), authorization: bytes(), entityId: bytes('queue-id-123456') },
+    { command: bytes('GET'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('NEW'), authorization: bytes('sig'), entityId: bytes('queue-id-123456') },
+    { command: bytes('SKEY'), authorization: bytes('sig'), entityId: bytes() }
+  ];
+  for (const transmission of cases) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    assert.equal(session.getState(), 'open');
+    session.close();
+  }
+});
+
+test('accepts PING without authorization or queue ID and rejects unknown outbound commands', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{ command: bytes('PING') }]);
+  assert.equal(fake.sent.length, 1);
+  assert.throws(() => session.send([{ command: bytes('MADEUP') }]), /Unknown SMP command tag/);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+test('accepts an authorized recipient SUB with a bounded queue ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(7),
+    command: bytes('SUB')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
 });
