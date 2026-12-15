@@ -172,16 +172,24 @@
         if (!storedMessage || !ledger || ledger.version !== 1) {
           throw new Error('Inbound ciphertext or delivery ledger is missing; refusing ratchet update.');
         }
+        if (!(storedMessage.ciphertext instanceof Uint8Array) ||
+            typeof storedMessage.queueId !== 'string' ||
+            typeof storedMessage.messageId !== 'string') {
+          throw new Error('Stored inbound router ciphertext metadata is invalid.');
+        }
+        if (!/^[a-f0-9]{48}$/.test(storedMessage.messageId) ||
+            !/^[a-f0-9]{32,48}$/.test(storedMessage.queueId) ||
+            ledger.messageId !== storedMessage.messageId ||
+            ledger.queueId !== storedMessage.queueId ||
+            delivery.messageRecordId !== 'msg-' + storedMessage.messageId ||
+            delivery.ledgerRecordId !== 'ack-' + storedMessage.messageId) {
+          throw new Error('Inbound ciphertext and ACK ledger do not identify the same queue delivery.');
+        }
         if (ledger.status === 'processed') {
           return { status: 'duplicate', messageRecordId: delivery.messageRecordId };
         }
         if (ledger.status !== 'acknowledged') {
           throw new Error('Inbound delivery must be durably acknowledged before ratchet processing.');
-        }
-        if (!(storedMessage.ciphertext instanceof Uint8Array) ||
-            typeof storedMessage.queueId !== 'string' ||
-            typeof storedMessage.messageId !== 'string') {
-          throw new Error('Stored inbound router ciphertext metadata is invalid.');
         }
 
         // The injected factory must perform router-layer decryption, authenticated
