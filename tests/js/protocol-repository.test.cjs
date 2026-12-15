@@ -270,3 +270,26 @@ test('rejects malformed inbound step results without partial state writes', asyn
   assert.equal(await repository.get('ratchet', 'contact-invalid'), null);
   assert.equal((await repository.get('session', 'ack-111111111111111111111111111111111111111111111111')).status, 'acknowledged');
 });
+
+
+test('rejects a ledger bound to another recipient queue before ratchet processing', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  await repository.putMany([
+    { type: 'received', id: 'msg-999999999999999999999999999999999999999999999999', value: {
+      messageId: '999999999999999999999999999999999999999999999999', queueId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ciphertext: new Uint8Array([4, 5, 6])
+    } },
+    { type: 'session', id: 'ack-999999999999999999999999999999999999999999999999', value: {
+      version: 1, status: 'acknowledged', messageId: '999999999999999999999999999999999999999999999999', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb'
+    } }
+  ]);
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  let called = false;
+  await assert.rejects(repository.commitInboundRatchetStep(
+    'contact-queue-mismatch',
+    lockManager,
+    { messageRecordId: 'msg-999999999999999999999999999999999999999999999999', ledgerRecordId: 'ack-999999999999999999999999999999999999999999999999' },
+    async () => { called = true; return { nextState: {}, message: { body: 'never' } }; }
+  ), /same queue delivery/);
+  assert.equal(called, false);
+  assert.equal(await repository.get('ratchet', 'contact-queue-mismatch'), null);
+});
