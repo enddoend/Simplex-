@@ -27,7 +27,7 @@ test('decodes ACK message ID using SMP shortString length prefix', () => {
 });
 
 test('rejects empty, truncated and trailing ACK message IDs', () => {
-  assert.throws(() => codec.decode(decoded('ACK', bytes(0))), /length is invalid/);
+  assert.throws(() => codec.decode(decoded('ACK', bytes(0))), /requires a length-prefixed/);
   assert.throws(() => codec.decode(decoded('ACK', bytes(3, 1, 2))), /truncated/);
   assert.throws(() => codec.decode(decoded('ACK', bytes(1, 1, 2))), /truncated/);
   assert.throws(() => codec.decode(decoded('ACK', bytes())), /requires a length-prefixed/);
