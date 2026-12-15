@@ -162,7 +162,7 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
 
 test('fails closed if authenticated A_RCVD is received without receipt processor', async () => {
   const messageId = new Uint8Array(24).fill(5);
-  const deliveryReceipts = { type: 'delivery_receipts', messageId: 0n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts: [] };
+  const deliveryReceipts = { type: 'delivery_receipts', messageId: 0n, previousHash: new Uint8Array(0), serializedMessage: codec.encodeHeader(0n, new Uint8Array(0), new Uint8Array([0x56, 0])), receipts: [] };
   const instance = processor.create({
     repository: {
       async commitInboundRatchetStep(_contactId, _lockManager, _delivery, createStep) {
