@@ -42,9 +42,9 @@ test('supports the optional service signature only when explicitly selected', ()
     correlationId: new Uint8Array(24).fill(3),
     entityId: bytes('entity'),
     command: bytes('OK')
-  });
+  }, { serviceAuth: true });
   assert.throws(() => codec.decode(frame));
-  const decoded = codec.decode(frame, { serviceSig: true });
+  const decoded = codec.decode(frame, { serviceAuth: true });
   assert.deepEqual(decoded.serviceSig, bytes('signature'));
   assert.deepEqual(decoded.command, bytes('OK'));
 });
@@ -119,4 +119,16 @@ test('rejects accessor-backed service signature options without invoking getters
   });
   assert.throws(() => codec.decode(codec.encode({ command: bytes('PING') }), options), /accessor properties/);
   assert.equal(invoked, false);
+});
+
+test('encodes the empty optional service-signature shortString for authenticated service sessions', () => {
+  const frame = codec.encode({
+    authorization: bytes('auth'),
+    correlationId: new Uint8Array(24),
+    entityId: bytes('service'),
+    command: bytes('SUBS')
+  }, { serviceAuth: true });
+  const decoded = codec.decode(frame, { serviceAuth: true });
+  assert.equal(decoded.serviceSig, null);
+  assert.deepEqual(decoded.command, bytes('SUBS'));
 });
