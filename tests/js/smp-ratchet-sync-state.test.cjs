@@ -157,3 +157,34 @@ test('maps official SimpleX agent crypto errors to recoverable or required sync 
   }
   assert.throws(() => sync.stateForCryptoError('UNKNOWN'), /Unsupported/);
 });
+
+
+test('moves RSAgreed to RSRequired when a received ratchet key answers an earlier key', () => {
+  const result = sync.transition(S.AGREED, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true
+  });
+  assert.equal(result.state, S.REQUIRED);
+  assert.equal(sync.canSendApplicationMessage(result.state), false);
+});
+
+test('keeps RSAgreed when a received ratchet key has no answered-key hash', () => {
+  const result = sync.transition(S.AGREED, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: false
+  });
+  assert.equal(result.state, S.AGREED);
+});
+
+test('rejects malformed answered-key hash indicators without reading accessors', () => {
+  let invoked = false;
+  const event = { type: 'ratchet_key_received', authenticated: true };
+  Object.defineProperty(event, 'answeredKeyHashPresent', {
+    enumerable: true,
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => sync.transition(S.AGREED, event), /own boolean data property/);
+  assert.equal(invoked, false);
+});
