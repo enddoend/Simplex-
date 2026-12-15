@@ -5,19 +5,21 @@ const kem = require('../../assets/js/protocol/smp-pqdr-kem-state.js');
 const key = new Uint8Array(1158).fill(0x31);
 const ciphertext = new Uint8Array(1039).fill(0x41);
 const base = { maxVersion: 3, dhPublicKey: new Uint8Array([0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00, ...new Uint8Array(56).fill(0x44)]), prevMsgCount: 0, msgCount: 1 };
+const applyInbound = (state, header, context = { dhRatchet: true }) => kem.applyInbound(state, header, context);
+
 const none = { ...base, kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
 const proposed = { ...base, kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
 const accepted = { ...base, kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
 
 test('classical sessions remain classical when no KEM is present', () => {
-  const result = kem.applyInbound(kem.createState({ pqEnabled: true }), none);
+  const result = applyInbound(kem.createState({ pqEnabled: true }), none);
   assert.equal(result.action, 'continue_classical_ratchet');
   assert.equal(result.state.mode, kem.MODE.DISABLED);
   assert.equal(result.requiresKEM, false);
 });
 
 test('a valid proposal enters awaiting-peer state and requests encapsulation', () => {
-  const result = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed);
+  const result = applyInbound(kem.createState({ pqEnabled: true }), proposed);
   assert.equal(result.action, 'encapsulate_and_reply_accepted');
   assert.equal(result.state.mode, kem.MODE.AWAITING_PEER);
   assert.equal(result.state.hasPendingKemPrivateKey, true);
@@ -27,7 +29,7 @@ test('a valid proposal enters awaiting-peer state and requests encapsulation', (
 
 test('accepted KEM requires pending local private key and advances to active state', () => {
   const initial = kem.createState({ mode: kem.MODE.AWAITING_PEER, hasPendingKemPrivateKey: true });
-  const result = kem.applyInbound(initial, accepted);
+  const result = applyInbound(initial, accepted);
   assert.equal(result.action, 'decapsulate_then_advance_hybrid_ratchet');
   assert.equal(result.state.mode, kem.MODE.ACTIVE);
   assert.deepEqual(result.ciphertext, ciphertext);
@@ -35,12 +37,12 @@ test('accepted KEM requires pending local private key and advances to active sta
 
 test('active PQ state rejects an unsolicited classical downgrade', () => {
   const active = kem.createState({ mode: kem.MODE.ACTIVE, hasPendingKemPrivateKey: true });
-  assert.throws(() => kem.applyInbound(active, none), /downgrade/);
+  assert.throws(() => applyInbound(active, none), /downgrade/);
 });
 
 test('explicit downgrade policy is required to disable active PQ mode', () => {
   const active = kem.createState({ mode: kem.MODE.ACTIVE, hasPendingKemPrivateKey: true, allowDowngrade: true });
-  const result = kem.applyInbound(active, none);
+  const result = applyInbound(active, none);
   assert.equal(result.action, 'explicitly_disable_pq');
   assert.equal(result.state.mode, kem.MODE.DISABLED);
   assert.equal(result.state.hasPendingKemPrivateKey, false);
@@ -48,18 +50,18 @@ test('explicit downgrade policy is required to disable active PQ mode', () => {
 });
 
 test('rejects accepted headers without a matching pending private key', () => {
-  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), accepted), /no matching pending/);
+  assert.throws(() => applyInbound(kem.createState({ pqEnabled: true }), accepted), /no matching pending/);
 });
 
 test('rejects malformed KEM material and peer KEM when local policy disables PQ', () => {
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...base, kem: 'proposed', kemEncapsulationKey: new Uint8Array(1157) }), /valid SNTRUP761/);
-  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: false }), proposed), /policy is disabled/);
+  assert.throws(() => applyInbound(kem.createState(), { ...base, kem: 'proposed', kemEncapsulationKey: new Uint8Array(1157) }), /valid SNTRUP761/);
+  assert.throws(() => applyInbound(kem.createState({ pqEnabled: false }), proposed), /policy is disabled/);
   assert.throws(() => kem.createState({ mode: kem.MODE.ACTIVE }), /pending local KEM private key/);
 });
 
 test('local key rotation cannot silently enable PQ on a disabled connection', () => {
   assert.throws(() => kem.markLocalKemKeyRotated(kem.createState()), /while PQ mode is disabled/);
-  const waiting = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed).state;
+  const waiting = applyInbound(kem.createState({ pqEnabled: true }), proposed).state;
   assert.equal(kem.markLocalKemKeyRotated(waiting).hasPendingKemPrivateKey, true);
 });
 
@@ -71,15 +73,28 @@ test('revalidates frozen caller-supplied state instead of trusting its shape', (
     allowDowngrade: false,
     hasPendingKemPrivateKey: true
   });
-  assert.throws(() => kem.applyInbound(forged, accepted), /requires PQ to be enabled/);
+  assert.throws(() => applyInbound(forged, accepted), /requires PQ to be enabled/);
 });
 
 
 test('rejects incomplete or out-of-range decoded PQDR header metadata', () => {
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, maxVersion: -1 }), /unsigned 16-bit/);
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(0) }), /68-byte X448 X.509/);
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(56).fill(0x44) }), /68-byte X448 X.509/);
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, msgCount: 0x100000000 }), /unsigned 32-bit/);
+  assert.throws(() => applyInbound(kem.createState(), { ...none, maxVersion: -1 }), /unsigned 16-bit/);
+  assert.throws(() => applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(0) }), /68-byte X448 X.509/);
+  assert.throws(() => applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(56).fill(0x44) }), /68-byte X448 X.509/);
+  assert.throws(() => applyInbound(kem.createState(), { ...none, msgCount: 0x100000000 }), /unsigned 32-bit/);
   const { maxVersion, ...missingVersion } = none;
-  assert.throws(() => kem.applyInbound(kem.createState(), missingVersion), /maximum E2E version/);
+  assert.throws(() => applyInbound(kem.createState(), missingVersion), /maximum E2E version/);
+});
+
+
+test('does not process repeated KEM header material outside a DH ratchet step', () => {
+  const waiting = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed, { dhRatchet: true }).state;
+  const repeated = kem.applyInbound(waiting, accepted, { dhRatchet: false });
+  assert.equal(repeated.action, 'defer_kem_until_dh_ratchet');
+  assert.equal(repeated.requiresKEM, false);
+  assert.equal(repeated.state, waiting);
+});
+
+test('requires an explicit DH-ratchet decision before processing KEM material', () => {
+  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), proposed), /explicit DH-ratchet decision/);
 });
