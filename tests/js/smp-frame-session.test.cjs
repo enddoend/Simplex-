@@ -283,3 +283,46 @@ test('accepts SEND with a valid SMP notification flag and bounded encrypted body
   assert.equal(fake.sent.length, 1);
   session.close();
 });
+
+
+test('rejects malformed RKEY and NKEY lists before transport write', () => {
+  const queueId = new Uint8Array(16).fill(6);
+  for (const [tag, suffix] of [
+    ['RKEY', []],
+    ['RKEY', [0]],
+    ['RKEY', [1, 0]],
+    ['RKEY', [1, 2, 0x10]],
+    ['NKEY', []],
+    ['NKEY', [1, 1, 0x10]],
+    ['NKEY', [1, 1, 0x10, 0]]
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    const command = new Uint8Array([...bytes(tag + ' '), ...suffix]);
+    assert.throws(() => session.send([{
+      authorization: bytes('signature'),
+      entityId: queueId,
+      command
+    }]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts RKEY and NKEY with complete public-key shortStrings', () => {
+  for (const [tag, suffix] of [
+    ['RKEY', [2, 1, 0x10, 1, 0x20]],
+    ['NKEY', [1, 0x10, 1, 0x20]]
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    const command = new Uint8Array([...bytes(tag + ' '), ...suffix]);
+    session.send([{
+      authorization: bytes('signature'),
+      entityId: new Uint8Array(16).fill(5),
+      command
+    }]);
+    assert.equal(fake.sent.length, 1);
+    session.close();
+  }
+});
