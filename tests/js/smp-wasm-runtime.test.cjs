@@ -76,7 +76,8 @@ test('rejects missing required exports and never publishes a partial instance', 
       Module: { imports: () => [] },
       async compile() { return {}; },
       async instantiate() { return { exports: { simplex_agent_init() {} } }; }
-    }
+    },
+    allowedImports: []
   });
   await assert.rejects(runtime.start({}, ['simplex_agent_init', 'simplex_agent_shutdown']), /Required WASM export is missing/);
   assert.equal(runtime.getInstance(), null);
@@ -136,7 +137,7 @@ test('requires explicit import policy at runtime construction', () => {
     artifactGate: { async verify() {} },
     webAssembly: { async compile() {} },
     resolveImports: async () => ({})
-  }), /allowlist/);
+  }), /verified artifact gate/);
 });
 
 test('rejects unsupported WASM import kinds instead of passing unchecked capabilities', async () => {
