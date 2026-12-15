@@ -245,7 +245,7 @@
       if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
       try {
         return Object.freeze({
-          ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext'),
+          ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext', undefined, SIZES.MAX_MESSAGE_BYTES),
           tag: bytes(result.tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG)
         });
       } finally {
@@ -261,7 +261,7 @@
         { value: tag, label: 'AES-GCM authentication tag', exactLength: SIZES.AES_GCM_TAG },
         { value: associatedData, label: 'AES-GCM associated data', maximumLength: SIZES.MAX_AAD_BYTES }
       ]);
-      try { return bytes(plaintext, 'AES-GCM plaintext'); }
+      try { return bytes(plaintext, 'AES-GCM plaintext', undefined, SIZES.MAX_MESSAGE_BYTES); }
       finally { wipeLateOutput(plaintext); }
     }
 
