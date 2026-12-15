@@ -118,14 +118,29 @@
         }
         // All matching receipts are committed together. If IndexedDB rejects
         // the transaction, no subset of this receipt batch is acknowledged.
+        const frozenResult = Object.freeze({
+          acknowledged: Object.freeze(result.acknowledged.slice()),
+          alreadyAcknowledged: Object.freeze(result.alreadyAcknowledged.slice()),
+          unmatched: Object.freeze(result.unmatched.slice()),
+          hashMismatch: Object.freeze(result.hashMismatch.slice())
+        });
+        // Typed arrays cannot be made immutable with Object.freeze in supported
+        // browsers. Keep the staged records private and return fresh byte copies
+        // on every access so a caller cannot mutate the transaction payload
+        // between verification and the repository's atomic commit.
         return Object.freeze({
-          writes: Object.freeze(writes),
-          result: Object.freeze({
-          acknowledged: Object.freeze(result.acknowledged),
-          alreadyAcknowledged: Object.freeze(result.alreadyAcknowledged),
-          unmatched: Object.freeze(result.unmatched),
-          hashMismatch: Object.freeze(result.hashMismatch)
-          })
+          get writes() {
+            return writes.map((write) => Object.freeze({
+              type: write.type,
+              id: write.id,
+              value: Object.freeze({
+                ...write.value,
+                agentMessageHash: write.value.agentMessageHash.slice(),
+                receiptInfo: write.value.receiptInfo.slice()
+              })
+            }));
+          },
+          result: frozenResult
         });
       };
       return apply();
