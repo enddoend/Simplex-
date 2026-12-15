@@ -18,6 +18,9 @@
     const pqEnabled = input.pqEnabled !== false;
     const allowDowngrade = input.allowDowngrade === true;
     const hasPendingKemPrivateKey = input.hasPendingKemPrivateKey === true;
+    if (mode !== MODE.DISABLED && !pqEnabled) {
+      throw new TypeError('Negotiating or active PQDR state requires PQ to be enabled by local policy.');
+    }
     if (mode === MODE.ACTIVE && !hasPendingKemPrivateKey) {
       throw new TypeError('Active PQDR state requires a pending local KEM private key for the next peer ciphertext.');
     }
@@ -48,7 +51,7 @@
   }
 
   function applyInbound(current, header) {
-    const state = current && Object.isFrozen(current) ? current : createState(current);
+    const state = createState(current);
     validateHeader(header);
 
     if (header.kem === HEADER_KEM.NONE) {
