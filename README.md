@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.35.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.37.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -196,3 +196,12 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 `assets/js/protocol/smp-handshake-coordinator.js` coordinates the ordered lifecycle: open transport, enter handshake state, exchange handshake data, request router identity and service-signature verification from the trust gate, then authenticate the session only with opaque evidence issued by that gate. Failures close the transport and leave the session unauthenticated. The actual transport opener, SMP handshake exchange, certificate parser and cryptographic verifiers are injected dependencies and are not yet implemented by this module.
 
 **0.35.0 verification boundary:** tests cover out-of-band pin policy, pin mismatch, handshake ordering, overlapping connection prevention and fail-closed cleanup. They do not constitute a live SMP handshake or prove that the current plugin can connect to a relay.
+
+
+## Durable inbound message delivery and ACK recovery (0.37.0)
+
+`assets/js/protocol/smp-inbound-delivery-ledger.js` adds a fail-closed inbound delivery helper. It accepts only a 24-byte SMP message ID and a non-empty byte-array message body (the encrypted SMP payload), acquires a cross-tab lock for that message, and atomically persists the ciphertext plus an `ack_pending` ledger record through the encrypted protocol repository before sending the SMP ACK. After the ACK sender reports success, it changes the ledger to `acknowledged`.
+
+If the ACK send fails or its outcome is ambiguous, the durable `ack_pending` record remains and a later retry resends the idempotent ACK without inserting a second message. Already acknowledged duplicates are ignored. Reuse of a message ID with different ciphertext is rejected. The helper does not decrypt the message, parse SMP response framing, validate the SMP ACK response, or itself provide a transport. The injected `sendAck` callback must resolve only when the matching SMP ACK operation has been validated according to the protocol—not merely when bytes are written to a socket.
+
+The helper is registered as a WordPress script dependency but is not yet connected to a live SMP session. Tests cover persistence-before-ACK ordering, retry after ambiguous failure, duplicate suppression, conflicting duplicate rejection and validation. These tests do not prove live relay interoperability or end-to-end encryption.
