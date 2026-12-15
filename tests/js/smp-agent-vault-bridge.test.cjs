@@ -1,0 +1,89 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const bridgeApi = require('../../assets/js/storage/smp-agent-vault-bridge.js');
+
+function fixture() {
+  const records = new Map();
+  const locks = [];
+  let active = true;
+  const store = {
+    async get(id) { return records.has(id) ? records.get(id) : null; },
+    async put(id, value) { records.set(id, value); },
+    async putMany(rows) { rows.forEach((row) => records.set(row.id, row.value)); },
+    async list() { return Array.from(records.keys()).map((id) => ({ id })); },
+    async delete(id) { records.delete(id); }
+  };
+  const bridge = bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) {
+      locks.push(name);
+      if (!active) throw new Error('test lock closed');
+      return operation();
+    }
+  });
+  return { bridge, records, locks, store };
+}
+
+test('stores and retrieves Agent records through the encrypted session abstraction', async () => {
+  const { bridge, records } = fixture();
+  const bytes = new Uint8Array([1, 2, 3]);
+  await bridge.put('ratchet', 'contact-1', { counter: 3, state: 'active', bytes });
+  bytes[0] = 99;
+  const value = await bridge.get('ratchet', 'contact-1');
+  assert.equal(value.counter, 3);
+  assert.equal(value.state, 'active');
+  assert.deepEqual(Array.from(value.bytes), [1, 2, 3]);
+  assert.equal(records.has('simplex/agent/ratchet/contact-1'), true);
+});
+
+test('isolates storage namespaces and lists only keys in the requested namespace', async () => {
+  const { bridge } = fixture();
+  await bridge.put('queue', 'q1', { status: 'secured' });
+  await bridge.put('connection', 'c1', { status: 'active' });
+  assert.deepEqual(await bridge.list('queue'), ['q1']);
+  assert.deepEqual(await bridge.list('connection'), ['c1']);
+});
+
+test('uses one atomic vault batch for multi-record protocol updates', async () => {
+  const { bridge, records, locks } = fixture();
+  await bridge.putMany('ratchet', [
+    { key: 'state-1', value: { counter: 1 } },
+    { key: 'outbox-1', value: { packet: new Uint8Array([4, 5]) } }
+  ]);
+  assert.equal(records.size, 2);
+  assert.equal(locks.at(-1), 'simplex-agent-vault-ratchet');
+});
+
+test('rejects namespace traversal, invalid keys and duplicate batch keys', async () => {
+  const { bridge } = fixture();
+  await assert.rejects(bridge.put('../vault', 'x', { a: 1 }), /namespace is not permitted/);
+  await assert.rejects(bridge.put('ratchet', '../secret', { a: 1 }), /key is invalid/);
+  await assert.rejects(bridge.putMany('ratchet', [
+    { key: 'same', value: { a: 1 } },
+    { key: 'same', value: { a: 2 } }
+  ]), /duplicate keys/);
+});
+
+test('rejects accessor-backed and unsupported record values', async () => {
+  const { bridge } = fixture();
+  let called = false;
+  const unsafe = {};
+  Object.defineProperty(unsafe, 'secret', { get() { called = true; return 'x'; } });
+  await assert.rejects(bridge.put('agent', 'unsafe', unsafe), /cannot contain accessors/);
+  assert.equal(called, false);
+  await assert.rejects(bridge.put('agent', 'nested', { nested: { secret: true } }), /scalar fields/);
+});
+
+test('requires atomic putMany support for multi-record protocol writes', async () => {
+  const { bridge, store } = fixture();
+  delete store.putMany;
+  await assert.rejects(bridge.putMany('ratchet', [{ key: 'one', value: { counter: 1 } }]), /Atomic Agent batch storage/);
+});
+
+test('close immediately blocks all subsequent reads and writes', async () => {
+  const { bridge } = fixture();
+  assert.equal(await bridge.close(), true);
+  assert.equal(bridge.isActive(), false);
+  await assert.rejects(bridge.get('agent', 'state'), /locked/);
+  await assert.rejects(bridge.put('agent', 'state', { ready: false }), /locked/);
+});
