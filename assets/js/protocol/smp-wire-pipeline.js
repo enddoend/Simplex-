@@ -134,6 +134,7 @@
       return Object.freeze({
         correlationId: request.correlationId.slice(),
         promise: request.promise,
+        get isPending() { return request.isPending === true; },
         cancel: request.cancel
       });
     }
