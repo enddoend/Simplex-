@@ -1,0 +1,117 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSmpDeliveryReceiptProcessor = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  function bytesOf(value, label) {
+    if (value instanceof Uint8Array) return value;
+    if (value instanceof ArrayBuffer) return new Uint8Array(value);
+    if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+    throw new TypeError(label + ' must be binary data.');
+  }
+
+  function equalBytes(left, right) {
+    if (left.length !== right.length) return false;
+    let difference = 0;
+    for (let i = 0; i < left.length; i += 1) difference |= left[i] ^ right[i];
+    return difference === 0;
+  }
+
+  function create(options) {
+    const settings = options || {};
+    const repository = settings.repository;
+    const lockManager = settings.lockManager;
+    const outboxState = settings.outboxState;
+    if (!repository || typeof repository.scan !== 'function' || typeof repository.put !== 'function') {
+      throw new TypeError('An encrypted protocol repository with scan and put support is required.');
+    }
+    if (!lockManager || typeof lockManager.run !== 'function') {
+      throw new TypeError('A cross-tab contact lock manager is required.');
+    }
+    if (!outboxState || typeof outboxState.deliveryOutcome !== 'function') {
+      throw new TypeError('The SMP outbox state machine is required.');
+    }
+
+    // Call only with A_RCVD receipts extracted from an authenticated, decrypted
+    // SimpleX Agent Protocol message. This module does not authenticate the input.
+    async function process(contactId, receipts) {
+      if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
+        throw new TypeError('A valid local contact ID is required.');
+      }
+      if (!Array.isArray(receipts) || receipts.length < 1 || receipts.length > 255) {
+        throw new TypeError('A non-empty authenticated delivery receipt list is required.');
+      }
+      const seen = new Set();
+      const normalized = receipts.map((receipt) => {
+        if (!receipt || typeof receipt.agentMessageId !== 'bigint' ||
+            receipt.agentMessageId < 0n || receipt.agentMessageId > 0xffffffffffffffffn) {
+          throw new TypeError('Delivery receipt must contain an unsigned 64-bit agent message ID.');
+        }
+        const messageHash = bytesOf(receipt.messageHash, 'Receipt message hash').slice();
+        if (messageHash.length < 1 || messageHash.length > 255) {
+          throw new RangeError('Receipt message hash must contain 1 to 255 bytes.');
+        }
+        const receiptInfo = bytesOf(receipt.receiptInfo, 'Receipt info').slice();
+        const key = receipt.agentMessageId.toString();
+        if (seen.has(key)) throw new SyntaxError('Duplicate agent message ID in delivery receipt batch.');
+        seen.add(key);
+        return { agentMessageId: receipt.agentMessageId, messageHash, receiptInfo };
+      });
+
+      return lockManager.run(contactId, async () => {
+        const pending = await repository.scan('pending');
+        const result = { acknowledged: [], alreadyAcknowledged: [], unmatched: [], hashMismatch: [] };
+        for (const receipt of normalized) {
+          const sameId = pending.filter((entry) => entry.value &&
+            entry.value.contactId === contactId &&
+            typeof entry.value.agentMessageId === 'bigint' &&
+            entry.value.agentMessageId === receipt.agentMessageId);
+          if (!sameId.length) {
+            result.unmatched.push(receipt.agentMessageId);
+            continue;
+          }
+          if (sameId.length !== 1) {
+            throw new Error('Multiple outbox records claim the same agent message ID; refusing receipt correlation.');
+          }
+          const entry = sameId[0];
+          const storedHash = entry.value.agentMessageHash;
+          if (!(storedHash instanceof Uint8Array) || !equalBytes(storedHash, receipt.messageHash)) {
+            result.hashMismatch.push(receipt.agentMessageId);
+            continue;
+          }
+          if (entry.value.status === 'acknowledged') {
+            result.alreadyAcknowledged.push(receipt.agentMessageId);
+            continue;
+          }
+          const record = { ...entry.value, id: entry.id };
+          const acknowledged = outboxState.deliveryOutcome(
+            record,
+            'acknowledged',
+            'Authenticated SimpleX A_RCVD receipt matched agent message ID and SHA-256 hash'
+          );
+          await repository.put('pending', entry.id, {
+            ...entry.value,
+            status: 'acknowledged',
+            acknowledgedAt: acknowledged.updatedAt,
+            receiptInfo: receipt.receiptInfo.slice(),
+            receiptVerified: true
+          });
+          result.acknowledged.push(receipt.agentMessageId);
+        }
+        return Object.freeze({
+          acknowledged: Object.freeze(result.acknowledged),
+          alreadyAcknowledged: Object.freeze(result.alreadyAcknowledged),
+          unmatched: Object.freeze(result.unmatched),
+          hashMismatch: Object.freeze(result.hashMismatch)
+        });
+      });
+    }
+
+    return Object.freeze({ process });
+  }
+
+  return Object.freeze({ create });
+});
