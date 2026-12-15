@@ -141,6 +141,23 @@
       }
     }
 
+
+    async function callBytes(method, specifications, trailingArguments) {
+      const copied = [];
+      try {
+        for (const specification of specifications) {
+          copied.push(bytes(specification.value, specification.label, specification.exactLength));
+        }
+        if (Array.isArray(trailingArguments)) copied.push(...trailingArguments);
+      } catch (error) {
+        // A later argument may fail validation after earlier secrets were copied.
+        // Erase every copy already allocated before propagating the validation error.
+        for (const value of copied) wipeLateOutput(value);
+        throw error;
+      }
+      return call(method, copied);
+    }
+
     async function x448GenerateKeyPair() {
       const pair = await call('x448GenerateKeyPair', []);
       if (!pair || typeof pair !== 'object') throw providerError('X448 key-pair output is invalid.');
@@ -156,9 +173,9 @@
     }
 
     async function x448DiffieHellman(privateKey, publicKey) {
-      const secret = await call('x448DiffieHellman', [
-        bytes(privateKey, 'X448 private key', SIZES.X448_PRIVATE),
-        bytes(publicKey, 'X448 public key', SIZES.X448_PUBLIC)
+      const secret = await callBytes('x448DiffieHellman', [
+        { value: privateKey, label: 'X448 private key', exactLength: SIZES.X448_PRIVATE },
+        { value: publicKey, label: 'X448 public key', exactLength: SIZES.X448_PUBLIC }
       ]);
       try { return bytes(secret, 'X448 shared secret', SIZES.X448_SHARED); }
       finally { wipeLateOutput(secret); }
@@ -178,8 +195,8 @@
     }
 
     async function sntrup761Encapsulate(publicKey) {
-      const result = await call('sntrup761Encapsulate', [
-        bytes(publicKey, 'SNTRUP761 public key', SIZES.SNTRUP761_PUBLIC)
+      const result = await callBytes('sntrup761Encapsulate', [
+        { value: publicKey, label: 'SNTRUP761 public key', exactLength: SIZES.SNTRUP761_PUBLIC }
       ]);
       if (!result || typeof result !== 'object') throw providerError('SNTRUP761 encapsulation output is invalid.');
       try {
@@ -193,9 +210,9 @@
     }
 
     async function sntrup761Decapsulate(privateKey, ciphertext) {
-      const secret = await call('sntrup761Decapsulate', [
-        bytes(privateKey, 'SNTRUP761 private key', SIZES.SNTRUP761_PRIVATE),
-        bytes(ciphertext, 'SNTRUP761 ciphertext', SIZES.SNTRUP761_CIPHERTEXT)
+      const secret = await callBytes('sntrup761Decapsulate', [
+        { value: privateKey, label: 'SNTRUP761 private key', exactLength: SIZES.SNTRUP761_PRIVATE },
+        { value: ciphertext, label: 'SNTRUP761 ciphertext', exactLength: SIZES.SNTRUP761_CIPHERTEXT }
       ]);
       try { return bytes(secret, 'SNTRUP761 shared secret', SIZES.KEM_SHARED); }
       finally { wipeLateOutput(secret); }
@@ -205,22 +222,21 @@
       if (!Number.isInteger(outputLength) || outputLength < 1 || outputLength > 16320) {
         throw new RangeError('HKDF-SHA512 output length must be between 1 and 16320 bytes.');
       }
-      const result = await call('hkdfSha512', [
-        bytes(ikm, 'HKDF input key material'),
-        bytes(salt, 'HKDF salt'),
-        bytes(info, 'HKDF info'),
-        outputLength
-      ]);
+      const result = await callBytes('hkdfSha512', [
+        { value: ikm, label: 'HKDF input key material' },
+        { value: salt, label: 'HKDF salt' },
+        { value: info, label: 'HKDF info' }
+      ], [outputLength]);
       try { return bytes(result, 'HKDF-SHA512 output', outputLength); }
       finally { wipeLateOutput(result); }
     }
 
     async function aes256GcmEncrypt(key, iv, plaintext, associatedData) {
-      const result = await call('aes256GcmEncrypt', [
-        bytes(key, 'AES-256 key', SIZES.AES256_KEY),
-        bytes(iv, 'AES-GCM IV', SIZES.AES_GCM_IV),
-        bytes(plaintext, 'AES-GCM plaintext'),
-        bytes(associatedData, 'AES-GCM associated data')
+      const result = await callBytes('aes256GcmEncrypt', [
+        { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
+        { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
+        { value: plaintext, label: 'AES-GCM plaintext' },
+        { value: associatedData, label: 'AES-GCM associated data' }
       ]);
       if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
       try {
@@ -234,12 +250,12 @@
     }
 
     async function aes256GcmDecrypt(key, iv, ciphertext, tag, associatedData) {
-      const plaintext = await call('aes256GcmDecrypt', [
-        bytes(key, 'AES-256 key', SIZES.AES256_KEY),
-        bytes(iv, 'AES-GCM IV', SIZES.AES_GCM_IV),
-        bytes(ciphertext, 'AES-GCM ciphertext'),
-        bytes(tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG),
-        bytes(associatedData, 'AES-GCM associated data')
+      const plaintext = await callBytes('aes256GcmDecrypt', [
+        { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
+        { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
+        { value: ciphertext, label: 'AES-GCM ciphertext' },
+        { value: tag, label: 'AES-GCM authentication tag', exactLength: SIZES.AES_GCM_TAG },
+        { value: associatedData, label: 'AES-GCM associated data' }
       ]);
       try { return bytes(plaintext, 'AES-GCM plaintext'); }
       finally { wipeLateOutput(plaintext); }
