@@ -1,0 +1,132 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const transport = require('../../assets/js/protocol/smp-wss-transport.js');
+
+class FakeWebSocket {
+  static instances = [];
+  constructor(url) {
+    this.url = url;
+    this.readyState = 0;
+    this.listeners = new Map();
+    this.sent = [];
+    FakeWebSocket.instances.push(this);
+  }
+  addEventListener(name, callback) {
+    if (!this.listeners.has(name)) this.listeners.set(name, []);
+    this.listeners.get(name).push(callback);
+  }
+  emit(name, event = {}) {
+    for (const callback of this.listeners.get(name) || []) callback(event);
+  }
+  open() { this.readyState = 1; this.emit('open'); }
+  send(value) { this.sent.push(value); }
+  close(code, reason) { this.readyState = 3; this.closeArgs = [code, reason]; this.emit('close', { code }); }
+}
+
+test.beforeEach(() => { FakeWebSocket.instances = []; });
+
+test('accepts secure WSS endpoints and rejects insecure or credentialed URLs', () => {
+  assert.equal(transport.validateEndpoint('wss://relay.example:443/'), 'wss://relay.example/');
+  for (const endpoint of [
+    'ws://relay.example/',
+    'https://relay.example/',
+    'wss://user:pass@relay.example/',
+    'wss://relay.example/#fragment',
+    'not a URL'
+  ]) assert.throws(() => transport.validateEndpoint(endpoint));
+});
+
+test('connects using binary mode and exposes state changes', async () => {
+  const states = [];
+  const client = transport.create({
+    endpoint: 'wss://relay.example/smp',
+    WebSocket: FakeWebSocket,
+    onState: (event) => states.push(event.state)
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  assert.equal(socket.binaryType, 'arraybuffer');
+  socket.open();
+  await pending;
+  assert.equal(client.getState(), 'open');
+  assert.deepEqual(states, ['connecting', 'open']);
+});
+
+test('rejects a second concurrent connection attempt', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  const first = client.connect();
+  await assert.rejects(client.connect(), /already connecting/);
+  FakeWebSocket.instances[0].open();
+  await first;
+});
+
+test('sends only bounded binary frames and copies caller memory', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket, maxFrameBytes: 4 });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  const input = new Uint8Array([1, 2, 3]);
+  client.send(input);
+  input[0] = 9;
+  assert.deepEqual(Array.from(socket.sent[0]), [1, 2, 3]);
+  assert.throws(() => client.send('plaintext'), /binary protocol frames/);
+  assert.throws(() => client.send(new Uint8Array(5)), RangeError);
+});
+
+test('delivers a defensive copy of incoming binary frames', async () => {
+  const received = [];
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    onFrame: (frame) => received.push(frame)
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  const input = new Uint8Array([4, 5, 6]);
+  socket.emit('message', { data: input.buffer });
+  input[0] = 0;
+  assert.deepEqual(Array.from(received[0]), [4, 5, 6]);
+});
+
+test('closes on text frames and oversized incoming frames', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket, maxFrameBytes: 3 });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.emit('message', { data: 'do not accept plaintext' });
+  assert.equal(client.getState(), 'closing');
+  assert.equal(socket.closeArgs[0], 1003);
+
+  const second = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket, maxFrameBytes: 3 });
+  const pending2 = second.connect();
+  const socket2 = FakeWebSocket.instances[1];
+  socket2.open();
+  await pending2;
+  socket2.emit('message', { data: new Uint8Array(4).buffer });
+  assert.equal(socket2.closeArgs[0], 1009);
+});
+
+test('does not send when disconnected and closes cleanly', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  assert.throws(() => client.send(new Uint8Array([1])), /not connected/);
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  client.close();
+  assert.equal(client.getState(), 'closing');
+  assert.equal(socket.closeArgs[0], 1000);
+});
+
+test('rejects a socket that fails before opening', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.emit('error');
+  await assert.rejects(pending, /WSS connection failed/);
+  assert.equal(client.getState(), 'closed');
+});
