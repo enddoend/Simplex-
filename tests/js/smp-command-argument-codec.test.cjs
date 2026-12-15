@@ -170,5 +170,5 @@ test('decodes SMP LSET link ID and two Word16-length encrypted data fields', () 
 
 test('rejects truncated and trailing SMP LSET data', () => {
   assert.throws(() => codec.decode(decoded('LSET', bytes(1, 0x10, 0, 2, 0xaa))), /truncated/);
-  assert.throws(() => codec.decode(decoded('LSET', concat(short(1), large(2), large(3), bytes(0xff))), /trailing bytes/);
+  assert.throws(() => codec.decode(decoded('LSET', concat(short(1), large(2), large(3), bytes(0xff)))), /trailing bytes/);
 });
