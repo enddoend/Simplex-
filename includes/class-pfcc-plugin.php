@@ -131,7 +131,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-smp-inbound-message-processor',
 			PFCC_URL . 'assets/js/protocol/smp-inbound-message-processor.js',
-			array( 'pfcc-protocol-repository', 'pfcc-ratchet-lock' ),
+			array( 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-smp-agent-message-codec', 'pfcc-smp-agent-message-chain' ),
 			PFCC_VERSION,
 			true
 		);
