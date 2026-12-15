@@ -77,7 +77,8 @@ test('rejects missing required exports and never publishes a partial instance', 
       async compile() { return {}; },
       async instantiate() { return { exports: { simplex_agent_init() {} } }; }
     },
-    allowedImports: []
+    allowedImports: [],
+    async resolveImports() { return {}; }
   });
   await assert.rejects(runtime.start({}, ['simplex_agent_init', 'simplex_agent_shutdown']), /Required WASM export is missing/);
   assert.equal(runtime.getInstance(), null);
