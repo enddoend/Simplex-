@@ -206,7 +206,7 @@ This ledger does not create or authenticate correlation IDs, infer which respons
 The helper `assets/js/protocol/smp-direct-command-policy.js` checks a deliberately narrow set of direct SMP transmission-envelope rules taken from the SMP command specification:
 
 - `PING` is unsigned and has no queue/entity ID.
-- `NEW` is authorized by the newly supplied recipient key and has no queue/entity ID.
+- `NEW` is a creator-side queue-creation command, authorized by the newly supplied recipient key, and has no queue/entity ID.
 - Recipient queue commands (`SUB`, `KEY`, `RKEY`, `LSET`, `LDEL`, `NKEY`, `NDEL`, `GET`, `ACK`, `OFF`, `DEL`, `QUE`) require authorization and a 16–24 byte queue ID.
 - `SKEY` requires authorization and a 16–24 byte sender queue ID.
 - `SEND` requires a 16–24 byte sender queue ID; authorization may be absent only because the protocol permits the initial queue-confirmation message to be unsigned.
