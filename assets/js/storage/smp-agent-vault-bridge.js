@@ -216,14 +216,47 @@
     async function close() {
       if (!active) return false;
       active = false;
+      if (typeof options.closeSession === 'function') {
+        await options.closeSession();
+      }
       return true;
     }
 
     return Object.freeze({ get, put, putMany, list, remove, close, isActive: () => active });
   }
 
+  async function createFromVaultStore(options) {
+    if (!options || typeof options !== 'object' || !options.vaultStore ||
+        typeof options.vaultStore.unlockProtocolStore !== 'function') {
+      throw new TypeError('A VaultStore with unlockProtocolStore support is required.');
+    }
+    if (typeof options.withLock !== 'function') {
+      throw new TypeError('A cross-tab exclusive lock provider is required.');
+    }
+    if (typeof options.passphrase !== 'string' || options.passphrase.length < 1) {
+      throw new TypeError('A non-empty vault passphrase is required to unlock the Agent session.');
+    }
+
+    // The passphrase is used only for this unlock operation and is not retained
+    // by the bridge or copied into Agent storage records.
+    const sessionStore = await options.vaultStore.unlockProtocolStore(options.passphrase);
+    try {
+      return create({
+        sessionStore,
+        withLock: options.withLock,
+        closeSession: () => sessionStore.close()
+      });
+    } catch (error) {
+      if (sessionStore && typeof sessionStore.close === 'function') {
+        await sessionStore.close().catch(() => {});
+      }
+      throw error;
+    }
+  }
+
   return Object.freeze({
     create,
+    createFromVaultStore,
     allowedNamespaces: ALLOWED_NAMESPACES,
     maxBatch: MAX_BATCH
   });
