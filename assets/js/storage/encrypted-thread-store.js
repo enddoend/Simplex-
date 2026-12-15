@@ -224,18 +224,20 @@
       validateContactId(contactId);
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_MESSAGES, limit)) : 100;
       const prefix = 'simplex/thread/' + contactId + '/';
-      const ids = (await this.store.list()).filter((row) => row.id.startsWith(prefix)).map((row) => row.id);
-      const records = await Promise.all(ids.map((id) => this.store.get(id)));
-      return records.filter((record) => record && record.schema === 1 && record.contactId === contactId)
-        .sort((a, b) => a.createdAt - b.createdAt || a.messageId.localeCompare(b.messageId))
-        .slice(-count)
-        .map((record) => ({
-          messageId: record.messageId,
-          direction: record.direction,
-          ciphertext: fromBase64(record.ciphertext),
-          createdAt: record.createdAt,
-          deliveryState: record.deliveryState
-        }));
+      return this.withLock('chat-contact-' + contactId, async () => {
+        const ids = (await this.store.list()).filter((row) => row.id.startsWith(prefix)).map((row) => row.id);
+        const records = await Promise.all(ids.map((id) => this.store.get(id)));
+        return records.filter((record) => record && record.schema === 1 && record.contactId === contactId)
+          .sort((a, b) => a.createdAt - b.createdAt || a.messageId.localeCompare(b.messageId))
+          .slice(-count)
+          .map((record) => ({
+            messageId: record.messageId,
+            direction: record.direction,
+            ciphertext: fromBase64(record.ciphertext),
+            createdAt: record.createdAt,
+            deliveryState: record.deliveryState
+          }));
+      });
     }
 
     async updateDelivery(contactId, messageId, nextState, receipt) {
