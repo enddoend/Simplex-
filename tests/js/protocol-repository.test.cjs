@@ -740,3 +740,56 @@ test('rejects malformed authenticated thread ciphertext without advancing ratche
   assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 1);
   assert.equal(await repository.get('thread', '42/' + routerId), null);
 });
+
+test('commits verified delivery receipt updates in the same atomic batch as inbound ratchet and ledger', async () => {
+  const store = makeStore();
+  let batchCalls = 0;
+  const originalPutMany = store.putMany;
+  store.putMany = async (batch) => { batchCalls += 1; return originalPutMany(batch); };
+  const repository = new ProtocolRepository({ store });
+  const routerId = 'a1'.repeat(24), queueId = 'b2'.repeat(16), contactId = 'contact-atomic-receipt';
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 0 } },
+    { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+    { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([1]) } },
+    { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } },
+    { type: 'pending', id: 'out-77', value: { contactId, status: 'awaiting_ack', agentMessageId: 77n, agentMessageHash: new Uint8Array(32).fill(3) } }
+  ]);
+  batchCalls = 0;
+  const lock = { run: async (_id, operation) => operation() };
+  await repository.commitInboundRatchetStep(contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 1 }, message: { type: 'control' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
+      additionalRecords: [{ type: 'pending', id: 'out-77', value: {
+        contactId, status: 'acknowledged', agentMessageId: 77n,
+        agentMessageHash: new Uint8Array(32).fill(3), receiptVerified: true
+      } }]
+    })
+  );
+  assert.equal(batchCalls, 1);
+  assert.equal((await repository.get('pending', 'out-77')).status, 'acknowledged');
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 1);
+});
+
+test('rejects unverified additional inbound records before any ratchet commit', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const routerId = 'c3'.repeat(24), queueId = 'd4'.repeat(16), contactId = 'contact-unverified-additional';
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 4 } },
+    { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+    { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([1]) } },
+    { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } }
+  ]);
+  const lock = { run: async (_id, operation) => operation() };
+  await assert.rejects(repository.commitInboundRatchetStep(contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 5 }, message: { type: 'control' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
+      additionalRecords: [{ type: 'pending', id: 'out-x', value: { status: 'acknowledged', receiptVerified: false } }]
+    })
+  ), /Only verified outbox receipt updates/);
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 4);
+});
