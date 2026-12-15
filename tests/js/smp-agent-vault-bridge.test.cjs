@@ -164,8 +164,7 @@ test('closes an unlocked VaultStore session if bridge construction fails', async
   const vaultStore = {
     async unlockProtocolStore() {
       return {
-        async get() {}, async put() {}, async list() {}, async delete() {},
-        async close() { closed += 1; }
+        async get() {}, async put() {}, async close() { closed += 1; }
       };
     }
   };
