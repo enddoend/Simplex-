@@ -77,7 +77,7 @@ test('parses A_RCVD delivery receipts using the SimpleX Agent Protocol v4 wire l
 test('rejects empty, truncated, duplicate and trailing A_RCVD receipt data', () => {
   assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([0])), /at least one/);
   assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0])), /header is truncated/);
-  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 1, 0])), /truncated/);
+  assert.throws(() => codec.parseDeliveryReceipts(new Uint8Array([1, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0xaa, 0])), /truncated/);
   const duplicate = encodeReceiptList([
     { agentMessageId: 5n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) },
     { agentMessageId: 5n, messageHash: new Uint8Array([2]), receiptInfo: new Uint8Array(0) }
