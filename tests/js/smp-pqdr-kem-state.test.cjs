@@ -92,7 +92,8 @@ test('does not process repeated KEM header material outside a DH ratchet step', 
   const repeated = kem.applyInbound(waiting, accepted, { dhRatchet: false });
   assert.equal(repeated.action, 'defer_kem_until_dh_ratchet');
   assert.equal(repeated.requiresKEM, false);
-  assert.equal(repeated.state, waiting);
+  assert.deepEqual(repeated.state, waiting);
+  assert.notEqual(repeated.state, waiting);
 });
 
 test('requires an explicit DH-ratchet decision before processing KEM material', () => {
