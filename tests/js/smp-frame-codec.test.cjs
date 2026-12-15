@@ -37,7 +37,7 @@ test('applies explicit service-signature context to every transmission in a bloc
     command: bytes('SUBS')
   }];
   const block = codec.encodeBlock(fields, { serviceAuth: true });
-  const [decoded] = codec.decodeBlock(block, { serviceSig: true });
+  const [decoded] = codec.decodeBlock(block, { serviceAuth: true });
   assert.deepEqual(decoded.serviceSig, bytes('sig'));
   assert.deepEqual(decoded.command, bytes('SUBS'));
 });
