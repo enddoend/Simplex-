@@ -127,3 +127,63 @@ test('ignores accessor-backed IDs returned by a compromised list adapter', async
   };
   assert.deepEqual(await bridge.list('queue'), ['safe-key']);
 });
+
+test('creates an Agent bridge from VaultStore and closes the real key session', async () => {
+  const records = new Map();
+  let receivedPassphrase;
+  let closed = 0;
+  const vaultStore = {
+    async unlockProtocolStore(passphrase) {
+      receivedPassphrase = passphrase;
+      return {
+        async get(id) { return records.has(id) ? records.get(id) : null; },
+        async put(id, value) { records.set(id, value); },
+        async putMany(rows) { rows.forEach((row) => records.set(row.id, row.value)); },
+        async list() { return Array.from(records.keys()).map((id) => ({ id })); },
+        async delete(id) { records.delete(id); },
+        async close() { closed += 1; }
+      };
+    }
+  };
+  const bridge = await bridgeApi.createFromVaultStore({
+    vaultStore,
+    passphrase: 'one-time-test-passphrase',
+    async withLock(name, operation) { return operation(); }
+  });
+  assert.equal(receivedPassphrase, 'one-time-test-passphrase');
+  await bridge.put('agent', 'identity', { version: 1 });
+  assert.deepEqual(await bridge.get('agent', 'identity'), { version: 1 });
+  assert.equal(await bridge.close(), true);
+  assert.equal(closed, 1);
+  assert.equal(bridge.isActive(), false);
+  await assert.rejects(bridge.get('agent', 'identity'), /locked/);
+});
+
+test('closes an unlocked VaultStore session if bridge construction fails', async () => {
+  let closed = 0;
+  const vaultStore = {
+    async unlockProtocolStore() {
+      return {
+        async get() {}, async put() {}, async list() {}, async delete() {},
+        async close() { closed += 1; }
+      };
+    }
+  };
+  await assert.rejects(bridgeApi.createFromVaultStore({
+    vaultStore,
+    passphrase: 'test-passphrase'
+  }), /cross-tab exclusive lock provider/);
+  assert.equal(closed, 1);
+});
+
+test('rejects empty passphrases before attempting to unlock VaultStore', async () => {
+  let unlocked = false;
+  await assert.rejects(bridgeApi.createFromVaultStore({
+    vaultStore: {
+      async unlockProtocolStore() { unlocked = true; }
+    },
+    passphrase: '',
+    async withLock(name, operation) { return operation(); }
+  }), /non-empty vault passphrase/);
+  assert.equal(unlocked, false);
+});
