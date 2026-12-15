@@ -60,6 +60,20 @@
         if (verified !== true) {
           throw new Error('SimpleX Agent provenance verification failed.');
         }
+        // The verifier is asynchronous. Re-read the immutable identity fields
+        // immediately before wrapping so a mutable adapter cannot swap its
+        // claimed revision/build while verification is in flight.
+        const currentIdentity = {
+          protocolFamily: readOwnData(adapter, 'protocolFamily'),
+          transport: readOwnData(adapter, 'transport'),
+          sourceRevision: readOwnData(adapter, 'sourceRevision'),
+          buildId: readOwnData(adapter, 'buildId')
+        };
+        for (const key of Object.keys(candidate)) {
+          if (currentIdentity[key] !== candidate[key]) {
+            throw new Error('SimpleX Agent identity changed during provenance verification.');
+          }
+        }
         const wrapped = options.contract.createAgentAdapter(adapter);
         metadata = wrapped.metadata;
         agent = wrapped;
