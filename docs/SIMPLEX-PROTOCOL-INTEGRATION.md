@@ -369,3 +369,11 @@ provenance verification and immediately before wrapping. This rejects a
 time-of-check/time-of-use substitution where a mutable adapter changes its
 claimed build or upstream revision while the verifier is running. The check
 does not replace cryptographic artifact verification by the trusted loader.
+
+
+The provenance boundary snapshots all six required Agent method references
+before verification and compares them again after verification. A method swap
+during the asynchronous verification window is rejected before the adapter
+contract is created. This binds the verified identity to the exact callable
+surface that will be wrapped; it does not prove the code behind those functions
+is trustworthy unless the verifier authenticates the actual loaded artifact.
