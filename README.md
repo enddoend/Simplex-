@@ -303,3 +303,10 @@ The agent-message parser now preserves a copy of the complete serialized `M` mes
 The inbound processor now requires a parsed agent message and the chain validator. It validates the agent message ID and previous-message hash against the contact's persisted chain state, calculates SHA-256 over the exact serialized plaintext message, and returns the next chain state. The encrypted protocol repository can initialize a chain from an explicitly supplied protocol-derived starting ID/hash; it refuses to reset an existing chain. During inbound processing, the next chain state is stored in the same encrypted batch as the updated ratchet state, processed message and delivery ledger. The processor fails closed if the chain state is absent or malformed.
 
 This is an integration boundary, not a completed live inbound path: the SMP handshake/EREADY flow does not yet provision the initial chain state automatically, and the injected decryptor must still be backed by interoperable SimpleX router and E2E cryptography. No production E2EE or live-chat claim is made.
+
+
+## Strict inbound chain-state requirement (0.58.0)
+
+Inbound ratchet processing now refuses to run unless the contact has a persisted agent-message chain state containing an unsigned 64-bit next message ID, an empty initial previous hash or a 32-byte SHA-256 digest, and the declared SHA-256 algorithm. The repository checks this state before invoking the decryptor. A successful inbound step must return a valid next chain state, which is committed in the same encrypted batch as the new ratchet state, decoded message and processed delivery ledger.
+
+The chain initializer validates the initial values, writes them under the contact-scoped encrypted session record while holding the cross-tab contact lock, and refuses to reset an existing chain. The initial ID/hash must come from a protocol-authenticated SimpleX session; this plugin does not yet provision it automatically from a live EREADY handshake. Missing or malformed state fails closed. This does not constitute completed live SimpleX interoperability or production E2EE.
