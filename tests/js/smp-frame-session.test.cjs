@@ -326,3 +326,67 @@ test('accepts RKEY and NKEY with complete public-key shortStrings', () => {
     session.close();
   }
 });
+
+
+function concatBytes(...parts) {
+  const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+function shortBytes(...values) {
+  return new Uint8Array([values.length, ...values]);
+}
+
+function largeBytes(...values) {
+  return new Uint8Array([(values.length >>> 8) & 255, values.length & 255, ...values]);
+}
+
+test('validates NEW queue-creation arguments before the transport write', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const newArguments = concatBytes(
+    shortBytes(0x11), shortBytes(0x22),
+    new Uint8Array([0x30, 0x53, 0x30, 0x30])
+  );
+  const command = concatBytes(bytes('NEW '), newArguments);
+  session.send([{ authorization: bytes('new-signature'), command }]);
+  assert.equal(fake.sent.length, 1);
+
+  const invalidFake = fakeTransport();
+  const invalidSession = sessionApi.create({ transport: invalidFake.transport });
+  const malformed = concatBytes(bytes('NEW '), shortBytes(0x11), new Uint8Array([0x22, 0x30, 0x53, 0x30, 0x30]));
+  assert.throws(() => invalidSession.send([{ authorization: bytes('new-signature'), command: malformed }]));
+  assert.equal(invalidFake.sent.length, 0);
+  session.close();
+  invalidSession.close();
+});
+
+test('validates LSET link-data lengths before the transport write', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const queueId = new Uint8Array(16).fill(9);
+  const lsetArguments = concatBytes(shortBytes(0x31), largeBytes(0xaa, 0xbb), largeBytes(0xcc));
+  session.send([{
+    authorization: bytes('queue-signature'),
+    entityId: queueId,
+    command: concatBytes(bytes('LSET '), lsetArguments)
+  }]);
+  assert.equal(fake.sent.length, 1);
+
+  const invalidFake = fakeTransport();
+  const invalidSession = sessionApi.create({ transport: invalidFake.transport });
+  const malformed = concatBytes(shortBytes(0x31), largeBytes(0xaa), new Uint8Array([0, 2, 0xbb]));
+  assert.throws(() => invalidSession.send([{
+    authorization: bytes('queue-signature'),
+    entityId: queueId,
+    command: concatBytes(bytes('LSET '), malformed)
+  }]));
+  assert.equal(invalidFake.sent.length, 0);
+  session.close();
+  invalidSession.close();
+});
