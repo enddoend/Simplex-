@@ -17,8 +17,8 @@ function makeBackend(overrides = {}) {
     async sntrup761Encapsulate() { calls.push('sntrup761Encapsulate'); return { ciphertext: new Uint8Array(1039), sharedSecret: new Uint8Array(32).fill(2) }; },
     async sntrup761Decapsulate() { calls.push('sntrup761Decapsulate'); return new Uint8Array(32).fill(2); },
     async hkdfSha512(_ikm, _salt, _info, n) { calls.push('hkdfSha512'); return new Uint8Array(n).fill(3); },
-    async aes256GcmEncrypt() { calls.push('aes256GcmEncrypt'); return { ciphertext: new Uint8Array([1, 2]), tag: new Uint8Array(16) }; },
-    async aes256GcmDecrypt() { calls.push('aes256GcmDecrypt'); return new Uint8Array([9, 8]); },
+    async aes256GcmEncrypt() { calls.push('aes256GcmEncrypt'); return { ciphertext: new Uint8Array([1]), tag: new Uint8Array(16) }; },
+    async aes256GcmDecrypt() { calls.push('aes256GcmDecrypt'); return new Uint8Array([9]); },
     async destroy() { calls.push('destroy'); },
     ...overrides
   };
@@ -77,7 +77,7 @@ test('validates HKDF output, AES-GCM IV, key, and authentication tag sizes', asy
   assert.equal((await crypto.hkdfSha512(new Uint8Array([1]), new Uint8Array(0), new Uint8Array([2]), 96)).length, 96);
   const encrypted = await crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([1]), new Uint8Array([2]));
   assert.equal(encrypted.tag.length, 16);
-  assert.deepEqual(await crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), encrypted.ciphertext, encrypted.tag, new Uint8Array([2])), new Uint8Array([9, 8]));
+  assert.deepEqual(await crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), encrypted.ciphertext, encrypted.tag, new Uint8Array([2])), new Uint8Array([9]));
   await assert.rejects(crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(12), new Uint8Array(1), new Uint8Array(0)), /exactly 16 bytes/);
   await assert.rejects(crypto.hkdfSha512(new Uint8Array(1), new Uint8Array(0), new Uint8Array(0), 16321), /between 1 and 16320/);
 });
@@ -320,13 +320,13 @@ test('copies and zeroizes backend output buffers across KEM, HKDF, AES-GCM and R
     },
     async aes256GcmEncrypt() {
       captured.encrypted = {
-        ciphertext: new Uint8Array([17, 18]),
+        ciphertext: new Uint8Array([17]),
         tag: new Uint8Array(16).fill(19)
       };
       return captured.encrypted;
     },
     async aes256GcmDecrypt() {
-      captured.plaintext = new Uint8Array([20, 21, 22]);
+      captured.plaintext = new Uint8Array([20]);
       return captured.plaintext;
     },
     async randomBytes(length) {
