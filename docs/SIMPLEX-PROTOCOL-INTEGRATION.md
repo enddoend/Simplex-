@@ -317,3 +317,14 @@ A correlation ID now optionally carries an expected entity ID in the pending-req
 ## Immutable upstream revision pinning for the browser Agent adapter
 
 The browser adapter contract accepts only a 40–64 character hexadecimal upstream commit identifier in `sourceRevision`. Mutable labels such as `main`, `stable`, or release tags are rejected. This prevents a deployment from describing a moving branch or tag as a pinned upstream implementation. The value is still metadata supplied by the adapter package: it does not prove that the shipped bundle was built from that commit. Release automation must independently verify the source checkout, build provenance and reviewed artifact digest before production use.
+
+
+### Agent adapter shutdown ordering
+
+The browser adapter contract stops admitting new data-plane operations as soon as
+disconnect begins. It waits for operations already admitted through the wrapper
+to settle before invoking the underlying adapter's disconnect method. A rejected
+in-flight operation does not prevent transport cleanup. Calls made after shutdown
+starts are rejected. This protects the wrapper's lifecycle ordering; it does not
+provide cancellation for a hung Agent operation, so the reviewed Agent must expose
+bounded operation timeouts and its own transport shutdown guarantees.
