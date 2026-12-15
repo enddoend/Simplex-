@@ -9,7 +9,7 @@ test('classifies PONG and OK responses', () => {
   assert.equal(parser.parse(enc('OK')).category, 'response');
 });
 test('classifies message deliveries and queue events as notifications', () => {
-  for (const token of ['MSG abc','NMSG xyz','END','ENDS data','DELD','ALLS']) {
+  for (const token of ['NMSG xyz','END','ENDS data','DELD','ALLS']) {
     assert.equal(parser.parse(enc(token)).category, 'notification');
   }
 });
@@ -41,4 +41,30 @@ test('rejects control characters and invalid empty/non-empty payload forms', () 
   assert.throws(() => parser.parse(enc('PONG\n')), /control/);
   assert.throws(() => parser.parse(enc('PONG extra')), /Unexpected payload/);
   assert.throws(() => parser.parse(enc('IDS')), /Missing payload/);
+});
+
+
+test('parses SMP v23 MSG binary router ID and encrypted delivery bytes', () => {
+  const id = new Uint8Array(24).map((_, index) => index);
+  const encrypted = new Uint8Array(64).fill(0xa5);
+  const command = new Uint8Array(4 + 1 + id.length + encrypted.length);
+  command.set(enc('MSG '), 0);
+  command[4] = id.length;
+  command.set(id, 5);
+  command.set(encrypted, 5 + id.length);
+  const result = parser.parse(command);
+  assert.equal(result.type, 'MSG');
+  assert.equal(result.category, 'notification');
+  assert.deepEqual(result.messageId, id);
+  assert.deepEqual(result.encryptedBody, encrypted);
+  assert.throws(() => parser.parse(enc('MSG not-binary-layout')), /router message ID/);
+});
+
+test('rejects truncated or oversized binary MSG delivery frames', () => {
+  const truncated = new Uint8Array([0x4d, 0x53, 0x47, 0x20, 24, ...new Uint8Array(24), 1]);
+  assert.throws(() => parser.parse(truncated), /truncated/);
+  const oversized = new Uint8Array(4 + 1 + 24 + 16083);
+  oversized.set(enc('MSG '), 0);
+  oversized[4] = 24;
+  assert.throws(() => parser.parse(oversized), /maximum/);
 });
