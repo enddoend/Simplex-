@@ -8,7 +8,7 @@
 
   const CURRENT_VERSION = 7;
   const TYPES = Object.freeze({ CONFIRMATION: 0x43, MESSAGE: 0x4d, INVITATION: 0x49, RATCHET_KEY: 0x52 });
-  const MIN_VERSION = 1;
+  const MIN_VERSION = 2;
 
   function bytesOf(value) {
     if (value instanceof Uint8Array) return value;
