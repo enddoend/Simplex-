@@ -2,11 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const runtimeApi = require('../../assets/js/protocol/smp-connection-runtime.js');
 
-function fixture() {
+function fixture(queueSendGate) {
   let frameHandler;
   let stateHandler;
   const sent = [];
   const received = [];
+  let capturedQueueSendGate = null;
   let transportState = 'closed';
   const session = {
     state: 'idle',
@@ -37,7 +38,9 @@ function fixture() {
         getState() { return transportState; }
       };
     }},
+    queueSendGate,
     wirePipelineApi: { create(options) {
+      capturedQueueSendGate = options.queueSendGate;
       return {
         receiveFrame(frame) { received.push(frame); return { accepted: true }; },
         sendRequest(command, fields) { return { command, fields }; },
@@ -66,7 +69,7 @@ function fixture() {
     dispatcher: { create() { return { dispatch() {} }; }},
     exchangeHandshake: async () => ({ handshake: 'mock' })
   });
-  return { runtime, session, received, sent, getFrameHandler: () => frameHandler, emitState: (event) => stateHandler(event) };
+  return { runtime, session, received, sent, getQueueSendGate: () => capturedQueueSendGate, getFrameHandler: () => frameHandler, emitState: (event) => stateHandler(event) };
 }
 
 test('composes transport and wire receive path and blocks commands until authenticated', async () => {
@@ -99,4 +102,11 @@ test('closes the runtime and prevents reconnect or further commands', async () =
   await assert.rejects(f.runtime.connect(), /runtime is closed/);
   assert.throws(() => f.runtime.sendRequest(new Uint8Array([1])), /runtime is closed/);
   assert.equal(await f.runtime.close(), false);
+});
+
+
+test('passes the configured atomic queue SEND gate into the wire pipeline', () => {
+  const gate = { async run() {} };
+  const f = fixture(gate);
+  assert.equal(f.getQueueSendGate(), gate);
 });
