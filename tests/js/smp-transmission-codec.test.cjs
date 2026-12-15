@@ -80,7 +80,7 @@ test('rejects invalid service signature combinations', () => {
     authorization: new Uint8Array(0), serviceSig: bytes('sig'), command: bytes('OK')
   }), /only valid with non-empty authorization/);
   const frame = codec.encode({ command: bytes('OK') });
-  assert.throws(() => codec.decode(frame, { serviceSig: true }), /only valid with non-empty authorization/);
+  assert.deepEqual(codec.decode(frame, { serviceAuth: true }).command, bytes('OK'));
 });
 
 test('rejects short strings longer than 255 bytes', () => {
@@ -111,10 +111,10 @@ test('rejects accessor-backed and inherited transmission fields without invoking
   assert.throws(() => codec.encode(inherited), /plain object/);
 });
 
-test('rejects accessor-backed service signature options without invoking getters', () => {
+test('rejects accessor-backed service-auth options without invoking getters', () => {
   let invoked = false;
   const options = {};
-  Object.defineProperty(options, 'serviceSig', {
+  Object.defineProperty(options, 'serviceAuth', {
     get() { invoked = true; return true; }
   });
   assert.throws(() => codec.decode(codec.encode({ command: bytes('PING') }), options), /accessor properties/);
