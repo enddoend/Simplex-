@@ -143,6 +143,20 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-agent-envelope',
+			PFCC_URL . 'assets/js/protocol/smp-agent-envelope.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-agent-message-codec',
+			PFCC_URL . 'assets/js/protocol/smp-agent-message-codec.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-smp-router-pin-store',
 			PFCC_URL . 'assets/js/protocol/smp-router-pin-store.js',
 			array( 'pfcc-protocol-repository' ),
@@ -264,7 +278,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-inbound-message-processor', 'pfcc-smp-connection-runtime', 'pfcc-smp-command-builder', 'pfcc-smp-queue-controller' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-inbound-message-processor', 'pfcc-smp-agent-envelope', 'pfcc-smp-agent-message-codec', 'pfcc-smp-connection-runtime', 'pfcc-smp-command-builder', 'pfcc-smp-queue-controller' ),
 			PFCC_VERSION,
 			true
 		);
