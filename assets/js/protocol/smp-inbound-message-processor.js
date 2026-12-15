@@ -13,6 +13,7 @@
     const decryptAndValidate = settings.decryptAndValidate;
     const agentMessageChain = settings.agentMessageChain;
     const eReadyValidator = settings.eReadyValidator;
+    const deliveryReceiptProcessor = settings.deliveryReceiptProcessor;
     if (!repository || typeof repository.commitInboundRatchetStep !== 'function') {
       throw new TypeError('An encrypted protocol repository with inbound ratchet commit support is required.');
     }
@@ -64,6 +65,12 @@
             throw new TypeError('Authenticated decryptor must return nextState, decoded message and parsed agentMessage.');
           }
           const chain = await agentMessageChain.validateAndHash(result.agentMessage, chainState);
+          if (result.agentMessage.type === 'delivery_receipts') {
+            if (!deliveryReceiptProcessor || typeof deliveryReceiptProcessor.process !== 'function') {
+              throw new Error('Authenticated A_RCVD receipt processor is required; refusing to silently discard delivery receipts.');
+            }
+            await deliveryReceiptProcessor.process(contactId, result.agentMessage.receipts, { lockHeld: true });
+          }
           const step = {
             nextState: result.nextState,
             message: result.message,
