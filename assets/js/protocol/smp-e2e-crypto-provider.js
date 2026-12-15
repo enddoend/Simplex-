@@ -10,7 +10,8 @@
     X448_PUBLIC: 56, X448_PRIVATE: 56, X448_SHARED: 56,
     SNTRUP761_PUBLIC: 1158, SNTRUP761_PRIVATE: 1763,
     SNTRUP761_CIPHERTEXT: 1039, KEM_SHARED: 32,
-    AES256_KEY: 32, AES_GCM_IV: 16, AES_GCM_TAG: 16
+    AES256_KEY: 32, AES_GCM_IV: 16, AES_GCM_TAG: 16,
+    MAX_MESSAGE_BYTES: 1048576, MAX_AAD_BYTES: 65536, MAX_KDF_CONTEXT_BYTES: 65536
   });
   const REQUIRED_METHODS = Object.freeze([
     'selfTest', 'randomBytes', 'x448GenerateKeyPair', 'x448DiffieHellman',
@@ -18,12 +19,15 @@
     'hkdfSha512', 'aes256GcmEncrypt', 'aes256GcmDecrypt'
   ]);
 
-  function bytes(value, label, exactLength) {
+  function bytes(value, label, exactLength, maximumLength) {
     let result;
     if (value instanceof Uint8Array) result = value;
     else if (value instanceof ArrayBuffer) result = new Uint8Array(value);
     else if (ArrayBuffer.isView(value)) result = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     else throw new TypeError(label + ' must be binary data.');
+    if (maximumLength !== undefined && result.byteLength > maximumLength) {
+      throw new RangeError(label + ' must not exceed ' + maximumLength + ' bytes.');
+    }
     if (exactLength !== undefined && result.byteLength !== exactLength) {
       throw new RangeError(label + ' must contain exactly ' + exactLength + ' bytes.');
     }
@@ -146,7 +150,7 @@
       const copied = [];
       try {
         for (const specification of specifications) {
-          copied.push(bytes(specification.value, specification.label, specification.exactLength));
+          copied.push(bytes(specification.value, specification.label, specification.exactLength, specification.maximumLength));
         }
         if (Array.isArray(trailingArguments)) copied.push(...trailingArguments);
       } catch (error) {
@@ -223,9 +227,9 @@
         throw new RangeError('HKDF-SHA512 output length must be between 1 and 16320 bytes.');
       }
       const result = await callBytes('hkdfSha512', [
-        { value: ikm, label: 'HKDF input key material' },
-        { value: salt, label: 'HKDF salt' },
-        { value: info, label: 'HKDF info' }
+        { value: ikm, label: 'HKDF input key material', maximumLength: SIZES.MAX_MESSAGE_BYTES },
+        { value: salt, label: 'HKDF salt', maximumLength: SIZES.MAX_KDF_CONTEXT_BYTES },
+        { value: info, label: 'HKDF info', maximumLength: SIZES.MAX_KDF_CONTEXT_BYTES }
       ], [outputLength]);
       try { return bytes(result, 'HKDF-SHA512 output', outputLength); }
       finally { wipeLateOutput(result); }
@@ -235,8 +239,8 @@
       const result = await callBytes('aes256GcmEncrypt', [
         { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
         { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
-        { value: plaintext, label: 'AES-GCM plaintext' },
-        { value: associatedData, label: 'AES-GCM associated data' }
+        { value: plaintext, label: 'AES-GCM plaintext', maximumLength: SIZES.MAX_MESSAGE_BYTES },
+        { value: associatedData, label: 'AES-GCM associated data', maximumLength: SIZES.MAX_AAD_BYTES }
       ]);
       if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
       try {
@@ -253,9 +257,9 @@
       const plaintext = await callBytes('aes256GcmDecrypt', [
         { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
         { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
-        { value: ciphertext, label: 'AES-GCM ciphertext' },
+        { value: ciphertext, label: 'AES-GCM ciphertext', maximumLength: SIZES.MAX_MESSAGE_BYTES },
         { value: tag, label: 'AES-GCM authentication tag', exactLength: SIZES.AES_GCM_TAG },
-        { value: associatedData, label: 'AES-GCM associated data' }
+        { value: associatedData, label: 'AES-GCM associated data', maximumLength: SIZES.MAX_AAD_BYTES }
       ]);
       try { return bytes(plaintext, 'AES-GCM plaintext'); }
       finally { wipeLateOutput(plaintext); }
