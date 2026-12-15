@@ -211,6 +211,20 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-command-builder',
+			PFCC_URL . 'assets/js/protocol/smp-command-builder.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-queue-controller',
+			PFCC_URL . 'assets/js/protocol/smp-queue-controller.js',
+			array( 'pfcc-smp-queue-lifecycle', 'pfcc-smp-router-response-parser', 'pfcc-smp-command-builder', 'pfcc-smp-connection-runtime' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-smp-connection-runtime',
 			PFCC_URL . 'assets/js/protocol/smp-connection-runtime.js',
 			array( 'pfcc-smp-wss-transport', 'pfcc-smp-wire-pipeline', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-block-codec', 'pfcc-smp-transmission-codec', 'pfcc-smp-correlation-manager', 'pfcc-smp-response-dispatcher' ),
@@ -241,7 +255,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-connection-runtime' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate', 'pfcc-smp-router-pin-store', 'pfcc-smp-handshake-coordinator', 'pfcc-smp-inbound-delivery-ledger', 'pfcc-smp-router-response-parser', 'pfcc-smp-inbound-notification-handler', 'pfcc-smp-connection-runtime', 'pfcc-smp-command-builder', 'pfcc-smp-queue-controller' ),
 			PFCC_VERSION,
 			true
 		);
