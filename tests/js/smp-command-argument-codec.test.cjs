@@ -33,9 +33,29 @@ test('rejects empty, truncated and trailing ACK message IDs', () => {
   assert.throws(() => codec.decode(decoded('ACK', bytes())), /requires a length-prefixed/);
 });
 
+test('decodes SMP SEND notification flag and encrypted message bytes', () => {
+  const encrypted = bytes(0x01, 0x02, 0x03, 0x04);
+  const result = codec.decode(decoded('SEND', bytes(0x54, 0x20, ...encrypted)));
+  assert.equal(result.arguments.notification, true);
+  assert.deepEqual(result.arguments.encryptedMessage, encrypted);
+  const noNotification = codec.decode(decoded('SEND', bytes(0x46, 0x20, 0xaa)));
+  assert.equal(noNotification.arguments.notification, false);
+  assert.deepEqual(noNotification.arguments.encryptedMessage, bytes(0xaa));
+});
+
+test('rejects malformed SMP SEND flag, separator, empty body and oversized body', () => {
+  assert.throws(() => codec.decode(decoded('SEND', bytes())), /notification flag/);
+  assert.throws(() => codec.decode(decoded('SEND', bytes(0x58, 0x20, 1))), /must be T or F/);
+  assert.throws(() => codec.decode(decoded('SEND', bytes(0x54, 0x09, 1))), /ASCII space/);
+  assert.throws(() => codec.decode(decoded('SEND', bytes(0x54, 0x20))), /notification flag/);
+  assert.throws(() => codec.decode(decoded('SEND', new Uint8Array(16051).fill(0x01))), /must be T or F/);
+  const tooLarge = new Uint8Array(16051);
+  tooLarge[0] = 0x54; tooLarge[1] = 0x20;
+  assert.throws(() => codec.decode(decoded('SEND', tooLarge)), /16,048-byte protocol limit/);
+});
+
 test('rejects unsupported command grammars rather than guessing', () => {
   assert.throws(() => codec.decode(decoded('NEW', bytes())), /not implemented/);
-  assert.throws(() => codec.decode(decoded('SEND', bytes())), /not implemented/);
 });
 
 test('rejects malformed decoded records and accessor-backed fields', () => {
