@@ -7,7 +7,7 @@ const ciphertext = new Uint8Array(1039).fill(0x41);
 const base = { maxVersion: 3, dhPublicKey: new Uint8Array(56).fill(0x44), prevMsgCount: 0, msgCount: 1 };
 const none = { ...base, kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
 const proposed = { ...base, kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
-const accepted = { kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
+const accepted = { ...base, kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
 
 test('classical sessions remain classical when no KEM is present', () => {
   const result = kem.applyInbound(kem.createState({ pqEnabled: true }), none);
