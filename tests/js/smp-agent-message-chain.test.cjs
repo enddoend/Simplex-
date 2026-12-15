@@ -42,11 +42,12 @@ test('computes SHA-256 over the exact serialized agent message bytes', async () 
 
 test('validates the chain and returns the hash for the next previousHash field', async () => {
   const { webcrypto } = require('node:crypto');
-  const serializedMessage = codec.encodeHeader(8n, new Uint8Array([9]), new Uint8Array([0x48]));
+  const previousHash = new Uint8Array(32).fill(9);
+  const serializedMessage = codec.encodeHeader(8n, previousHash, new Uint8Array([0x48]));
   const currentHash = await chain.hashSerializedMessage(serializedMessage, webcrypto);
   const result = await chain.validateAndHash(
-    { messageId: 8n, previousHash: new Uint8Array([9]), serializedMessage },
-    { nextMessageId: 8n, previousHash: new Uint8Array([9]) },
+    { messageId: 8n, previousHash, serializedMessage },
+    { nextMessageId: 8n, previousHash },
     webcrypto
   );
   assert.equal(result.nextMessageId, 9n);
@@ -71,8 +72,8 @@ test('rejects malformed hash lengths outside the protocol SHA-256 size', () => {
 test('validateAndHash rejects serialized bytes that do not match the parsed header', async () => {
   const { webcrypto } = require('node:crypto');
   await assert.rejects(chain.validateAndHash(
-    { messageId: 8n, previousHash: new Uint8Array([9]), serializedMessage: new Uint8Array([0x4d, 0, 0, 0, 0, 0, 0, 0, 8, 1, 7, 0x48]) },
-    { nextMessageId: 8n, previousHash: new Uint8Array([9]) },
+    { messageId: 8n, previousHash: new Uint8Array(32).fill(9), serializedMessage: codec.encodeHeader(8n, new Uint8Array(32).fill(7), new Uint8Array([0x48])) },
+    { nextMessageId: 8n, previousHash: new Uint8Array(32).fill(9) },
     webcrypto
   ), /does not match its parsed header/);
 });
