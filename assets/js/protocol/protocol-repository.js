@@ -304,11 +304,12 @@
 
       return lockManager.run(contactId, async () => {
         this.assertAvailable();
-        const [currentState, storedMessage, ledger, chainState] = await Promise.all([
+        const [currentState, storedMessage, ledger, chainState, ratchetSyncState] = await Promise.all([
           this.get('ratchet', contactId),
           this.get('received', delivery.messageRecordId),
           this.get('session', delivery.ledgerRecordId),
-          this.get('session', 'chain-' + contactId)
+          this.get('session', 'chain-' + contactId),
+          this.get('session', 'ratchet-sync-' + contactId)
         ]);
         if (!storedMessage || !ledger || ledger.version !== 1) {
           throw new Error('Inbound ciphertext or delivery ledger is missing; refusing ratchet update.');
@@ -343,7 +344,7 @@
         // The injected factory must perform router-layer decryption, authenticated
         // agent-envelope validation and E2EE/ratchet decryption using reviewed
         // protocol implementations. No state changes if any stage throws.
-        const step = await createStep(currentState, storedMessage, chainState);
+        const step = await createStep(currentState, storedMessage, chainState, ratchetSyncState);
         if (!step || !Object.prototype.hasOwnProperty.call(step, 'nextState') ||
             !step.message || typeof step.message !== 'object' ||
             Array.isArray(step.message)) {
@@ -382,6 +383,25 @@
             throw new Error('Next SimpleX agent message ID is not the exact successor; refusing to advance the chain.');
           }
           records.push({ type: 'session', id: 'chain-' + contactId, value: step.chainState });
+        if (step.agentMessage && step.agentMessage.type === 'ratchet_ready') {
+          const completion = step.ereadyCompletion;
+          if (!ratchetSyncState || ratchetSyncState.version !== 1 ||
+              ratchetSyncState.ratchetSyncPending !== true ||
+              !completion || completion.accepted !== true ||
+              completion.ratchetSyncPending !== false ||
+              typeof completion.lastDecryptedExternalMessageId !== 'bigint' ||
+              completion.lastDecryptedExternalMessageId !== ratchetSyncState.lastDecryptedExternalMessageId) {
+            throw new Error('Inbound EREADY has no matching authenticated pending ratchet synchronization; refusing commit.');
+          }
+          records.push({ type: 'session', id: 'ratchet-sync-' + contactId, value: {
+            ...ratchetSyncState,
+            ratchetSyncPending: false,
+            completedAt: timestamp,
+            confirmedLastDecryptedExternalMessageId: completion.lastDecryptedExternalMessageId
+          } });
+        } else if (step.ereadyCompletion) {
+          throw new Error('Unexpected EREADY completion on a non-EREADY agent message.');
+        }
         }
         await this.putMany(records);
         return { status: 'processed', messageRecordId: delivery.messageRecordId };
