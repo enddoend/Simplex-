@@ -64,7 +64,8 @@
         channel
       });
       const queueSendGate = sendGateApi.create({ repository, lockManager });
-      const ready = Promise.resolve(queueState.ready);
+      const initialization = Promise.resolve(queueState.ready);
+      const ready = initialization.then(() => undefined);
       async function close() {
         if (closePromise) return closePromise;
         closed = true;
@@ -72,6 +73,9 @@
           try {
             if (channel && typeof channel.close === 'function') channel.close();
           } finally {
+            // Do not lock the vault while queue-state recovery is still using it.
+            // A failed initializer is still awaited before the shared store is closed.
+            await initialization.catch(() => undefined);
             await repository.lock();
           }
         })();
