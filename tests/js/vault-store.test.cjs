@@ -4,7 +4,8 @@ const { webcrypto } = require('node:crypto');
 const vaultCrypto = require('../../assets/js/storage/vault-crypto.js');
 const { VaultStore } = require('../../assets/js/storage/vault-store.js');
 
-function createFakeIndexedDB() {
+function createFakeIndexedDB(options) {
+  const hooks = options || {};
   const databases = new Map();
 
   function request(executor) {
@@ -40,11 +41,17 @@ function createFakeIndexedDB() {
           },
           transaction(storeName, mode) {
             const store = database.stores.get(storeName);
-            const tx = {};
+            const tx = { aborted: false, abort() {
+              if (this.aborted) return;
+              this.aborted = true;
+              queueMicrotask(() => tx.onabort && tx.onabort());
+            } };
             const finish = () => queueMicrotask(() => tx.oncomplete && tx.oncomplete());
             tx.objectStore = () => ({
               put(record) {
+                if (typeof hooks.onPut === 'function') hooks.onPut(tx);
                 return request(() => {
+                  if (tx.aborted) throw new Error('Transaction aborted.');
                   store.records.set(record.id, structuredClone(record));
                   finish();
                   return record.id;
@@ -66,6 +73,7 @@ function createFakeIndexedDB() {
               },
               delete(id) {
                 return request(() => {
+                  if (tx.aborted) throw new Error('Transaction aborted.');
                   store.records.delete(id);
                   finish();
                   return undefined;
@@ -448,4 +456,19 @@ test('closing one protocol session does not invalidate a sibling session', async
   await store.close();
   assert.equal(store.sessions.size, 0);
   await assert.rejects(second.get('private/shared-db-record'), /locked/);
+});
+
+
+test('locking a protocol session aborts an in-flight IndexedDB write transaction', async () => {
+  let notifyPut;
+  const putStarted = new Promise((resolve) => { notifyPut = resolve; });
+  const indexedDB = createFakeIndexedDB({ onPut: () => notifyPut() });
+  const store = new VaultStore({ indexedDB, crypto: webcrypto, vaultCrypto });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  const pendingWrite = session.put('private/abort-me', { secret: 'must not commit after lock' });
+  await putStarted;
+  await session.close();
+  await assert.rejects(pendingWrite);
+  assert.equal((await store.list()).some((row) => row.id === 'private/abort-me'), false);
 });
