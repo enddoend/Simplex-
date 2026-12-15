@@ -57,7 +57,7 @@ test('rejects inherited, accessor-backed and non-plain synchronization events', 
   });
   assert.throws(() => sync.transition(S.ALLOWED, accessorEvent), /own string data property/);
   assert.equal(invoked, false);
-  assert.throws(() => sync.transition(S.ALLOWED, Object.create({ type: 'start' })), /own string data property/);
+  assert.throws(() => sync.transition(S.ALLOWED, Object.create({ type: 'start' })), /plain object/);
   assert.throws(() => sync.transition(S.ALLOWED, new (class EventRecord { constructor() { this.type = 'start'; } })()), /plain object/);
   assert.throws(() => sync.transition(S.ALLOWED, ['start']), /event is required/);
 });
