@@ -100,7 +100,7 @@ test('rejects reused message IDs with conflicting ciphertext', async () => {
 test('rejects invalid IDs, plaintext-shaped values and missing cross-tab lock', async () => {
   const f = fixture();
   await assert.rejects(f.processor.process({ messageId: new Uint8Array(12), ciphertext: new Uint8Array([1]) }), /24 bytes/);
-  await assert.rejects(f.processor.process({ messageId: new Uint8Array(24), ciphertext: 'not-bytes' }), /encrypted SMP message body/);
+  await assert.rejects(f.processor.process({ messageId: new Uint8Array(24), queueId: new Uint8Array(16), ciphertext: 'not-bytes' }), /encrypted SMP message body/);
   assert.throws(() => create({ repository: f.repository, sendAck() {} }), /cross-tab/);
 });
 
