@@ -13,6 +13,10 @@
     const transmissionCodec = settings.transmissionCodec;
     const correlationManager = settings.correlationManager;
     const dispatcherApi = settings.dispatcher;
+    const queueSendGate = settings.queueSendGate || null;
+    if (queueSendGate !== null && (!queueSendGate || typeof queueSendGate.run !== 'function')) {
+      throw new TypeError('queueSendGate must expose an asynchronous run() method.');
+    }
     if (!transport || typeof transport.send !== 'function' || typeof transport.close !== 'function') {
       throw new TypeError('A compatible SMP transport is required.');
     }
@@ -55,11 +59,42 @@
       }
     }
 
+    function commandTag(command) {
+      if (!(command instanceof Uint8Array) || command.byteLength < 1) {
+        throw new TypeError('SMP command must be non-empty binary data.');
+      }
+      let end = command.indexOf(0x20);
+      if (end < 0) end = command.byteLength;
+      if (end < 1) throw new TypeError('SMP command tag is empty.');
+      let tag = '';
+      for (let index = 0; index < end; index += 1) {
+        const byte = command[index];
+        if (byte < 0x41 || byte > 0x5a) throw new TypeError('SMP command tag must use uppercase ASCII.');
+        tag += String.fromCharCode(byte);
+      }
+      return tag;
+    }
+
     function sendRequest(command, fields) {
       if (closed) throw new Error('SMP wire pipeline is closed.');
-      const request = correlationManager.request();
+      const extra = fields || {};
+      const tag = commandTag(command);
+      const isSend = tag === 'SEND';
+      if (isSend && !queueSendGate) {
+        throw new Error('SMP SEND is disabled until an atomic cross-tab queue SEND gate is configured.');
+      }
+      if (isSend && (!(extra.entityId instanceof Uint8Array) ||
+          extra.entityId.byteLength < 16 || extra.entityId.byteLength > 24)) {
+        throw new TypeError('SMP SEND requires a 16–24 byte sender queue ID.');
+      }
+      const authorization = extra.authorization === undefined || extra.authorization === null
+        ? new Uint8Array(0) : extra.authorization;
+      if (isSend && !(authorization instanceof Uint8Array)) {
+        throw new TypeError('SMP SEND authorization must be binary data.');
+      }
+      const request = correlationManager.request({ entityId: extra.entityId });
+      let block;
       try {
-        const extra = fields || {};
         const transmission = transmissionCodec.encode({
           authorization: extra.authorization,
           serviceSig: extra.serviceSig,
@@ -67,15 +102,39 @@
           entityId: extra.entityId,
           command
         });
-        const block = blockCodec.encode([transmission]);
-        transport.send(block);
+        block = blockCodec.encode([transmission]);
       } catch (error) {
         request.cancel(error);
         throw error;
       }
+
+      const write = () => {
+        if (closed) throw new Error('SMP wire pipeline is closed.');
+        if (request.isPending !== true) throw new Error('SMP request is no longer pending; transport write cancelled.');
+        transport.send(block);
+      };
+      if (isSend) {
+        Promise.resolve().then(() => queueSendGate.run(
+          new Uint8Array(extra.entityId),
+          authorization.byteLength > 0,
+          async (authoritativeState) => {
+            const expected = authorization.byteLength > 0 ? 'secured' : 'unsecured';
+            if (authoritativeState !== expected) {
+              throw new Error('SMP SEND authorization does not match authoritative queue state.');
+            }
+            write();
+          }
+        )).catch((error) => request.cancel(error));
+      } else {
+        try { write(); } catch (error) {
+          request.cancel(error);
+          throw error;
+        }
+      }
       return Object.freeze({
         correlationId: request.correlationId.slice(),
         promise: request.promise,
+        get isPending() { return request.isPending === true; },
         cancel: request.cancel
       });
     }

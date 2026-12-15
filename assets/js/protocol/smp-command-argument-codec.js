@@ -38,6 +38,134 @@
     return { value: payload.slice(offset + 1, offset + 1 + length), next: offset + 1 + length };
   }
 
+
+  function readLargeString(payload, offset, label) {
+    if (offset + 2 > payload.byteLength) {
+      throw new RangeError('SMP ' + label + ' is missing its Word16 length prefix.');
+    }
+    const length = (payload[offset] << 8) | payload[offset + 1];
+    const start = offset + 2;
+    if (start + length > payload.byteLength) {
+      throw new RangeError('SMP ' + label + ' length is truncated.');
+    }
+    return { value: payload.slice(start, start + length), next: start + length };
+  }
+
+  function readFlag(payload, offset, label) {
+    if (offset >= payload.byteLength || (payload[offset] !== 0x30 && payload[offset] !== 0x31)) {
+      throw new TypeError('SMP ' + label + ' must be encoded as ASCII 0 or 1.');
+    }
+    return { enabled: payload[offset] === 0x31, next: offset + 1 };
+  }
+
+  function readX509(payload, offset, label) {
+    return readShortString(payload, offset, label);
+  }
+
+  function decodeNew(payload) {
+    let offset = 0;
+    const recipientAuthKey = readX509(payload, offset, 'NEW recipient authorization key');
+    offset = recipientAuthKey.next;
+    const recipientDhKey = readX509(payload, offset, 'NEW recipient DH key');
+    offset = recipientDhKey.next;
+
+    const basic = readFlag(payload, offset, 'NEW basic-auth flag');
+    offset = basic.next;
+    let basicAuth = null;
+    if (basic.enabled) {
+      const password = readShortString(payload, offset, 'NEW basic-auth password');
+      basicAuth = password.value;
+      offset = password.next;
+    }
+
+    if (offset >= payload.byteLength || (payload[offset] !== 0x53 && payload[offset] !== 0x43)) {
+      throw new TypeError('SMP NEW subscription mode must be S or C.');
+    }
+    const subscribeMode = payload[offset] === 0x53 ? 'subscribe' : 'create-only';
+    offset += 1;
+
+    const queueDataFlag = readFlag(payload, offset, 'NEW queue-request-data flag');
+    offset = queueDataFlag.next;
+    let queueRequest = null;
+    if (queueDataFlag.enabled) {
+      if (offset >= payload.byteLength || (payload[offset] !== 0x4d && payload[offset] !== 0x43)) {
+        throw new TypeError('SMP NEW queue-request-data type must be M or C.');
+      }
+      const mode = payload[offset] === 0x4d ? 'messaging' : 'contact';
+      offset += 1;
+      const linkDataFlag = readFlag(payload, offset, 'NEW link-data flag');
+      offset = linkDataFlag.next;
+      if (linkDataFlag.enabled) {
+        let linkId = null;
+        if (mode === 'contact') {
+          const parsedLinkId = readShortString(payload, offset, 'NEW link ID');
+          linkId = parsedLinkId.value;
+          offset = parsedLinkId.next;
+        }
+        const senderId = readShortString(payload, offset, 'NEW sender ID');
+        offset = senderId.next;
+        const fixedData = readLargeString(payload, offset, 'NEW encrypted fixed link data');
+        offset = fixedData.next;
+        const userData = readLargeString(payload, offset, 'NEW encrypted user data');
+        offset = userData.next;
+        queueRequest = Object.freeze({
+          mode,
+          linkId,
+          senderId: senderId.value,
+          encryptedFixedData: fixedData.value,
+          encryptedUserData: userData.value
+        });
+      } else {
+        queueRequest = Object.freeze({ mode, linkId: null, senderId: null, encryptedFixedData: null, encryptedUserData: null });
+      }
+    }
+
+    const ntfFlag = readFlag(payload, offset, 'NEW notification-credentials flag');
+    offset = ntfFlag.next;
+    let notificationCredentials = null;
+    if (ntfFlag.enabled) {
+      const notifierKey = readX509(payload, offset, 'NEW notifier authorization key');
+      offset = notifierKey.next;
+      const notifierDhKey = readX509(payload, offset, 'NEW notification DH key');
+      offset = notifierDhKey.next;
+      notificationCredentials = Object.freeze({
+        notifierPublicKey: notifierKey.value,
+        recipientDhPublicKey: notifierDhKey.value
+      });
+    }
+    if (offset !== payload.byteLength) {
+      throw new TypeError('SMP NEW contains trailing bytes after its declared arguments.');
+    }
+    return Object.freeze({
+      tag: 'NEW',
+      arguments: Object.freeze({
+        recipientAuthPublicKey: recipientAuthKey.value,
+        recipientDhPublicKey: recipientDhKey.value,
+        basicAuth,
+        subscribeMode,
+        queueRequest,
+        notificationCredentials
+      })
+    });
+  }
+
+  function decodeLset(payload) {
+    const linkId = readShortString(payload, 0, 'LSET link ID');
+    const fixedData = readLargeString(payload, linkId.next, 'LSET encrypted fixed link data');
+    const userData = readLargeString(payload, fixedData.next, 'LSET encrypted user data');
+    if (userData.next !== payload.byteLength) {
+      throw new TypeError('SMP LSET contains trailing bytes after its two encrypted data fields.');
+    }
+    return Object.freeze({
+      tag: 'LSET',
+      arguments: Object.freeze({
+        linkId: linkId.value,
+        encryptedFixedData: fixedData.value,
+        encryptedUserData: userData.value
+      })
+    });
+  }
+
   function decode(decoded) {
     plain(decoded);
     const tag = own(decoded, 'tag');
@@ -45,6 +173,9 @@
     if (typeof tag !== 'string' || !(payload instanceof Uint8Array)) {
       throw new TypeError('Decoded SMP command tag and payload are required.');
     }
+
+    if (tag === 'NEW') return decodeNew(payload);
+    if (tag === 'LSET') return decodeLset(payload);
 
     if (NO_ARGUMENTS.includes(tag)) {
       if (payload.byteLength !== 0) {

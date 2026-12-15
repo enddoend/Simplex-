@@ -266,21 +266,32 @@ test('rejects malformed SEND command arguments before transport write', () => {
     bytes('SEND T\tencrypted')
   ]) {
     const fake = fakeTransport();
-    const session = sessionApi.create({ transport: fake.transport });
+    const session = sessionApi.create({ transport: fake.transport, getQueueSecurityState: () => 'unsecured' });
     assert.throws(() => session.send([{ entityId: queueId, command }]));
     assert.equal(fake.sent.length, 0);
     session.close();
   }
 });
 
-test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
+test('requires the asynchronous queue gate for valid outbound SEND commands', async () => {
   const fake = fakeTransport();
-  const session = sessionApi.create({ transport: fake.transport });
-  session.send([{
-    entityId: new Uint8Array(16).fill(9),
-    command: bytes('SEND T encrypted-placeholder')
-  }]);
+  const queueId = new Uint8Array(16).fill(9);
+  const lockCalls = [];
+  const session = sessionApi.create({
+    transport: fake.transport,
+    queueSendGate: {
+      async run(id, signed, operation) {
+        lockCalls.push({ id: id.slice(), signed });
+        return operation('unsecured');
+      }
+    }
+  });
+  const transmission = { entityId: queueId, command: bytes('SEND T encrypted-placeholder') };
+  assert.throws(() => session.send([transmission]), /sendWithQueueGate/);
+  assert.equal(fake.sent.length, 0);
+  await session.sendWithQueueGate([transmission]);
   assert.equal(fake.sent.length, 1);
+  assert.deepEqual(lockCalls, [{ id: queueId, signed: false }]);
   session.close();
 });
 
@@ -325,4 +336,119 @@ test('accepts RKEY and NKEY with complete public-key shortStrings', () => {
     assert.equal(fake.sent.length, 1);
     session.close();
   }
+});
+
+
+function concatBytes(...parts) {
+  const result = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
+function shortBytes(...values) {
+  return new Uint8Array([values.length, ...values]);
+}
+
+function largeBytes(...values) {
+  return new Uint8Array([(values.length >>> 8) & 255, values.length & 255, ...values]);
+}
+
+test('validates NEW queue-creation arguments before the transport write', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const newArguments = concatBytes(
+    shortBytes(0x11), shortBytes(0x22),
+    new Uint8Array([0x30, 0x53, 0x30, 0x30])
+  );
+  const command = concatBytes(bytes('NEW '), newArguments);
+  session.send([{ authorization: bytes('new-signature'), command }]);
+  assert.equal(fake.sent.length, 1);
+
+  const invalidFake = fakeTransport();
+  const invalidSession = sessionApi.create({ transport: invalidFake.transport });
+  const malformed = concatBytes(bytes('NEW '), shortBytes(0x11), new Uint8Array([0x22, 0x30, 0x53, 0x30, 0x30]));
+  assert.throws(() => invalidSession.send([{ authorization: bytes('new-signature'), command: malformed }]));
+  assert.equal(invalidFake.sent.length, 0);
+  session.close();
+  invalidSession.close();
+});
+
+test('validates LSET link-data lengths before the transport write', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const queueId = new Uint8Array(16).fill(9);
+  const lsetArguments = concatBytes(shortBytes(0x31), largeBytes(0xaa, 0xbb), largeBytes(0xcc));
+  session.send([{
+    authorization: bytes('queue-signature'),
+    entityId: queueId,
+    command: concatBytes(bytes('LSET '), lsetArguments)
+  }]);
+  assert.equal(fake.sent.length, 1);
+
+  const invalidFake = fakeTransport();
+  const invalidSession = sessionApi.create({ transport: invalidFake.transport });
+  const malformed = concatBytes(shortBytes(0x31), largeBytes(0xaa), new Uint8Array([0, 2, 0xbb]));
+  assert.throws(() => invalidSession.send([{
+    authorization: bytes('queue-signature'),
+    entityId: queueId,
+    command: concatBytes(bytes('LSET '), malformed)
+  }]));
+  assert.equal(invalidFake.sent.length, 0);
+  session.close();
+  invalidSession.close();
+});
+
+
+test('holds the queue gate through the final transport write and checks authoritative state', async () => {
+  const queueId = new Uint8Array(16).fill(0x2a);
+  const fake = fakeTransport();
+  const order = [];
+  const gate = {
+    async run(id, signed, operation) {
+      order.push('lock-acquired');
+      assert.deepEqual(id, queueId);
+      assert.equal(signed, true);
+      const result = await operation('secured');
+      order.push('lock-released');
+      return result;
+    }
+  };
+  const session = sessionApi.create({ transport: fake.transport, queueSendGate: gate });
+  await session.sendWithQueueGate([{
+    authorization: bytes('agent-authorization'),
+    entityId: queueId,
+    command: bytes('SEND T encrypted-message')
+  }]);
+  assert.deepEqual(order, ['lock-acquired', 'lock-released']);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+
+  const blocked = fakeTransport();
+  const blockedSession = sessionApi.create({
+    transport: blocked.transport,
+    queueSendGate: {
+      async run(id, signed, operation) {
+        return operation('unsecured');
+      }
+    }
+  });
+  await assert.rejects(blockedSession.sendWithQueueGate([{
+    authorization: bytes('agent-authorization'),
+    entityId: queueId,
+    command: bytes('SEND T encrypted-message')
+  }]), /does not match the authoritative queue state/);
+  assert.equal(blocked.sent.length, 0);
+  blockedSession.close();
+});
+
+test('rejects an invalid atomic queue SEND gate at session construction', () => {
+  const fake = fakeTransport();
+  assert.throws(() => sessionApi.create({
+    transport: fake.transport,
+    queueSendGate: { run: true }
+  }), /trusted asynchronous run method/);
 });

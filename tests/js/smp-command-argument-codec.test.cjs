@@ -82,8 +82,8 @@ test('rejects malformed SMP SEND flag, separator, empty body and oversized body'
   assert.throws(() => codec.decode(decoded('SEND', tooLarge)), /16,048-byte protocol limit/);
 });
 
-test('rejects unsupported command grammars rather than guessing', () => {
-  assert.throws(() => codec.decode(decoded('NEW', bytes())), /not implemented/);
+test('unsupported command grammars remain rejected rather than guessed', () => {
+  assert.throws(() => codec.decode(decoded('LET', bytes())), /not implemented/);
 });
 
 test('rejects malformed decoded records and accessor-backed fields', () => {
@@ -96,4 +96,79 @@ test('rejects malformed decoded records and accessor-backed fields', () => {
   assert.throws(() => codec.decode(input), /own data fields/);
   assert.equal(invoked, false);
   assert.throws(() => codec.decode(new Date()), /plain object/);
+});
+
+const concat = (...parts) => {
+  const size = parts.reduce((total, part) => total + part.length, 0);
+  const out = new Uint8Array(size);
+  let offset = 0;
+  for (const part of parts) { out.set(part, offset); offset += part.length; }
+  return out;
+};
+const short = (...value) => bytes(value.length, ...value);
+const large = (...value) => bytes((value.length >>> 8) & 255, value.length & 255, ...value);
+
+test('decodes minimal SMP NEW with explicit absent optional fields', () => {
+  const payload = concat(short(0x11, 0x12), short(0x21, 0x22), bytes(0x30, 0x53, 0x30, 0x30));
+  const result = codec.decode(decoded('NEW', payload));
+  assert.deepEqual(result.arguments.recipientAuthPublicKey, bytes(0x11, 0x12));
+  assert.deepEqual(result.arguments.recipientDhPublicKey, bytes(0x21, 0x22));
+  assert.equal(result.arguments.basicAuth, null);
+  assert.equal(result.arguments.subscribeMode, 'subscribe');
+  assert.equal(result.arguments.queueRequest, null);
+  assert.equal(result.arguments.notificationCredentials, null);
+});
+
+test('decodes SMP NEW optional password, contact link data and notification keys', () => {
+  const payload = concat(
+    short(1), short(2), bytes(0x31), short(0x70), bytes(0x43),
+    bytes(0x31, 0x43, 0x31), short(0x71), short(0x72),
+    large(0xaa, 0xbb), large(0xcc),
+    bytes(0x31), short(0x81), short(0x82)
+  );
+  const result = codec.decode(decoded('NEW', payload));
+  assert.deepEqual(result.arguments.basicAuth, bytes(0x70));
+  assert.equal(result.arguments.subscribeMode, 'create-only');
+  assert.equal(result.arguments.queueRequest.mode, 'contact');
+  assert.deepEqual(result.arguments.queueRequest.linkId, bytes(0x71));
+  assert.deepEqual(result.arguments.queueRequest.senderId, bytes(0x72));
+  assert.deepEqual(result.arguments.queueRequest.encryptedFixedData, bytes(0xaa, 0xbb));
+  assert.deepEqual(result.arguments.queueRequest.encryptedUserData, bytes(0xcc));
+  assert.deepEqual(result.arguments.notificationCredentials.notifierPublicKey, bytes(0x81));
+  assert.deepEqual(result.arguments.notificationCredentials.recipientDhPublicKey, bytes(0x82));
+});
+
+test('decodes SMP NEW messaging link data without a contact link ID', () => {
+  const payload = concat(
+    short(1), short(2), bytes(0x30, 0x53, 0x31, 0x4d, 0x31),
+    short(0x44), large(0x55), large(0x66), bytes(0x30)
+  );
+  const result = codec.decode(decoded('NEW', payload));
+  assert.equal(result.arguments.queueRequest.mode, 'messaging');
+  assert.equal(result.arguments.queueRequest.linkId, null);
+  assert.deepEqual(result.arguments.queueRequest.senderId, bytes(0x44));
+});
+
+test('rejects malformed or truncated SMP NEW option flags and payloads', () => {
+  const valid = concat(short(1), short(2), bytes(0x30, 0x53, 0x30, 0x30));
+  for (const payload of [
+    bytes(), valid.slice(0, 3), concat(short(1), short(2), bytes(0x32, 0x53, 0x30, 0x30)),
+    concat(short(1), short(2), bytes(0x30, 0x58, 0x30, 0x30)),
+    concat(short(1), short(2), bytes(0x30, 0x53, 0x32, 0x30)),
+    concat(short(1), short(2), bytes(0x30, 0x53, 0x30, 0x32)),
+    concat(valid, bytes(0xff))
+  ]) assert.throws(() => codec.decode(decoded('NEW', payload)));
+});
+
+test('decodes SMP LSET link ID and two Word16-length encrypted data fields', () => {
+  const payload = concat(short(0x10, 0x11), large(0xaa, 0xbb), large(0xcc));
+  const result = codec.decode(decoded('LSET', payload));
+  assert.deepEqual(result.arguments.linkId, bytes(0x10, 0x11));
+  assert.deepEqual(result.arguments.encryptedFixedData, bytes(0xaa, 0xbb));
+  assert.deepEqual(result.arguments.encryptedUserData, bytes(0xcc));
+});
+
+test('rejects truncated and trailing SMP LSET data', () => {
+  assert.throws(() => codec.decode(decoded('LSET', bytes(1, 0x10, 0, 2, 0xaa))), /truncated/);
+  assert.throws(() => codec.decode(decoded('LSET', concat(short(1), large(2), large(3), bytes(0xff)))), /trailing bytes/);
 });

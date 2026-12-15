@@ -2,11 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const runtimeApi = require('../../assets/js/protocol/smp-connection-runtime.js');
 
-function fixture() {
+function fixture(queueSendGate) {
   let frameHandler;
   let stateHandler;
   const sent = [];
   const received = [];
+  let capturedQueueSendGate = null;
   let transportState = 'closed';
   const session = {
     state: 'idle',
@@ -37,7 +38,9 @@ function fixture() {
         getState() { return transportState; }
       };
     }},
+    queueSendGate,
     wirePipelineApi: { create(options) {
+      capturedQueueSendGate = options.queueSendGate;
       return {
         receiveFrame(frame) { received.push(frame); return { accepted: true }; },
         sendRequest(command, fields) { return { command, fields }; },
@@ -66,7 +69,7 @@ function fixture() {
     dispatcher: { create() { return { dispatch() {} }; }},
     exchangeHandshake: async () => ({ handshake: 'mock' })
   });
-  return { runtime, session, received, sent, getFrameHandler: () => frameHandler, emitState: (event) => stateHandler(event) };
+  return { runtime, session, received, sent, getQueueSendGate: () => capturedQueueSendGate, getFrameHandler: () => frameHandler, emitState: (event) => stateHandler(event) };
 }
 
 test('composes transport and wire receive path and blocks commands until authenticated', async () => {
@@ -78,8 +81,8 @@ test('composes transport and wire receive path and blocks commands until authent
   const frame = new Uint8Array([1, 2, 3]);
   f.getFrameHandler()(frame);
   assert.equal(f.received.length, 1);
-  const command = f.runtime.sendRequest(new Uint8Array([9]));
-  assert.equal(command.command[0], 9);
+  const command = f.runtime.sendRequest(new TextEncoder().encode('PING'));
+  assert.equal(new TextDecoder().decode(command.command), 'PING');
 });
 
 test('degrades authenticated session when relay transport closes unexpectedly', async () => {
@@ -99,4 +102,32 @@ test('closes the runtime and prevents reconnect or further commands', async () =
   await assert.rejects(f.runtime.connect(), /runtime is closed/);
   assert.throws(() => f.runtime.sendRequest(new Uint8Array([1])), /runtime is closed/);
   assert.equal(await f.runtime.close(), false);
+});
+
+
+test('passes the configured atomic queue SEND gate into the wire pipeline', () => {
+  const gate = { async run() {} };
+  const f = fixture(gate);
+  assert.equal(f.getQueueSendGate(), gate);
+});
+
+
+test('blocks SEND at the connection runtime boundary when no atomic gate is configured', async () => {
+  const f = fixture();
+  await f.runtime.connect();
+  assert.throws(() => f.runtime.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(3), authorization: new Uint8Array([1]) }
+  ), /atomic cross-tab queue SEND gate/);
+});
+
+test('allows SEND to reach the wire pipeline only when a queue gate is injected', async () => {
+  const gate = { async run() {} };
+  const f = fixture(gate);
+  await f.runtime.connect();
+  const request = f.runtime.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(5), authorization: new Uint8Array([1]) }
+  );
+  assert.equal(new TextDecoder().decode(request.command), 'SEND T ciphertext');
 });

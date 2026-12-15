@@ -122,3 +122,26 @@ test('returns a notification result even when no notification callback is config
 test('requires a correlation manager', () => {
   assert.throws(() => dispatcherFactory.create({}), /correlation manager/);
 });
+
+
+test('rejects accessor-backed envelope metadata without invoking getters', () => {
+  const { dispatcher } = setup();
+  let invoked = false;
+  const envelope = { command: bytes('MSG') };
+  Object.defineProperty(envelope, 'correlationId', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  assert.throws(() => dispatcher.dispatch(envelope), /accessor properties/);
+  assert.equal(invoked, false);
+});
+
+test('rejects non-plain envelope objects before reading their fields', () => {
+  const { dispatcher } = setup();
+  let invoked = false;
+  class Envelope {
+    get correlationId() { invoked = true; return new Uint8Array(0); }
+  }
+  assert.throws(() => dispatcher.dispatch(new Envelope()), /plain decoded SMP transmission envelope/);
+  assert.equal(invoked, false);
+});

@@ -1,0 +1,45 @@
+name: SimpleX WASM toolchain smoke test
+
+on:
+  push:
+    paths:
+      - 'wasm-spike/**'
+      - '.github/workflows/wasm-smoke.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wasm-toolchain:
+    name: Pinned GHC WASM compiler smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Compile pinned Haskell WASM smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340 --command bash -euo pipefail -c '
+            wasm32-wasi-ghc --version
+            wasm32-wasi-ghc wasm-spike/Main.hs -o /tmp/simplex-wasm-smoke.wasm
+            test -s /tmp/simplex-wasm-smoke.wasm
+            wasm32-wasi-ghc wasm-spike/BrowserFFI.hs -no-hs-main -optl-mexec-model=reactor -optl-Wl,--export=simplex_smoke_add -o /tmp/simplex-agent-ffi.wasm
+            post_link="$(wasm32-wasi-ghc --print-libdir)/post-link.mjs"
+            node "$post_link" -i /tmp/simplex-agent-ffi.wasm -o /tmp/simplex-agent-ffi.js
+            test -s /tmp/simplex-agent-ffi.wasm
+            test -s /tmp/simplex-agent-ffi.js
+          '
+
+      - name: Validate WebAssembly module exports and JSFFI metadata
+        run: |
+          node wasm-spike/validate.cjs /tmp/simplex-agent-ffi.wasm /tmp/simplex-agent-ffi.js
+          node --check /tmp/simplex-agent-ffi.js

@@ -8,7 +8,7 @@ function fixture(overrides = {}) {
   const adapter = {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
-    sourceRevision: 'upstream-commit-0123456789abcdef',
+    sourceRevision: '0123456789abcdef0123456789abcdef01234567',
     buildId: 'reviewed-build-1',
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
     disconnect() { calls.push(['disconnect']); },
@@ -165,6 +165,45 @@ test('requires a successful connection before operations and disables calls imme
   ]);
 });
 
+
+test('disconnect drains admitted Agent operations before closing the transport', async () => {
+  let finishOperation;
+  const { adapter, calls } = fixture();
+  adapter.receive = function () {
+    calls.push(['receive']);
+    return new Promise(resolve => { finishOperation = resolve; });
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  await wrapped.connect('wss://relay.example/smp');
+  const receiving = wrapped.receive();
+  await Promise.resolve();
+  const disconnecting = wrapped.disconnect();
+  await assert.rejects(wrapped.receive(), /not connected/);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive']);
+  finishOperation([]);
+  await receiving;
+  await disconnecting;
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive', 'disconnect']);
+});
+
+test('disconnect still closes transport after an admitted Agent operation rejects', async () => {
+  let rejectOperation;
+  const { adapter, calls } = fixture();
+  adapter.receive = function () {
+    calls.push(['receive']);
+    return new Promise((resolve, reject) => { rejectOperation = reject; });
+  };
+  const wrapped = contract.createAgentAdapter(adapter);
+  await wrapped.connect('wss://relay.example/smp');
+  const receiving = wrapped.receive();
+  await Promise.resolve();
+  const disconnecting = wrapped.disconnect();
+  rejectOperation(new Error('receive failed'));
+  await assert.rejects(receiving, /receive failed/);
+  await disconnecting;
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive', 'disconnect']);
+});
+
 test('failed connection returns the adapter to disconnected state and permits retry', async () => {
   const { adapter, calls } = fixture();
   let attempts = 0;
@@ -246,4 +285,18 @@ test('failed disconnect enters a faulted state and requires cleanup retry before
   await wrapped.disconnect();
   await wrapped.connect('wss://relay.example/smp');
   assert.deepEqual(calls.map(call => call[0]), ['connect', 'disconnect', 'disconnect', 'connect']);
+});
+
+
+test('requires an immutable hexadecimal upstream commit rather than a branch or label', () => {
+  for (const sourceRevision of ['main', 'stable', 'v1.0.0', '0123456789abcdef0123456789abcdef0123456']) {
+    assert.throws(
+      () => contract.createAgentAdapter(fixture({ sourceRevision }).adapter),
+      /immutable 40–64 character hexadecimal upstream commit ID/
+    );
+  }
+  const wrapped = contract.createAgentAdapter(fixture({
+    sourceRevision: 'abcdef0123456789abcdef0123456789abcdef01'
+  }).adapter);
+  assert.equal(wrapped.metadata.sourceRevision, 'abcdef0123456789abcdef0123456789abcdef01');
 });

@@ -38,13 +38,20 @@ test('SKEY is a signed sender-queue command', () => {
   assert.throws(() => policy.validate(command('SKEY'), { entityId: bytes(16) }), /requires command authorization/);
 });
 
-test('SEND requires a sender queue ID but permits the protocol initial unsigned confirmation', () => {
-  assert.equal(policy.validate(command('SEND'), { entityId: bytes(24) }).authorization,
-    'optional-initial-confirmation');
+test('SEND authorization is bound to the trusted sender-queue security state', () => {
+  assert.equal(policy.validate(command('SEND'), { entityId: bytes(24) }, 'unsecured').authorization,
+    'forbidden');
   assert.equal(policy.validate(command('SEND'), {
     authorization: bytes(64), entityId: bytes(16)
-  }).party, 'sender');
-  assert.throws(() => policy.validate(command('SEND'), {}), /requires a sender queue ID/);
+  }, 'secured').authorization, 'required');
+  assert.throws(() => policy.validate(command('SEND'), { entityId: bytes(16) }), /trusted sender-queue security state/);
+  assert.throws(() => policy.validate(command('SEND'), {
+    authorization: bytes(64), entityId: bytes(16)
+  }, 'unsecured'), /must be unsigned/);
+  assert.throws(() => policy.validate(command('SEND'), {
+    entityId: bytes(16)
+  }, 'secured'), /requires authorization/);
+  assert.throws(() => policy.validate(command('SEND'), {}, 'unsecured'), /sender queue ID/);
 });
 
 test('rejects malformed queue ID sizes and non-byte envelope fields', () => {

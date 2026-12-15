@@ -81,8 +81,13 @@
       throw new Error('Could not allocate a unique SMP correlation ID.');
     }
 
-    function request() {
+    function request(options) {
       if (closed) throw new Error('SMP correlation manager is closed.');
+      const requestOptions = options || {};
+      let expectedEntityId = null;
+      if (requestOptions.entityId !== undefined && requestOptions.entityId !== null) {
+        expectedEntityId = asBytes(requestOptions.entityId).slice();
+      }
       if (pending.size >= maxPending) throw new Error('Too many outstanding SMP requests.');
       const id = createId();
       let resolvePromise;
@@ -91,7 +96,7 @@
         resolvePromise = resolve;
         rejectPromise = reject;
       });
-      const entry = { resolve: resolvePromise, reject: rejectPromise, timer: null };
+      const entry = { resolve: resolvePromise, reject: rejectPromise, timer: null, expectedEntityId };
       pending.set(id.key, entry);
       entry.timer = setTimer(() => {
         if (!remove(id.key, entry)) return;
@@ -103,12 +108,32 @@
       return Object.freeze({
         correlationId,
         promise,
+        get isPending() { return pending.get(id.key) === entry; },
         cancel: (reason) => settle(id.key, reason instanceof Error ? reason : new Error(reason || 'SMP request cancelled.'), true)
       });
     }
 
     function resolve(correlationId, response) {
-      return settle(keyOf(correlationId), response, false);
+      const key = keyOf(correlationId);
+      const entry = pending.get(key);
+      if (!entry) return false;
+      if (entry.expectedEntityId !== null) {
+        if (!response || typeof response !== 'object' || Array.isArray(response)) return false;
+        const prototype = Object.getPrototypeOf(response);
+        if (prototype !== Object.prototype && prototype !== null) return false;
+        const descriptor = Object.getOwnPropertyDescriptor(response, 'entityId');
+        // Never invoke a response-supplied getter while checking entity binding.
+        if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+            descriptor.value === undefined || descriptor.value === null) return false;
+        let responseEntityId;
+        try { responseEntityId = asBytes(descriptor.value); } catch (ignored) { return false; }
+        const expected = entry.expectedEntityId;
+        if (responseEntityId.byteLength !== expected.byteLength) return false;
+        for (let index = 0; index < expected.byteLength; index += 1) {
+          if (responseEntityId[index] !== expected[index]) return false;
+        }
+      }
+      return settle(key, response, false);
     }
 
     function reject(correlationId, error) {

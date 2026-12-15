@@ -47,8 +47,8 @@
     if (transport !== 'wss') {
       throw new TypeError('SimpleX browser transport must be WSS.');
     }
-    if (typeof sourceRevision !== 'string' || !sourceRevision.trim() || sourceRevision.length > 128) {
-      throw new TypeError('Adapter sourceRevision must identify a pinned upstream revision.');
+    if (typeof sourceRevision !== 'string' || !/^[a-f0-9]{40,64}$/i.test(sourceRevision)) {
+      throw new TypeError('Adapter sourceRevision must be an immutable 40–64 character hexadecimal upstream commit ID.');
     }
     if (typeof buildId !== 'string' || !buildId.trim() || buildId.length > 128) {
       throw new TypeError('Adapter buildId must identify the reviewed adapter build.');
@@ -90,6 +90,7 @@
     let endpoint = null;
     let connectPromise = null;
     let disconnectPromise = null;
+    const activeOperations = new Set();
 
     function requireConnected() {
       if (state !== 'connected') {
@@ -100,10 +101,21 @@
     function invokeConnected(name, args) {
       try {
         requireConnected();
-        return Promise.resolve(methods[name].apply(adapter, args));
       } catch (error) {
         return Promise.reject(error);
       }
+      // Schedule invocation after admission and track it before adapter code runs.
+      // This closes the re-entrant disconnect race as well as ordinary async races.
+      const operation = Promise.resolve().then(function () {
+        return methods[name].apply(adapter, args);
+      });
+      activeOperations.add(operation);
+      operation.then(function () {
+        activeOperations.delete(operation);
+      }, function () {
+        activeOperations.delete(operation);
+      });
+      return operation;
     }
 
     function connect(nextEndpoint) {
@@ -152,10 +164,13 @@
 
       const pendingConnect = state === 'connecting' ? connectPromise : null;
       state = 'disconnecting';
+      const admittedOperations = Array.from(activeOperations);
       let cleanupSucceeded = false;
       let connectionError = null;
       disconnectPromise = Promise.resolve(pendingConnect).catch(function (error) {
         connectionError = error;
+      }).then(function () {
+        return Promise.allSettled(admittedOperations);
       }).then(function () {
         return methods.disconnect.call(adapter);
       }).then(function (result) {

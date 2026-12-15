@@ -55,6 +55,14 @@
     const setReceiver = ownMethod(transport, 'setReceiver');
     const closeTransport = ownMethod(transport, 'close');
     const correlation = correlationApi.create(ownData(options, 'correlationOptions', {}));
+    const getQueueSecurityState = ownData(options, 'getQueueSecurityState', null);
+    const queueSendGate = ownData(options, 'queueSendGate', null);
+    if (queueSendGate !== null && (!queueSendGate || typeof queueSendGate.run !== 'function')) {
+      throw new TypeError('queueSendGate must provide a trusted asynchronous run method.');
+    }
+    if (getQueueSecurityState !== null && typeof getQueueSecurityState !== 'function') {
+      throw new TypeError('getQueueSecurityState must be a trusted synchronous function.');
+    }
     const serviceAuth = ownData(options, 'serviceAuth', false);
     if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth must be a boolean.');
     const onResponsesValue = ownData(options, 'onResponses', null);
@@ -123,6 +131,12 @@
 
     function send(transmissions) {
       if (state !== 'open') throw new Error('SMP frame session is not open.');
+      if (Array.isArray(transmissions) && transmissions.some((transmission) => {
+        try { return tagCodec.decodeCommand(ownData(transmission, 'command')).tag === 'SEND'; }
+        catch (_) { return false; }
+      })) {
+        throw new Error('SMP SEND must use sendWithQueueGate so queue state and transport write share one cross-tab lock.');
+      }
       let block;
       try {
         if (!Array.isArray(transmissions) || transmissions.length === 0) {
@@ -131,8 +145,19 @@
         transmissions.forEach((transmission) => {
           const commandBytes = ownData(transmission, 'command');
           const decodedCommand = tagCodec.decodeCommand(commandBytes);
-          commandPolicy.validate(decodedCommand, transmission);
-          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND' || decodedCommand.tag === 'KEY' || decodedCommand.tag === 'SKEY' || decodedCommand.tag === 'RKEY' || decodedCommand.tag === 'NKEY') {
+          let queueSecurityState;
+          if (decodedCommand.tag === 'SEND') {
+            if (!getQueueSecurityState) {
+              throw new TypeError('SMP SEND is disabled until a trusted Agent queue-state resolver is configured.');
+            }
+            const queueId = ownData(transmission, 'entityId');
+            if (!(queueId instanceof Uint8Array)) {
+              throw new TypeError('SMP SEND requires a sender queue ID.');
+            }
+            queueSecurityState = getQueueSecurityState(queueId.slice());
+          }
+          commandPolicy.validate(decodedCommand, transmission, queueSecurityState);
+          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND' || decodedCommand.tag === 'KEY' || decodedCommand.tag === 'SKEY' || decodedCommand.tag === 'RKEY' || decodedCommand.tag === 'NKEY' || decodedCommand.tag === 'NEW' || decodedCommand.tag === 'LSET') {
             argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
           }
         });
@@ -145,6 +170,71 @@
       } catch (error) {
         fail(new Error('SMP block transport send failed.'));
         throw new Error('SMP frame session could not send the block.');
+      }
+    }
+
+    async function sendWithQueueGate(transmissions) {
+      if (state !== 'open') throw new Error('SMP frame session is not open.');
+      if (!queueSendGate) throw new Error('SMP SEND is disabled until an atomic cross-tab queue SEND gate is configured.');
+      if (!Array.isArray(transmissions) || transmissions.length === 0) {
+        throw new TypeError('At least one SMP transmission is required.');
+      }
+      let block;
+      let queueId = null;
+      let hasAuthorization = null;
+      let containsSend = false;
+      try {
+        transmissions.forEach((transmission) => {
+          const commandBytes = ownData(transmission, 'command');
+          const decodedCommand = tagCodec.decodeCommand(commandBytes);
+          let queueSecurityState;
+          if (decodedCommand.tag === 'SEND') {
+            containsSend = true;
+            const currentQueueId = ownData(transmission, 'entityId');
+            const authorization = ownData(transmission, 'authorization', new Uint8Array(0));
+            if (!(currentQueueId instanceof Uint8Array) ||
+                !(authorization instanceof Uint8Array)) {
+              throw new TypeError('SMP SEND requires queue ID and authorization byte arrays.');
+            }
+            if (queueId && (queueId.byteLength !== currentQueueId.byteLength ||
+                queueId.some((byte, index) => byte !== currentQueueId[index]))) {
+              throw new TypeError('A gated SMP block cannot mix sender queues.');
+            }
+            const signed = authorization.byteLength > 0;
+            if (hasAuthorization !== null && hasAuthorization !== signed) {
+              throw new TypeError('A gated SMP block cannot mix SEND authorization modes.');
+            }
+            queueId = currentQueueId.slice();
+            hasAuthorization = signed;
+            queueSecurityState = signed ? 'secured' : 'unsecured';
+          }
+          commandPolicy.validate(decodedCommand, transmission, queueSecurityState);
+          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND' || decodedCommand.tag === 'KEY' || decodedCommand.tag === 'SKEY' || decodedCommand.tag === 'RKEY' || decodedCommand.tag === 'NKEY' || decodedCommand.tag === 'NEW' || decodedCommand.tag === 'LSET') {
+            argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
+          }
+        });
+        if (!containsSend || !queueId || hasAuthorization === null) {
+          throw new TypeError('sendWithQueueGate requires at least one SMP SEND command.');
+        }
+        block = frameCodec.encodeBlock(transmissions, { serviceAuth });
+      } catch (error) {
+        throw error;
+      }
+      try {
+        return await queueSendGate.run(queueId, hasAuthorization, async (authoritativeState) => {
+          if (state !== 'open') throw new Error('SMP frame session is not open.');
+          if (authoritativeState !== (hasAuthorization ? 'secured' : 'unsecured')) {
+            throw new Error('SMP SEND authorization does not match the authoritative queue state.');
+          }
+          try {
+            sendBlock(block.slice());
+          } catch (error) {
+            fail(new Error('SMP block transport send failed.'));
+            throw new Error('SMP frame session could not send the block.');
+          }
+        });
+      } catch (error) {
+        throw error;
       }
     }
 
@@ -161,6 +251,7 @@
 
     return Object.freeze({
       send,
+      sendWithQueueGate,
       registerRequest,
       cancelRequest,
       close,

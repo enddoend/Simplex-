@@ -107,3 +107,69 @@ test('requires secure randomness and validates configuration bounds', () => {
   assert.throws(() => make({ timeoutMs: 120001 }), /between 1 and 120000/);
   assert.throws(() => make({ maxPending: 0 }), /between 1 and 4096/);
 });
+
+
+test('exposes live pending state and clears it after settlement', async () => {
+  const manager = make();
+  const request = manager.request();
+  assert.equal(request.isPending, true);
+  assert.equal(manager.resolve(request.correlationId, 'response'), true);
+  assert.equal(request.isPending, false);
+  assert.equal(await request.promise, 'response');
+});
+
+
+test('does not resolve a correlated response bound to a different entity ID', async () => {
+  const manager = make();
+  const expectedEntityId = new Uint8Array(16).fill(0x11);
+  const wrongEntityId = new Uint8Array(16).fill(0x22);
+  const request = manager.request({ entityId: expectedEntityId });
+  expectedEntityId.fill(0);
+  assert.equal(manager.resolve(request.correlationId, {
+    entityId: wrongEntityId,
+    command: new TextEncoder().encode('OK')
+  }), false);
+  assert.equal(request.isPending, true);
+  assert.equal(manager.pendingCount, 1);
+  assert.equal(manager.resolve(request.correlationId, {
+    entityId: new Uint8Array(16).fill(0x11),
+    command: new TextEncoder().encode('OK')
+  }), true);
+  assert.equal((await request.promise).entityId[0], 0x11);
+});
+
+test('keeps an entity-bound request pending when a response omits its entity ID', async () => {
+  const manager = make();
+  const request = manager.request({ entityId: new Uint8Array(16).fill(0x33) });
+  assert.equal(manager.resolve(request.correlationId, { command: new TextEncoder().encode('OK') }), false);
+  assert.equal(request.isPending, true);
+  request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
+});
+
+
+test('does not invoke an accessor when checking a response entity binding', async () => {
+  const manager = make();
+  const request = manager.request({ entityId: new Uint8Array(16).fill(0x44) });
+  let invoked = false;
+  const response = {};
+  Object.defineProperty(response, 'entityId', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('untrusted getter'); }
+  });
+  assert.equal(manager.resolve(request.correlationId, response), false);
+  assert.equal(invoked, false);
+  assert.equal(request.isPending, true);
+  request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
+});
+
+test('does not accept inherited entity IDs for an entity-bound response', async () => {
+  const manager = make();
+  const request = manager.request({ entityId: new Uint8Array(16).fill(0x55) });
+  const response = Object.create({ entityId: new Uint8Array(16).fill(0x55) });
+  assert.equal(manager.resolve(request.correlationId, response), false);
+  assert.equal(request.isPending, true);
+  request.cancel('test cleanup');
+  await assert.rejects(request.promise, /test cleanup/);
+});
