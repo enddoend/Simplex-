@@ -147,6 +147,55 @@
       });
     }
 
+    async completeAgentRatchetResync(contactId, lockManager, parsedMessage, validator) {
+      this.assertAvailable();
+      validateId(contactId);
+      if (!lockManager || typeof lockManager.run !== 'function') {
+        throw new TypeError('A cross-tab ratchet lock manager is required.');
+      }
+      if (!validator || typeof validator.validate !== 'function') {
+        throw new TypeError('The SimpleX EREADY validator is required.');
+      }
+
+      return lockManager.run(contactId, async () => {
+        this.assertAvailable();
+        const syncId = 'ratchet-sync-' + contactId;
+        const chainId = 'chain-' + contactId;
+        const [syncState, chainState] = await Promise.all([
+          this.get('session', syncId),
+          this.get('session', chainId)
+        ]);
+        if (!syncState || syncState.version !== 1 || syncState.ratchetSyncPending !== true ||
+            typeof syncState.lastDecryptedExternalMessageId !== 'bigint' ||
+            syncState.lastDecryptedExternalMessageId < 0n ||
+            syncState.lastDecryptedExternalMessageId > 0xffffffffffffffffn) {
+          throw new Error('No valid authenticated pending ratchet synchronization state exists.');
+        }
+        if (!chainState || typeof chainState.nextMessageId !== 'bigint' ||
+            !(chainState.previousHash instanceof Uint8Array) ||
+            (chainState.previousHash.length !== 0 && chainState.previousHash.length !== 32) ||
+            chainState.hashAlgorithm !== 'SHA-256') {
+          throw new Error('The ordinary agent message chain is missing or invalid; refusing EREADY completion.');
+        }
+
+        // EREADY confirms the authenticated synchronization target only. It must
+        // never initialize, reset, or advance the ordinary agent message chain.
+        const result = validator.validate(parsedMessage, syncState);
+        const completedAt = new Date().toISOString();
+        await this.put('session', syncId, {
+          ...syncState,
+          ratchetSyncPending: false,
+          completedAt,
+          confirmedLastDecryptedExternalMessageId: result.lastDecryptedExternalMessageId
+        });
+        return {
+          status: 'completed',
+          contactId,
+          lastDecryptedExternalMessageId: result.lastDecryptedExternalMessageId
+        };
+      });
+    }
+
     async initializeAgentChain(contactId, nextMessageId, previousHash, lockManager) {
       this.assertAvailable();
       validateId(contactId);
