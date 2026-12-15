@@ -123,6 +123,9 @@
       if (state === 'disconnecting') {
         return Promise.reject(new Error('Adapter is disconnecting.'));
       }
+      if (state === 'faulted') {
+        return Promise.reject(new Error('Adapter cleanup is required before reconnecting.'));
+      }
 
       endpoint = normalized;
       state = 'connecting';
@@ -132,8 +135,10 @@
         if (state === 'connecting') state = 'connected';
         return result;
       }, function (error) {
-        state = 'disconnected';
-        endpoint = null;
+        if (state === 'connecting') {
+          state = 'disconnected';
+          endpoint = null;
+        }
         throw error;
       }).finally(function () {
         connectPromise = null;
@@ -147,12 +152,14 @@
 
       const pendingConnect = state === 'connecting' ? connectPromise : null;
       state = 'disconnecting';
+      let cleanupSucceeded = false;
       disconnectPromise = Promise.resolve(pendingConnect).then(function () {
         return methods.disconnect.call(adapter);
       }).then(function (result) {
+        cleanupSucceeded = true;
         return result;
       }).finally(function () {
-        state = 'disconnected';
+        state = cleanupSucceeded ? 'disconnected' : 'faulted';
         endpoint = null;
         disconnectPromise = null;
         connectPromise = null;
