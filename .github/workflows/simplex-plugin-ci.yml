@@ -64,6 +64,8 @@ jobs:
         run: php tests/php/rest-route-security-test.php
       - name: Test VIP CHAT activation and upgrade page setup
         run: php tests/php/activation-page-test.php
+      - name: Test fail-closed Restrict Content Pro membership adapter
+        run: php tests/php/membership-adapter-test.php
 
   static-checks:
     name: JavaScript and repository checks
