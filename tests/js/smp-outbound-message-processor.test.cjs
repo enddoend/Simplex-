@@ -29,7 +29,7 @@ function setup(sendRequest) {
   };
 }
 
-test('persists encrypted packet before transmission and records ACK', async () => {
+test('persists encrypted packet before transmission and records SMP OK response', async () => {
   let requestCalled = false;
   const env = setup(() => { requestCalled = true; return { promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }; });
   const result = await env.processor.sendText('contact_1', 'hello');
