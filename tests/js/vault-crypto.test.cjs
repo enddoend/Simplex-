@@ -77,3 +77,22 @@ test('rejects weak passphrases and unsupported envelope parameters', async () =>
   envelope.kdf.iterations = 1;
   await assert.rejects(vault.openRecord('identity/main', envelope, passphrase, webcrypto), /malformed/);
 });
+
+test('round-trips binary protocol keys, ArrayBuffers and 64-bit BigInt values', async () => {
+  const value = {
+    key: new Uint8Array([0, 1, 127, 255]),
+    buffer: new Uint8Array([9, 8, 7]).buffer,
+    messageId: 0x0102030405060708n,
+    nested: { previousHash: new Uint8Array(32).fill(4) }
+  };
+  const envelope = await vault.sealRecord('simplex/ratchet/typed', value, passphrase, webcrypto);
+  const restored = await vault.openRecord('simplex/ratchet/typed', envelope, passphrase, webcrypto);
+  assert.deepEqual(restored.key, value.key);
+  assert.ok(restored.key instanceof Uint8Array);
+  assert.ok(restored.buffer instanceof ArrayBuffer);
+  assert.deepEqual(new Uint8Array(restored.buffer), new Uint8Array(value.buffer));
+  assert.equal(restored.messageId, value.messageId);
+  assert.ok(restored.nested.previousHash instanceof Uint8Array);
+  assert.deepEqual(restored.nested.previousHash, value.nested.previousHash);
+});
+
