@@ -386,3 +386,10 @@ This is a wire-format and validation component only. It does **not** generate X4
 A browser-side adapter contract now defines the primitive boundary expected from a reviewed WASM/native cryptographic backend: X448, SNTRUP761, HKDF-SHA512, AES-256-GCM, and a cryptographically secure random source. It validates the protocol-specific key, shared-secret, ciphertext, IV, tag, and output sizes; requires an explicit successful backend self-test before any primitive can be called; and refuses unknown algorithm profiles or use after teardown.
 
 This module is an integration boundary, **not a cryptographic implementation**. It does not contain X448 or SNTRUP761 code, does not claim a provider has been audited, and is not connected to message encryption yet. No fallback to WebCrypto curves or a different KEM is permitted. A vetted, reproducibly built WASM backend and official SimpleX test vectors are still required before E2EE can be enabled.
+
+
+## PQDR KEM negotiation state machine (0.58.17)
+
+The browser client now has a separate fail-closed state transition validator for the three wire-level KEM header states. It keeps classical/no-KEM sessions classical, moves a received proposal into an awaiting-peer state with an explicit encapsulate-and-reply action, and accepts an accepted-KEM header only when the local state records a matching pending KEM private key. It rejects unexpected no-KEM downgrade headers unless the connection policy explicitly allows disabling PQ, and rejects peer PQ parameters when local policy has PQ disabled.
+
+This is a state/policy validator only. It does not generate or retain private keys, encapsulate or decapsulate, derive ratchet keys, or advance encrypted message chains. The returned actions must be completed by the reviewed cryptographic backend and an atomic encrypted ratchet-state transaction before this can be considered operational PQDR. See the official [SimpleX PQDR specification](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/pqdr.md) for the three KEM states and the parallel KEM/DH ratchet design.
