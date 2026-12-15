@@ -7,7 +7,7 @@ test('encodes and decodes a single SMP transmission in a fixed 16 KiB block', ()
   const block = codec.encodeTransportBlock([original]);
   assert.equal(block.byteLength, 16384);
   assert.deepEqual(Array.from(codec.decodeTransportBlock(block)[0]), Array.from(original));
-  assert.equal(block[6], 0x23);
+  assert.equal(block[9], 0x23);
 });
 
 test('round-trips multiple transmissions and preserves their order', () => {
@@ -55,6 +55,7 @@ test('rejects truncated, empty, and overrun transmission records', () => {
 
   const truncated = block.slice();
   truncated[1] = 2;
+  truncated.fill(0x23, 4);
   assert.throws(() => codec.decodeTransportBlock(truncated), /length is truncated/);
 });
 
