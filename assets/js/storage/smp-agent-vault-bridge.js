@@ -248,7 +248,7 @@
       });
     } catch (error) {
       if (sessionStore && typeof sessionStore.close === 'function') {
-        await sessionStore.close().catch(() => {});
+        await Promise.resolve().then(() => sessionStore.close()).catch(() => {});
       }
       throw error;
     }
