@@ -65,17 +65,23 @@
             throw new TypeError('Authenticated decryptor must return nextState, decoded message and parsed agentMessage.');
           }
           const chain = await agentMessageChain.validateAndHash(result.agentMessage, chainState);
+          let receiptUpdates = [];
           if (result.agentMessage.type === 'delivery_receipts') {
             if (!deliveryReceiptProcessor || typeof deliveryReceiptProcessor.process !== 'function') {
               throw new Error('Authenticated A_RCVD receipt processor is required; refusing to silently discard delivery receipts.');
             }
-            await deliveryReceiptProcessor.process(contactId, result.agentMessage.receipts, { lockHeld: true });
+            if (typeof deliveryReceiptProcessor.prepare !== 'function') {
+              throw new Error('Staged delivery receipt updates are required for atomic inbound processing.');
+            }
+            const preparedReceipts = await deliveryReceiptProcessor.prepare(contactId, result.agentMessage.receipts);
+            receiptUpdates = preparedReceipts.writes;
           }
           const step = {
             nextState: result.nextState,
             message: result.message,
             agentMessage: result.agentMessage,
-            chainState: { nextMessageId: chain.nextMessageId, previousHash: chain.previousHash, hashAlgorithm: chain.hashAlgorithm }
+            chainState: { nextMessageId: chain.nextMessageId, previousHash: chain.previousHash, hashAlgorithm: chain.hashAlgorithm },
+            additionalRecords: receiptUpdates
           };
           if (input.threadContactId !== undefined || result.threadCiphertext !== undefined) {
             if (!Number.isSafeInteger(input.threadContactId) || input.threadContactId < 1 ||
