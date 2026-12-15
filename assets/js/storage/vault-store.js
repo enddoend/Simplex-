@@ -16,6 +16,94 @@
     }
   }
 
+  const SERIAL_TYPE = '__pfccVaultSerializedType';
+  const MAX_SNAPSHOT_BYTES = 2 * 1024 * 1024;
+
+  // Detach caller-owned values before asynchronous encryption. This prevents
+  // mutation races between validation, AES-GCM sealing and IndexedDB commit.
+  function snapshotVaultValue(value) {
+    const seen = new WeakSet();
+    const budget = { nodes: 0, bytes: 0 };
+    function reserve(bytes) {
+      budget.bytes += bytes;
+      if (budget.bytes > MAX_SNAPSHOT_BYTES) throw new RangeError('Vault record is too large.');
+    }
+    function clone(input, depth) {
+      if (input === null || typeof input === 'boolean' || typeof input === 'bigint') return input;
+      if (typeof input === 'number') {
+        if (!Number.isFinite(input)) throw new TypeError('Vault values must contain finite numbers.');
+        return input;
+      }
+      if (typeof input === 'string') {
+        reserve(input.length * 2);
+        return input;
+      }
+      if (typeof input !== 'object' || depth > 32) {
+        throw new TypeError('Vault values must contain supported structured data.');
+      }
+      budget.nodes += 1;
+      if (budget.nodes > 20000 || seen.has(input)) {
+        throw new TypeError('Vault values are cyclic or exceed the safety limit.');
+      }
+      if (input instanceof Uint8Array) {
+        reserve(input.byteLength);
+        return new Uint8Array(input);
+      }
+      if (input instanceof ArrayBuffer) {
+        reserve(input.byteLength);
+        return input.slice(0);
+      }
+      if (ArrayBuffer.isView(input)) {
+        throw new TypeError('Vault values support only Uint8Array binary data.');
+      }
+      const isArray = Array.isArray(input);
+      if (!isArray) {
+        const prototype = Object.getPrototypeOf(input);
+        if (prototype !== Object.prototype && prototype !== null) {
+          throw new TypeError('Vault values must use plain objects.');
+        }
+      }
+      seen.add(input);
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      let copy;
+      if (isArray) {
+        if (input.length > 10000) throw new RangeError('Vault array exceeds the safety limit.');
+        copy = [];
+        for (let index = 0; index < input.length; index += 1) {
+          const descriptor = descriptors[String(index)];
+          if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('Vault arrays cannot contain holes or accessors.');
+          }
+          copy.push(clone(descriptor.value, depth + 1));
+        }
+        if (Reflect.ownKeys(input).some((key) => key !== 'length' &&
+            !(typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < input.length))) {
+          throw new TypeError('Vault arrays cannot contain extra properties.');
+        }
+      } else {
+        const keys = Reflect.ownKeys(descriptors);
+        if (keys.length > 10000 || keys.some((key) => typeof key !== 'string')) {
+          throw new TypeError('Vault object exceeds the safety limit.');
+        }
+        copy = Object.create(null);
+        keys.forEach((key) => {
+          const descriptor = descriptors[key];
+          if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('Vault accessors are not supported.');
+          }
+          if (key === SERIAL_TYPE) {
+            throw new TypeError('Vault values cannot use the reserved serialization key.');
+          }
+          reserve(key.length * 2);
+          copy[key] = clone(descriptor.value, depth + 1);
+        });
+      }
+      seen.delete(input);
+      return copy;
+    }
+    return clone(value, 0);
+  }
+
   function requestResult(request) {
     return new Promise((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -131,20 +219,23 @@
           if (!Array.isArray(records) || records.length < 1 || records.length > 1000) {
             throw new TypeError('Vault batch must contain between 1 and 1000 records.');
           }
-          const seen = new Set();
-          const timestamp = new Date().toISOString();
-          const prepared = await Promise.all(records.map(async (record) => {
+          const snapshots = records.map((record) => {
             if (!record || typeof record !== 'object') throw new TypeError('Vault batch record is invalid.');
             validateId(record.id);
             if (record.id === 'vault/check') throw new TypeError('The vault check record is immutable in a protocol session.');
+            return Object.freeze({ id: record.id, value: snapshotVaultValue(record.value) });
+          });
+          const seen = new Set();
+          snapshots.forEach((record) => {
             if (seen.has(record.id)) throw new TypeError('Vault batch contains duplicate record IDs.');
             seen.add(record.id);
-            return {
-              id: record.id,
-              envelope: await keySession.seal(record.id, record.value),
-              updatedAt: timestamp
-            };
-          }));
+          });
+          const timestamp = new Date().toISOString();
+          const prepared = await Promise.all(snapshots.map(async (record) => ({
+            id: record.id,
+            envelope: await keySession.seal(record.id, record.value),
+            updatedAt: timestamp
+          })));
           assertActive();
           const tx = database.transaction(STORE, 'readwrite');
           const done = transactionDone(tx);
