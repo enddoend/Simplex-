@@ -7,6 +7,8 @@
   'use strict';
 
   // SimpleX PQDR wire constants from simplexmq/protocol/pqdr.md.
+  const X448_SPKI_PREFIX = Object.freeze([0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00]);
+  const X448_SPKI_BYTES = 68;
   const SNTRUP761_PUBLIC_KEY_BYTES = 1158;
   const SNTRUP761_CIPHERTEXT_BYTES = 1039;
   const PADDED_HEADER_BYTES = Object.freeze({ legacy: 88, pq: 2310 });
@@ -17,6 +19,13 @@
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
     if (ArrayBuffer.isView(value)) return new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
     throw new TypeError(label + ' must be binary data.');
+  }
+  function validateX448Spki(value, label) {
+    const key = bytesOf(value, label);
+    if (key.length !== X448_SPKI_BYTES || !X448_SPKI_PREFIX.every((byte, index) => key[index] === byte)) {
+      throw new RangeError(label + ' must be a 68-byte X448 X.509 SubjectPublicKeyInfo value.');
+    }
+    return key;
   }
   function readU16(bytes, offset, label) {
     if (offset + 2 > bytes.length) throw new RangeError(label + ' is truncated.');
@@ -62,8 +71,8 @@
     let offset = 0;
     const maxVersion = readU16(bytes, offset, 'Maximum E2E version'); offset += 2;
     const dhLength = bytes[offset++];
-    if (dhLength < 1 || offset + dhLength > bytes.length) throw new RangeError('X448 DH public key is missing or truncated.');
-    const dhPublicKey = bytes.slice(offset, offset + dhLength); offset += dhLength;
+    if (dhLength !== X448_SPKI_BYTES || offset + dhLength > bytes.length) throw new RangeError('X448 DH public key is missing, truncated, or not a 68-byte X.509 SubjectPublicKeyInfo value.');
+    const dhPublicKey = validateX448Spki(bytes.slice(offset, offset + dhLength), 'X448 DH public key').slice(); offset += dhLength;
 
     if (offset >= bytes.length) throw new RangeError('PQDR KEM state marker is missing.');
     let kem;
@@ -102,8 +111,7 @@
 
   function encode(header) {
     if (!header || typeof header !== 'object') throw new TypeError('PQDR header fields are required.');
-    const dh = bytesOf(header.dhPublicKey, 'X448 DH public key');
-    if (dh.length < 1 || dh.length > 255) throw new RangeError('X448 DH public key must fit the one-byte protocol length.');
+    const dh = validateX448Spki(header.dhPublicKey, 'X448 DH public key');
     const parts = [writeU16(header.maxVersion, 'Maximum E2E version'), new Uint8Array([dh.length]), dh];
     if (header.kem === KEM.NONE) {
       if (header.kemEncapsulationKey != null || header.kemCiphertext != null) throw new TypeError('No-KEM state must not contain KEM key material.');
@@ -155,7 +163,7 @@
 
   return Object.freeze({
     parse, encode, parsePadded, encodePadded,
-    KEM, SNTRUP761_PUBLIC_KEY_BYTES, SNTRUP761_CIPHERTEXT_BYTES,
+    X448_SPKI_BYTES, KEM, SNTRUP761_PUBLIC_KEY_BYTES, SNTRUP761_CIPHERTEXT_BYTES,
     PADDED_HEADER_BYTES
   });
 });
