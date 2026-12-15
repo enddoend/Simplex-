@@ -267,7 +267,7 @@ test('requires a cross-tab lock manager when persistent queue state is enabled',
 test('re-reads queue state under a cross-tab lock before accepting the next transition', async () => {
   const records = new Map();
   const repository = {
-    async scan() { return []; },
+    async scan() { return Array.from(records, ([id, value]) => ({ id, value: structuredClone(value) })); },
     async get(_type, id) { return records.has(id) ? structuredClone(records.get(id)) : null; },
     async put(_type, id, value) { records.set(id, structuredClone(value)); }
   };
