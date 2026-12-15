@@ -265,6 +265,10 @@
     }
 
     async function aes256GcmDecrypt(key, iv, ciphertext, tag, associatedData) {
+      const ciphertextLength = binaryLength(ciphertext, 'AES-GCM ciphertext');
+      if (ciphertextLength > SIZES.MAX_MESSAGE_BYTES) {
+        throw new RangeError('AES-GCM ciphertext must not exceed ' + SIZES.MAX_MESSAGE_BYTES + ' bytes.');
+      }
       const plaintext = await callBytes('aes256GcmDecrypt', [
         { value: key, label: 'AES-256 key', exactLength: SIZES.AES256_KEY },
         { value: iv, label: 'AES-GCM IV', exactLength: SIZES.AES_GCM_IV },
@@ -272,7 +276,7 @@
         { value: tag, label: 'AES-GCM authentication tag', exactLength: SIZES.AES_GCM_TAG },
         { value: associatedData, label: 'AES-GCM associated data', maximumLength: SIZES.MAX_AAD_BYTES }
       ]);
-      try { return bytes(plaintext, 'AES-GCM plaintext', undefined, SIZES.MAX_MESSAGE_BYTES); }
+      try { return bytes(plaintext, 'AES-GCM plaintext', ciphertextLength, SIZES.MAX_MESSAGE_BYTES); }
       finally { wipeLateOutput(plaintext); }
     }
 
