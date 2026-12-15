@@ -45,7 +45,7 @@
     return value;
   }
 
-  function validate(command, envelope) {
+  function validate(command, envelope, queueSecurityState) {
     const tag = ownData(command, 'tag');
     if (typeof tag !== 'string') throw new TypeError('Decoded SMP command tag is required.');
     const authorization = bytes(ownData(envelope, 'authorization', new Uint8Array(0)), 'authorization');
@@ -71,10 +71,10 @@
       if (!hasEntity || entityId.byteLength < 16 || entityId.byteLength > 24) {
         throw new TypeError('SMP SEND requires a sender queue ID of 16–24 bytes.');
       }
-      if (arguments.length < 3 || (arguments[2] !== 'unsecured' && arguments[2] !== 'secured')) {
+      if (queueSecurityState !== 'unsecured' && queueSecurityState !== 'secured') {
         throw new TypeError('SMP SEND requires a trusted sender-queue security state.');
       }
-      const queueState = arguments[2];
+      const queueState = queueSecurityState;
       if (queueState === 'unsecured' && hasAuthorization) {
         throw new TypeError('SMP SEND must be unsigned while the sender queue is unsecured.');
       }
