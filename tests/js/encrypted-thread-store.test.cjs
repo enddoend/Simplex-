@@ -38,6 +38,63 @@ test('persists only ciphertext and bounded protocol metadata in the vault sessio
   assert.equal(Object.hasOwn(stored, 'plaintext'), false);
 });
 
+test('snapshots single-message bytes and metadata before waiting for the contact lock', async () => {
+  const records = new Map();
+  const sessionStore = {
+    async get(id) { return records.get(id) || null; },
+    async put(id, value) { records.set(id, structuredClone(value)); },
+    async list() { return [...records.keys()].map((id) => ({ id })); }
+  };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const thread = new EncryptedThreadStore({
+    sessionStore,
+    withLock: async (_key, callback) => { await gate; return callback(); }
+  });
+  const input = msg();
+  const pending = thread.append(12, input);
+  input.ciphertext.fill(9);
+  input.messageId = 'qrstuvwxyzABCDEF';
+  input.createdAt = 999;
+  input.deliveryState = 'failed';
+  release();
+  await pending;
+  const stored = records.get('simplex/thread/12/abcdefghijklmnop');
+  assert.equal(stored.ciphertext, 'AQIDBA==');
+  assert.equal(stored.createdAt, 100);
+  assert.equal(stored.deliveryState, 'queued');
+  assert.equal(records.has('simplex/thread/12/qrstuvwxyzABCDEF'), false);
+});
+
+test('snapshots every batch message before waiting for the contact lock', async () => {
+  const records = new Map();
+  const sessionStore = {
+    async list() { return [...records.keys()].map((id) => ({ id })); },
+    async putMany(items) {
+      items.forEach((item) => records.set(item.id, structuredClone(item.value)));
+    }
+  };
+  let release;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const thread = new EncryptedThreadStore({
+    sessionStore,
+    withLock: async (_key, callback) => { await gate; return callback(); }
+  });
+  const first = msg();
+  const batch = [first, msg({ messageId: 'qrstuvwxyzABCDEF', createdAt: 101 })];
+  const pending = thread.appendMany(12, batch);
+  first.ciphertext.fill(8);
+  first.messageId = 'tampered-message-id';
+  first.createdAt = 777;
+  batch.reverse();
+  release();
+  const result = await pending;
+  assert.equal(result.inserted, 2);
+  assert.equal(records.get('simplex/thread/12/abcdefghijklmnop').ciphertext, 'AQIDBA==');
+  assert.equal(records.get('simplex/thread/12/abcdefghijklmnop').createdAt, 100);
+  assert.equal(records.has('simplex/thread/12/tampered-message-id'), false);
+});
+
 test('returns ciphertext records in deterministic chronological order', async () => {
   const { thread } = setup();
   await thread.append(12, msg({ messageId: 'abcdefghijklmnop', createdAt: 200 }));
