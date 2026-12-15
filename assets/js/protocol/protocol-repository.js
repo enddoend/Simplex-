@@ -147,6 +147,73 @@
       });
     }
 
+    async commitInboundRatchetStep(contactId, lockManager, delivery, createStep) {
+      this.assertAvailable();
+      validateId(contactId);
+      if (!lockManager || typeof lockManager.run !== 'function') {
+        throw new TypeError('A cross-tab ratchet lock manager is required.');
+      }
+      if (!delivery || typeof delivery !== 'object') {
+        throw new TypeError('Inbound delivery record references are required.');
+      }
+      validateId(delivery.messageRecordId);
+      validateId(delivery.ledgerRecordId);
+      if (typeof createStep !== 'function') {
+        throw new TypeError('An authenticated inbound ratchet step factory is required.');
+      }
+
+      return lockManager.run(contactId, async () => {
+        this.assertAvailable();
+        const [currentState, storedMessage, ledger] = await Promise.all([
+          this.get('ratchet', contactId),
+          this.get('received', delivery.messageRecordId),
+          this.get('session', delivery.ledgerRecordId)
+        ]);
+        if (!storedMessage || !ledger || ledger.version !== 1) {
+          throw new Error('Inbound ciphertext or delivery ledger is missing; refusing ratchet update.');
+        }
+        if (ledger.status === 'processed') {
+          return { status: 'duplicate', messageRecordId: delivery.messageRecordId };
+        }
+        if (ledger.status !== 'acknowledged') {
+          throw new Error('Inbound delivery must be durably acknowledged before ratchet processing.');
+        }
+        if (!(storedMessage.ciphertext instanceof Uint8Array) ||
+            typeof storedMessage.queueId !== 'string' ||
+            typeof storedMessage.messageId !== 'string') {
+          throw new Error('Stored inbound router ciphertext metadata is invalid.');
+        }
+
+        // The injected factory must perform router-layer decryption, authenticated
+        // agent-envelope validation and E2EE/ratchet decryption using reviewed
+        // protocol implementations. No state changes if any stage throws.
+        const step = await createStep(currentState, storedMessage);
+        if (!step || !Object.prototype.hasOwnProperty.call(step, 'nextState') ||
+            !step.message || typeof step.message !== 'object' ||
+            Array.isArray(step.message)) {
+          throw new TypeError('An inbound ratchet step must provide nextState and a decoded message record.');
+        }
+        const timestamp = new Date().toISOString();
+        const nextReceived = {
+          ...storedMessage,
+          status: 'processed',
+          message: step.message,
+          processedAt: timestamp
+        };
+        const nextLedger = {
+          ...ledger,
+          status: 'processed',
+          processedAt: timestamp
+        };
+        await this.putMany([
+          { type: 'ratchet', id: contactId, value: step.nextState },
+          { type: 'received', id: delivery.messageRecordId, value: nextReceived },
+          { type: 'session', id: delivery.ledgerRecordId, value: nextLedger }
+        ]);
+        return { status: 'processed', messageRecordId: delivery.messageRecordId };
+      });
+    }
+
     async delete(type, id) {
       this.assertAvailable();
       await this.store.delete(storageId(type, id));
