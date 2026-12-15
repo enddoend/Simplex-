@@ -62,6 +62,9 @@
             { type: 'session', id: ledgerRecordId, value: ledger }
           ]);
         } else {
+          if (ledger.messageId === key && ledger.queueId !== queueKey) {
+            throw new Error('Duplicate SMP message ID belongs to a different queue; refusing to acknowledge.');
+          }
           if (ledger.version !== 1 || !['ack_pending', 'acknowledged'].includes(ledger.status) || !storedMessage ||
               ledger.messageId !== key || ledger.queueId !== queueKey) {
             throw new Error('Inbound ACK ledger is inconsistent; refusing to acknowledge.');
