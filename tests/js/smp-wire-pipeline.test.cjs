@@ -264,3 +264,34 @@ test('does not write SEND if the request times out while waiting for the queue l
   assert.equal(manager.pendingCount, 0);
   pipeline.close();
 });
+
+
+test('does not settle a request when a correlated response names another queue', async () => {
+  const queueId = new Uint8Array(16).fill(0x71);
+  const otherQueueId = new Uint8Array(16).fill(0x72);
+  const ctx = setup();
+  const request = ctx.pipeline.sendRequest(new TextEncoder().encode('GET'), { entityId: queueId });
+  const [outgoing] = Blocks.decode(ctx.sent[0]);
+  const sentEnvelope = Transmission.decode(outgoing);
+  const wrongResponse = Transmission.encode({
+    authorization: new Uint8Array(0),
+    correlationId: sentEnvelope.correlationId,
+    entityId: otherQueueId,
+    command: new TextEncoder().encode('OK')
+  });
+  const wrongResult = ctx.pipeline.receiveFrame(Blocks.encode([wrongResponse]));
+  assert.equal(wrongResult.accepted, true);
+  assert.equal(wrongResult.results[0].matched, false);
+  assert.equal(request.isPending, true);
+  const correctResponse = Transmission.encode({
+    authorization: new Uint8Array(0),
+    correlationId: sentEnvelope.correlationId,
+    entityId: queueId,
+    command: new TextEncoder().encode('OK')
+  });
+  const correctResult = ctx.pipeline.receiveFrame(Blocks.encode([correctResponse]));
+  assert.equal(correctResult.results[0].matched, true);
+  const resolved = await request.promise;
+  assert.deepEqual(resolved.entityId, queueId);
+  ctx.pipeline.close();
+});
