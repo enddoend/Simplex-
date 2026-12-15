@@ -307,3 +307,8 @@ The wire pipeline re-checks its closed state immediately before the transport wr
 ## Preventing cancelled and timed-out SEND writes
 
 Correlation requests now expose a read-only live `isPending` state. The wire pipeline checks that state immediately before every transport write, including inside the asynchronous queue-gate callback. Therefore a SEND cancelled by its caller, expired by its request timeout, or rejected during shutdown cannot be written later merely because it eventually acquires the queue lock. This does not cancel a lock acquisition already in progress; it ensures the callback cannot write after the associated request has settled.
+
+
+## Binding correlated responses to their originating entity
+
+A correlation ID now optionally carries an expected entity ID in the pending-request record. The wire pipeline supplies the outbound transmission's entity ID when allocating the request. When a response arrives, the correlation manager compares the response entity ID against the stored copy before settling the promise. A response with a missing or different entity ID is treated as unmatched and leaves the original request pending for its valid response or timeout. This prevents a correctly shaped but misrouted response from settling a request belonging to another queue. It is correlation binding, not cryptographic authentication of the router or response.
