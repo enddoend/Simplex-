@@ -79,3 +79,10 @@ The future WASM adapter must source these values from the actual open SQLite
 connection and the build must bind the inspector to the audited binary. The
 gate does not test page encryption, key correctness, OPFS durability, locking,
 WAL behavior, crash recovery or migrations.
+
+
+The runtime verifier also requires the exact profile object to have been
+created by `create()` in the same loaded module instance. A caller cannot
+forge a plain object with copied fields and use it to bypass profile admission.
+This provenance check is an in-memory API boundary, not a defense against
+compromise of the JavaScript realm or replacement of the module itself.
