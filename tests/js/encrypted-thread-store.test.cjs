@@ -132,6 +132,54 @@ test('accepts received and acknowledged only after the injected SMP receipt veri
   assert.equal(await thread.updateDelivery(12, 'abcdefghijklmnop', 'acknowledged', { valid: true, state: 'acknowledged', messageId: 'abcdefghijklmnop' }), true);
 });
 
+test('snapshots and freezes receipt metadata before asynchronous verification', async () => {
+  let observed;
+  const { thread } = setup({
+    verifyReceipt: async ({ receipt }) => {
+      observed = receipt;
+      assert.equal(Object.isFrozen(receipt), true);
+      assert.equal(Object.isFrozen(receipt.proof), true);
+      return receipt.proof.value === 'original' && receipt.bytes[0] === 7;
+    }
+  });
+  await thread.append(12, msg());
+  await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent');
+  const receipt = { proof: { value: 'original' }, bytes: new Uint8Array([7, 8]) };
+  const pending = thread.updateDelivery(12, 'abcdefghijklmnop', 'received', receipt);
+  receipt.proof.value = 'tampered';
+  receipt.bytes[0] = 99;
+  await pending;
+  assert.equal(observed.proof.value, 'original');
+  assert.deepEqual([...observed.bytes], [7, 8]);
+  assert.equal(receipt.proof.value, 'tampered');
+});
+
+test('rejects cyclic, accessor-based and oversized receipt metadata before verification', async () => {
+  let verifierCalls = 0;
+  const { thread } = setup({
+    verifyReceipt: async () => { verifierCalls += 1; return true; }
+  });
+  await thread.append(12, msg());
+  await thread.updateDelivery(12, 'abcdefghijklmnop', 'sent');
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(
+    thread.updateDelivery(12, 'abcdefghijklmnop', 'received', cyclic),
+    /cyclic or exceeds/
+  );
+  const accessor = {};
+  Object.defineProperty(accessor, 'proof', { enumerable: true, get() { return 'unsafe'; } });
+  await assert.rejects(
+    thread.updateDelivery(12, 'abcdefghijklmnop', 'received', accessor),
+    /accessors/
+  );
+  await assert.rejects(
+    thread.updateDelivery(12, 'abcdefghijklmnop', 'received', { bytes: new Uint8Array(65537) }),
+    /64 KiB/
+  );
+  assert.equal(verifierCalls, 0);
+});
+
 test('rejects invalid contact, plaintext-like payloads and malformed ciphertext', async () => {
   const { thread } = setup();
   await assert.rejects(thread.append(0, msg()), /contact ID/);
