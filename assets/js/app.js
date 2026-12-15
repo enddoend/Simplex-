@@ -208,13 +208,19 @@
 		panel.append(element('h2', '', 'Conversations'));
 		panel.append(element('p', 'pfcc-muted', 'Only approved contacts with an active membership gate are listed here. Messages remain hidden until the original SimpleX decryption engine is connected.'));
 		const feedback = element('p', 'pfcc-vault-status', 'Loading approved conversations…');
+		feedback.setAttribute('role', 'status');
+		feedback.setAttribute('aria-live', 'polite');
 		const search = element('input', 'pfcc-conversation-search');
 		search.type = 'search';
 		search.placeholder = 'Search approved contacts';
 		search.setAttribute('aria-label', 'Search approved conversations');
 		search.hidden = true;
 		const count = element('p', 'pfcc-conversation-count', '');
+		count.setAttribute('role', 'status');
+		count.setAttribute('aria-live', 'polite');
 		const selector = element('div', 'pfcc-conversation-list');
+		selector.setAttribute('role', 'group');
+		selector.setAttribute('aria-label', 'Approved conversations');
 		const thread = element('div', 'pfcc-thread-view');
 		panel.append(feedback, search, count, selector, thread);
 		section.append(panel);
@@ -246,12 +252,14 @@
 			function filterContacts() {
 				const query = search.value.trim().toLocaleLowerCase();
 				let visible = 0;
-				selector.querySelectorAll('button').forEach((button) => {
+				const buttons = Array.from(selector.querySelectorAll('button'));
+				buttons.forEach((button) => {
 					const matches = button.dataset.searchLabel.includes(query);
 					button.hidden = !matches;
 					if (matches) visible += 1;
 				});
-				count.textContent = query ? visible + ' of ' + contacts.length + ' contacts' : contacts.length + (contacts.length === 1 ? ' approved contact' : ' approved contacts');
+				const total = buttons.length;
+				count.textContent = query ? visible + ' of ' + total + ' contacts' : total + (total === 1 ? ' approved contact' : ' approved contacts');
 				noMatches.hidden = visible !== 0;
 			}
 			const noMatches = element('p', 'pfcc-conversation-empty', 'No contacts match your search.');
@@ -277,6 +285,7 @@
 						: null;
 					if (!current || current.status !== 'approved' || current.can_access_chat !== true) {
 						button.remove();
+						filterContacts();
 						thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', 'Access denied. This contact is no longer approved or the required membership is inactive.'));
 						feedback.textContent = 'Membership access changed. The conversation has been locked.';
 						return;
