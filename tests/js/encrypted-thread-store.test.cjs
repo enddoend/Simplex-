@@ -108,6 +108,27 @@ test('returns ciphertext records in deterministic chronological order', async ()
   assert.deepEqual([...rows[0].ciphertext], [1,2,3,4]);
 });
 
+test('reads a thread under the same exclusive contact lock as writes', async () => {
+  let release;
+  let listCalls = 0;
+  const gate = new Promise((resolve) => { release = resolve; });
+  const sessionStore = {
+    async get() { return null; },
+    async put() {},
+    async list() { listCalls += 1; return []; }
+  };
+  const thread = new EncryptedThreadStore({
+    sessionStore,
+    withLock: async (_key, callback) => { await gate; return callback(); }
+  });
+  const pending = thread.list(12);
+  await Promise.resolve();
+  assert.equal(listCalls, 0);
+  release();
+  assert.deepEqual(await pending, []);
+  assert.equal(listCalls, 1);
+});
+
 test('deduplicates message IDs under the per-contact lock', async () => {
   const { thread } = setup();
   const first = await thread.append(12, msg());
