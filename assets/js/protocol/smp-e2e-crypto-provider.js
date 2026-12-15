@@ -41,6 +41,14 @@
     throw new TypeError(label + ' must be binary data.');
   }
 
+  function outputField(value, name, label) {
+    const descriptor = Object.getOwnPropertyDescriptor(value, name);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError(label + ' must be an own data property.');
+    }
+    return descriptor.value;
+  }
+
   function providerError(message) {
     return new Error('SimpleX E2EE crypto provider: ' + message);
   }
@@ -174,8 +182,8 @@
       if (!pair || typeof pair !== 'object') throw providerError('X448 key-pair output is invalid.');
       try {
         return Object.freeze({
-          publicKey: bytes(pair.publicKey, 'X448 public key', SIZES.X448_PUBLIC),
-          privateKey: bytes(pair.privateKey, 'X448 private key', SIZES.X448_PRIVATE)
+          publicKey: bytes(outputField(pair, 'publicKey', 'X448 public key'), 'X448 public key', SIZES.X448_PUBLIC),
+          privateKey: bytes(outputField(pair, 'privateKey', 'X448 private key'), 'X448 private key', SIZES.X448_PRIVATE)
         });
       } finally {
         // Backend-owned output buffers are copied for the caller, then erased.
@@ -197,8 +205,8 @@
       if (!pair || typeof pair !== 'object') throw providerError('SNTRUP761 key-pair output is invalid.');
       try {
         return Object.freeze({
-          publicKey: bytes(pair.publicKey, 'SNTRUP761 public key', SIZES.SNTRUP761_PUBLIC),
-          privateKey: bytes(pair.privateKey, 'SNTRUP761 private key', SIZES.SNTRUP761_PRIVATE)
+          publicKey: bytes(outputField(pair, 'publicKey', 'SNTRUP761 public key'), 'SNTRUP761 public key', SIZES.SNTRUP761_PUBLIC),
+          privateKey: bytes(outputField(pair, 'privateKey', 'SNTRUP761 private key'), 'SNTRUP761 private key', SIZES.SNTRUP761_PRIVATE)
         });
       } finally {
         wipeLateOutput(pair);
@@ -212,8 +220,8 @@
       if (!result || typeof result !== 'object') throw providerError('SNTRUP761 encapsulation output is invalid.');
       try {
         return Object.freeze({
-          ciphertext: bytes(result.ciphertext, 'SNTRUP761 ciphertext', SIZES.SNTRUP761_CIPHERTEXT),
-          sharedSecret: bytes(result.sharedSecret, 'SNTRUP761 shared secret', SIZES.KEM_SHARED)
+          ciphertext: bytes(outputField(result, 'ciphertext', 'SNTRUP761 ciphertext'), 'SNTRUP761 ciphertext', SIZES.SNTRUP761_CIPHERTEXT),
+          sharedSecret: bytes(outputField(result, 'sharedSecret', 'SNTRUP761 shared secret'), 'SNTRUP761 shared secret', SIZES.KEM_SHARED)
         });
       } finally {
         wipeLateOutput(result);
@@ -256,8 +264,8 @@
       if (!result || typeof result !== 'object') throw providerError('AES-GCM encryption output is invalid.');
       try {
         return Object.freeze({
-          ciphertext: bytes(result.ciphertext, 'AES-GCM ciphertext', plaintextLength, SIZES.MAX_MESSAGE_BYTES),
-          tag: bytes(result.tag, 'AES-GCM authentication tag', SIZES.AES_GCM_TAG)
+          ciphertext: bytes(outputField(result, 'ciphertext', 'AES-GCM ciphertext'), 'AES-GCM ciphertext', plaintextLength, SIZES.MAX_MESSAGE_BYTES),
+          tag: bytes(outputField(result, 'tag', 'AES-GCM authentication tag'), 'AES-GCM authentication tag', SIZES.AES_GCM_TAG)
         });
       } finally {
         wipeLateOutput(result);
