@@ -790,7 +790,7 @@ test('rejects unverified additional inbound records before any ratchet commit', 
       chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
       additionalRecords: [{ type: 'pending', id: 'out-x', value: { status: 'acknowledged', receiptVerified: false } }]
     })
-  ), /Only verified outbox receipt updates/);
+  ), /Only fully correlated, verified outbox receipt updates/);
   assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 4);
 });
 
