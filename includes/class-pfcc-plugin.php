@@ -113,9 +113,23 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-router-trust-gate',
+			PFCC_URL . 'assets/js/protocol/smp-router-trust-gate.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
+			'pfcc-smp-authenticated-command-gate',
+			PFCC_URL . 'assets/js/protocol/smp-authenticated-command-gate.js',
+			array( 'pfcc-smp-session-supervisor', 'pfcc-smp-wire-pipeline' ),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-smp-session-supervisor',
 			PFCC_URL . 'assets/js/protocol/smp-session-supervisor.js',
-			array(),
+			array( 'pfcc-smp-router-trust-gate' ),
 			PFCC_VERSION,
 			true
 		);
@@ -150,7 +164,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive', 'pfcc-smp-wire-pipeline', 'pfcc-smp-reconnect-policy', 'pfcc-smp-session-supervisor', 'pfcc-smp-outbox-state', 'pfcc-smp-router-trust-gate', 'pfcc-smp-authenticated-command-gate' ),
 			PFCC_VERSION,
 			true
 		);
