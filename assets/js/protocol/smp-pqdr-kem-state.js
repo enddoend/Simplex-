@@ -6,6 +6,8 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const X448_SPKI_PREFIX = Object.freeze([0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00]);
+  const X448_SPKI_BYTES = 68;
   const MODE = Object.freeze({ DISABLED: 'disabled', AWAITING_PEER: 'awaiting_peer', ACTIVE: 'active' });
   const HEADER_KEM = Object.freeze({ NONE: 'none', PROPOSED: 'proposed', ACCEPTED: 'accepted' });
 
@@ -38,8 +40,9 @@
     if (!Number.isInteger(header.maxVersion) || header.maxVersion < 0 || header.maxVersion > 0xffff) {
       throw new TypeError('PQDR maximum E2E version must be an unsigned 16-bit integer.');
     }
-    if (!(header.dhPublicKey instanceof Uint8Array) || header.dhPublicKey.length < 1 || header.dhPublicKey.length > 255) {
-      throw new TypeError('PQDR DH public key must be a non-empty byte string within the protocol length bound.');
+    if (!(header.dhPublicKey instanceof Uint8Array) || header.dhPublicKey.length !== X448_SPKI_BYTES ||
+        !X448_SPKI_PREFIX.every((byte, index) => header.dhPublicKey[index] === byte)) {
+      throw new TypeError('PQDR DH public key must be a 68-byte X448 X.509 SubjectPublicKeyInfo value.');
     }
     for (const field of ['prevMsgCount', 'msgCount']) {
       if (!Number.isInteger(header[field]) || header[field] < 0 || header[field] > 0xffffffff) {
