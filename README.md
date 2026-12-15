@@ -345,3 +345,8 @@ The inbound processor now recognizes a parsed EREADY control message after the i
 Added a pure, tested state-transition module based on the upstream resynchronization RFC's final state model: RSOk, RSAllowed, RSRequired, RSStarted and RSAgreed. It models recoverable versus required desynchronization, local resync initiation, peer AgentRatchetKey receipt, self-healing on a successfully decrypted message, and application-send blocking while synchronization is required/started/agreed.
 
 This module is deliberately not connected to the live message path yet. In particular, the existing EREADY repository path is not a complete implementation of the upstream AgentRatchetKey negotiation, X448/PQDR setup, SNTRUP761 KEM flow or role-dependent EREADY exchange. The conformance plan is in docs/technical/SIMPLEX-CRYPTO-PORTING-PLAN.md.
+
+
+## Ratchet resynchronization send gate (0.58.8)
+
+The outbound message processor now reads the contact's persisted ratchet synchronization record from the encrypted protocol repository while holding the same per-contact Web Lock used for the ratchet/outbox transaction. It refuses to encrypt, advance ratchet state, create an outbox packet or transmit an application message while synchronization is pending or the persisted state is RSRequired, RSStarted or RSAgreed. A missing legacy synchronization record is treated as RSOk; malformed state values fail closed. Tests cover pending synchronization, each blocking state and the healthy state. This is an orchestration guard only: it does not implement or authenticate the underlying SimpleX Double Ratchet/PQDR transition, and it does not make the chat engine live.
