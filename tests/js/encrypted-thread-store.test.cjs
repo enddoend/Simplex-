@@ -7,7 +7,11 @@ function setup(options) {
   const sessionStore = {
     async get(id) { return records.get(id) || null; },
     async put(id, value) { records.set(id, structuredClone(value)); },
-    async list() { return [...records.keys()].map((id) => ({ id })); }
+    async list() { return [...records.keys()].map((id) => ({ id })); },
+    async putMany(items) {
+      const staged = items.map((item) => [item.id, structuredClone(item.value)]);
+      staged.forEach(([id, value]) => records.set(id, value));
+    }
   };
   const locks = new Map();
   const withLock = async (key, callback) => {
@@ -80,4 +84,42 @@ test('rejects invalid contact, plaintext-like payloads and malformed ciphertext'
 test('requires an exclusive per-contact lock', () => {
   assert.throws(() => new EncryptedThreadStore({ sessionStore: {}, }), /unlocked encrypted vault/);
   assert.throws(() => new EncryptedThreadStore({ sessionStore: { get(){}, put(){}, list(){} } }), /exclusive lock/);
+});
+
+
+test('appends a bounded inbound batch atomically and reports duplicates', async () => {
+  const { thread, records } = setup();
+  const result = await thread.appendMany(12, [
+    msg({ messageId: 'abcdefghijklmnop' }),
+    msg({ messageId: 'qrstuvwxyzABCDEF', direction: 'inbound', createdAt: 101 })
+  ]);
+  assert.equal(result.inserted, 2);
+  assert.equal(result.duplicates, 0);
+  assert.equal(records.size, 2);
+  const repeated = await thread.appendMany(12, [
+    msg({ messageId: 'abcdefghijklmnop' }),
+    msg({ messageId: 'qrstuvwxyzABCDEF', direction: 'inbound', createdAt: 101 })
+  ]);
+  assert.equal(repeated.inserted, 0);
+  assert.equal(repeated.duplicates, 2);
+});
+
+test('rejects a batch before writing if it exceeds bounds or has duplicate IDs', async () => {
+  const { thread, records } = setup();
+  await assert.rejects(thread.appendMany(12, []), /between 1 and 100/);
+  await assert.rejects(thread.appendMany(12, [msg(), msg()]), /duplicate IDs/);
+  await assert.rejects(thread.appendMany(12, Array.from({ length: 101 }, (_, index) =>
+    msg({ messageId: 'id_' + String(index).padStart(13, '0') })
+  )), /between 16 and 96/);
+  assert.equal(records.size, 0);
+});
+
+test('does not partially append when the atomic vault batch write fails', async () => {
+  const { thread, records } = setup();
+  thread.store.putMany = async () => { throw new Error('simulated transaction failure'); };
+  await assert.rejects(thread.appendMany(12, [
+    msg({ messageId: 'abcdefghijklmnop' }),
+    msg({ messageId: 'qrstuvwxyzABCDEF' })
+  ]), /simulated transaction failure/);
+  assert.equal(records.size, 0);
 });
