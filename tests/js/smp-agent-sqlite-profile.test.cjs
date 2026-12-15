@@ -204,3 +204,24 @@ test('rejects extra live observation fields', async () => {
     /exactly the required fields/
   );
 });
+
+
+test('rejects a forged profile object that bypasses this module instance admission', async () => {
+  const forged = {
+    ...admittedProfile(),
+    assurance: 'runtime-profile-claims-not-independently-verified'
+  };
+  await assert.rejects(
+    api.verifyRuntime(forged, { inspect: async () => liveObservations() }),
+    /was not admitted by this module instance/
+  );
+});
+
+test('rejects a profile admitted by a different module instance', async () => {
+  const otherApi = require('../../assets/js/storage/smp-agent-sqlite-profile.js');
+  const foreignProfile = otherApi.create(fixture(), REVISION);
+  await assert.rejects(
+    api.verifyRuntime(foreignProfile, { inspect: async () => liveObservations() }),
+    /was not admitted by this module instance/
+  );
+});
