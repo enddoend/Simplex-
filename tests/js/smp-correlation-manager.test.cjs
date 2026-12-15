@@ -102,7 +102,7 @@ test('copies the exposed correlation ID so callers cannot mutate the pending key
 });
 
 test('requires secure randomness and validates configuration bounds', () => {
-  assert.throws(() => managerFactory.create({ crypto: null }), /secure random/);
+  assert.throws(() => managerFactory.create({ crypto: {} }), /secure random/);
   assert.throws(() => make({ timeoutMs: 0 }), /between 1 and 120000/);
   assert.throws(() => make({ timeoutMs: 120001 }), /between 1 and 120000/);
   assert.throws(() => make({ maxPending: 0 }), /between 1 and 4096/);
