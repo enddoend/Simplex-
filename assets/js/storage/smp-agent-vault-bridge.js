@@ -106,7 +106,19 @@
       throw new TypeError('A cross-tab exclusive lock provider is required.');
     }
 
-    const store = options.sessionStore;
+    // Snapshot validated capabilities so later mutation of the caller's
+    // options object or adapter cannot replace the lock or shutdown boundary.
+    const session = options.sessionStore;
+    const store = Object.freeze({
+      get: session.get.bind(session),
+      put: session.put.bind(session),
+      putMany: typeof session.putMany === 'function' ? session.putMany.bind(session) : null,
+      list: session.list.bind(session),
+      delete: session.delete.bind(session),
+      close: typeof session.close === 'function' ? session.close.bind(session) : null
+    });
+    const withLock = options.withLock;
+    const closeSession = options.closeSession;
     let active = true;
     let closePromise = null;
     const prefix = 'simplex/agent/';
@@ -151,7 +163,7 @@
     async function get(namespace, key) {
       return withOperation(async () => {
         const recordId = id(namespace, key);
-        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+        return withLock('simplex-agent-vault-' + namespace, async () => {
           const value = await store.get(recordId);
           return value === null || value === undefined ? null : snapshot(value);
         });
@@ -162,7 +174,7 @@
       return withOperation(async () => {
         const recordId = id(namespace, key);
         const safeValue = snapshot(value);
-        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+        return withLock('simplex-agent-vault-' + namespace, async () => {
           await store.put(recordId, safeValue);
           return true;
         });
@@ -173,7 +185,7 @@
       return withOperation(async () => {
       validateNamespace(namespace);
       if (!Array.isArray(records) || records.length < 1 || records.length > MAX_BATCH ||
-          typeof store.putMany !== 'function') {
+          typeof store.putMany !== 'function' || store.putMany === null) {
         throw new TypeError('Atomic Agent batch storage requires 1–100 records and vault putMany support.');
       }
       const seen = new Set();
@@ -199,7 +211,7 @@
         seen.add(key);
         return Object.freeze({ id: id(namespace, key), value: snapshot(valueDescriptor.value) });
       });
-      return options.withLock('simplex-agent-vault-' + namespace, async () => {
+      return withLock('simplex-agent-vault-' + namespace, async () => {
         await store.putMany(safe);
         return safe.length;
       });
@@ -211,7 +223,7 @@
       validateNamespace(namespace);
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_LIST, limit)) : 100;
       const namespacePrefix = prefix + namespace + '/';
-      return options.withLock('simplex-agent-vault-' + namespace, async () => {
+      return withLock('simplex-agent-vault-' + namespace, async () => {
         const rows = await store.list();
         if (!Array.isArray(rows)) throw new TypeError('Vault list operation returned an invalid result.');
         const keys = [];
@@ -232,7 +244,7 @@
     async function remove(namespace, key) {
       return withOperation(async () => {
         const recordId = id(namespace, key);
-        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+        return withLock('simplex-agent-vault-' + namespace, async () => {
           await store.delete(recordId);
           return true;
         });
@@ -248,8 +260,8 @@
           drainPromise = new Promise((resolve) => { drainResolve = resolve; });
           await drainPromise;
         }
-        if (typeof options.closeSession === 'function') {
-          await options.closeSession();
+        if (typeof closeSession === 'function') {
+          await closeSession();
         } else {
           await store.close();
         }
