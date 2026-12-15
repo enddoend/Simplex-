@@ -21,9 +21,20 @@
 
   function transition(state, event) {
     assertState(state);
-    if (!event || typeof event.type !== 'string') throw new TypeError('A ratchet synchronization event is required.');
+    if (!event || typeof event !== 'object' || Array.isArray(event)) {
+      throw new TypeError('A ratchet synchronization event is required.');
+    }
+    const prototype = Object.getPrototypeOf(event);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('Ratchet synchronization event must be a plain object.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(event, 'type');
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+        typeof descriptor.value !== 'string') {
+      throw new TypeError('Ratchet synchronization event type must be an own string data property.');
+    }
     let next;
-    switch (event.type) {
+    switch (descriptor.value) {
       case 'desync_allowed':
         if (state === STATES.OK) next = STATES.ALLOWED;
         else if (state === STATES.ALLOWED || state === STATES.REQUIRED) next = state;
