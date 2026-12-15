@@ -49,6 +49,8 @@
     let initialized = false;
     let initializing = null;
     let destroyed = false;
+    let destroying = null;
+    const activeOperations = new Set();
 
     function assertReady() {
       if (destroyed) throw providerError('backend has been destroyed.');
@@ -104,6 +106,9 @@
 
     async function call(method, args) {
       assertReady();
+      let finishOperation;
+      const trackedOperation = new Promise((resolve) => { finishOperation = resolve; });
+      activeOperations.add(trackedOperation);
       let result;
       try {
         result = await provider[method].apply(provider, args);
@@ -121,8 +126,10 @@
         throw providerError(method + ' operation failed.');
       } finally {
         // args contains wrapper-owned copies, never the caller's buffers.
-        // Clear those copies after the backend has finished using them.
+        // Clear those copies before releasing the destruction barrier.
         for (const argument of args) wipeLateOutput(argument);
+        activeOperations.delete(trackedOperation);
+        finishOperation();
       }
     }
 
@@ -240,12 +247,21 @@
     }
 
     async function destroy() {
+      if (destroying) return destroying;
       if (destroyed) return;
       destroyed = true;
       initialized = false;
-      if (typeof provider.destroy === 'function') {
-        try { await provider.destroy(); } catch (error) { /* best-effort backend teardown */ }
-      }
+      const pending = Array.from(activeOperations);
+      if (initializing) pending.push(initializing);
+      destroying = (async function () {
+        // Keep the backend alive until in-flight operations have completed
+        // and their wrapper-owned input copies have been zeroized.
+        await Promise.allSettled(pending);
+        if (typeof provider.destroy === 'function') {
+          try { await provider.destroy(); } catch (error) { /* best-effort backend teardown */ }
+        }
+      })();
+      return destroying;
     }
 
     return Object.freeze({
