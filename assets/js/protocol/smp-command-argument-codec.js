@@ -6,7 +6,7 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const NO_ARGUMENTS = Object.freeze(['PING', 'SUB', 'GET', 'OFF', 'DEL', 'QUE', 'LDEL']);
+  const NO_ARGUMENTS = Object.freeze(['PING', 'SUB', 'GET', 'OFF', 'DEL', 'QUE', 'LDEL', 'NDEL']);
   const MAX_SEND_MESSAGE_BYTES = 16048;
 
   function plain(value) {
@@ -40,6 +40,20 @@
         throw new TypeError('SMP ' + tag + ' does not accept command arguments.');
       }
       return Object.freeze({ tag, arguments: Object.freeze({}) });
+    }
+
+    if (tag === 'KEY' || tag === 'SKEY') {
+      if (payload.byteLength < 2) {
+        throw new RangeError('SMP ' + tag + ' requires a length-prefixed public key.');
+      }
+      const length = payload[0];
+      if (length === 0 || payload.byteLength !== length + 1) {
+        throw new RangeError('SMP ' + tag + ' public key length is invalid or truncated.');
+      }
+      return Object.freeze({
+        tag,
+        arguments: Object.freeze({ publicKey: payload.slice(1) })
+      });
     }
 
     if (tag === 'SEND') {
