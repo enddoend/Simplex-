@@ -6,10 +6,13 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  // Response/event tokens from the current SMP specification. Commands such
+  // as PRXY are deliberately not accepted here.
   const ROUTER_MESSAGES = new Set([
-    'IDS','MSG','OK','PONG','END','ENDS','DELD','NID','NMSG',
-    'LINK','SOK','SOKS','ALL','ALLS','PRXY','PRES','RRES','PKEY','RNAME'
+    'IDS','LNK','SOK','SOKS','ALLS','MSG','NMSG','END','ENDS','DELD',
+    'NID','PKEY','PRES','RRES','INFO','OK','PONG','RNAME'
   ]);
+  const NOTIFICATIONS = new Set(['MSG','NMSG','END','ENDS','DELD','ALLS']);
   const decoder = typeof TextDecoder === 'function'
     ? new TextDecoder('utf-8', { fatal: true }) : null;
 
@@ -32,10 +35,21 @@
     const payload = space === -1 ? '' : command.slice(space + 1);
     if (type === 'ERR') {
       if (!errorParser || typeof errorParser.parse !== 'function') throw new TypeError('SMP error parser is required for ERR responses.');
-      return Object.freeze({ type: 'ERR', category: 'error', error: errorParser.parse(command) });
+      return Object.freeze({ type: 'ERR', category: 'error', error: errorParser.parse(command), raw: bytes });
     }
     if (!ROUTER_MESSAGES.has(type)) throw new SyntaxError('Unknown or unsupported SMP router response.');
-    return Object.freeze({ type, category: type === 'MSG' || type === 'NMSG' ? 'notification' : 'response', payload, raw: bytes });
+    if (['PONG','OK','END','DELD','ALLS'].includes(type) && payload !== '') {
+      throw new SyntaxError('Unexpected payload for SMP router response ' + type + '.');
+    }
+    if (['IDS','LNK','SOK','SOKS','MSG','NMSG','ENDS','NID','PKEY','PRES','RRES','INFO','RNAME'].includes(type) && payload === '') {
+      throw new SyntaxError('Missing payload for SMP router response ' + type + '.');
+    }
+    return Object.freeze({
+      type,
+      category: type === 'ERR' ? 'error' : (NOTIFICATIONS.has(type) ? 'notification' : 'response'),
+      payload,
+      raw: bytes
+    });
   }
 
   return Object.freeze({ parse, supportedTypes: Object.freeze(Array.from(ROUTER_MESSAGES).concat(['ERR'])) });
