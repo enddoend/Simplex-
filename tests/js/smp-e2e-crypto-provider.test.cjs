@@ -444,3 +444,34 @@ test('rejects AES-GCM ciphertext whose length differs from plaintext and wipes b
   assert.equal(backendOutput.ciphertext.every((byte) => byte === 0), true);
   assert.equal(backendOutput.tag.every((byte) => byte === 0), true);
 });
+
+test('rejects AES-GCM plaintext whose length differs from ciphertext and wipes backend output', async () => {
+  let backendPlaintext;
+  const { backend } = makeBackend({
+    async aes256GcmDecrypt() {
+      backendPlaintext = new Uint8Array([7]);
+      return backendPlaintext;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(
+    crypto.aes256GcmDecrypt(
+      new Uint8Array(32), new Uint8Array(16), new Uint8Array([1, 2]), new Uint8Array(16), new Uint8Array(0)
+    ),
+    /exactly 2 bytes/
+  );
+  assert.equal(backendPlaintext.every((byte) => byte === 0), true);
+});
+
+test('allows AES-GCM to authenticate and decrypt an empty ciphertext', async () => {
+  const { backend } = makeBackend({
+    async aes256GcmDecrypt() { return new Uint8Array(0); }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const plaintext = await crypto.aes256GcmDecrypt(
+    new Uint8Array(32), new Uint8Array(16), new Uint8Array(0), new Uint8Array(16), new Uint8Array(0)
+  );
+  assert.equal(plaintext.byteLength, 0);
+});
