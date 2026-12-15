@@ -215,7 +215,7 @@ test('restores queue security state from the encrypted protocol repository befor
   await first.applyEvent(event('sender_queue_secured', id(), 2));
   assert.equal(first.getState(id()), 'secured');
 
-  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: channelBus.createChannel() });
+  const restored = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager, channel: makeBroadcastChannelBus().createChannel() });
   await restored.ready;
   assert.equal(restored.getState(id()), 'secured');
   await assert.rejects(restored.applyEvent(event('sender_queue_created', id(), 3)), /cannot replace/);
