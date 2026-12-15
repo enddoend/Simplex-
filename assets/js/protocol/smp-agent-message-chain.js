@@ -22,6 +22,27 @@
     return difference === 0;
   }
 
+  async function hashSerializedMessage(serializedMessage, cryptoProvider) {
+    const bytes = bytesOf(serializedMessage, 'Serialized agent message');
+    const provider = cryptoProvider || (typeof crypto !== 'undefined' ? crypto : null);
+    if (!provider || !provider.subtle || typeof provider.subtle.digest !== 'function') {
+      throw new Error('Web Crypto SHA-256 is required to calculate the SimpleX agent message hash.');
+    }
+    const digest = await provider.subtle.digest('SHA-256', bytes);
+    return new Uint8Array(digest);
+  }
+
+  async function validateAndHash(message, expected, cryptoProvider) {
+    const accepted = validate(message, expected);
+    const serialized = bytesOf(message.serializedMessage, 'Serialized agent message');
+    const currentHash = await hashSerializedMessage(serialized, cryptoProvider);
+    return Object.freeze({
+      ...accepted,
+      previousHash: currentHash,
+      hashAlgorithm: 'SHA-256'
+    });
+  }
+
   function validate(message, expected) {
     if (!message || typeof message.messageId !== 'bigint' || message.messageId < 0n || message.messageId > MAX_ID) {
       throw new TypeError('Parsed agent message must contain an unsigned 64-bit messageId.');
@@ -47,5 +68,5 @@
     });
   }
 
-  return Object.freeze({ validate });
+  return Object.freeze({ validate, hashSerializedMessage, validateAndHash });
 });
