@@ -31,9 +31,11 @@ assumptions must be adapted explicitly before the upstream Agent can use it.
 The WASM module must not receive a raw IndexedDB handle, plaintext database,
 vault passphrase, or long-lived exportable key.
 
-Closing the bridge blocks future operations but does not itself close the
-underlying vault session; the owner must close the session to zeroize its
-in-memory key session and abort outstanding transactions.
+Closing the bridge immediately blocks new operations, waits for every
+already-started bridge operation to settle, and then closes the underlying
+vault session. The bridge does not cancel an operation already executing in
+the storage adapter; the adapter/session close occurs only after those
+operations drain, avoiding a close-vs-write race.
 
 No SimpleX Agent engine is connected to this bridge yet. Ratchet/connection
 records written here are only protected storage records, not proof of valid
