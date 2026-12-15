@@ -439,6 +439,18 @@
           throw new Error('Unexpected EREADY completion on a non-EREADY agent message.');
         }
         }
+        if (step.additionalRecords !== undefined) {
+          if (!Array.isArray(step.additionalRecords) || step.additionalRecords.length > 255) {
+            throw new TypeError('Additional authenticated inbound records must be a bounded array.');
+          }
+          for (const record of step.additionalRecords) {
+            if (!record || record.type !== 'pending' || !record.value ||
+                record.value.status !== 'acknowledged' || record.value.receiptVerified !== true) {
+              throw new TypeError('Only verified outbox receipt updates may join the inbound ratchet transaction.');
+            }
+          }
+          records.push(...step.additionalRecords);
+        }
         await this.putMany(records);
         return { status: 'processed', messageRecordId: delivery.messageRecordId };
       });
