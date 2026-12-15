@@ -156,6 +156,42 @@ test('unlocks an in-memory protocol store without retaining the passphrase', asy
   await assert.rejects(session.get('simplex/ratchet/alice'), /locked/);
 });
 
+
+test('does not return plaintext when the vault is locked during asynchronous decryption', async () => {
+  let releaseDecrypt;
+  let notifyDecryptStarted;
+  const decryptStarted = new Promise((resolve) => { notifyDecryptStarted = resolve; });
+  const decryptGate = new Promise((resolve) => { releaseDecrypt = resolve; });
+  const testVaultCrypto = {
+    async sealRecord() { return { testEnvelope: true }; },
+    async createSession() {
+      return {
+        checkRecord: { purpose: 'pfcc-vault-check', version: 1 },
+        async seal() { return { testEnvelope: true }; },
+        async open() {
+          notifyDecryptStarted();
+          await decryptGate;
+          return { privateText: 'must not escape after lock' };
+        },
+        close() {}
+      };
+    }
+  };
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto: testVaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  await store.put('private/record', { placeholder: true }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  const pendingRead = session.get('private/record');
+  await decryptStarted;
+  await session.close();
+  releaseDecrypt();
+  await assert.rejects(pendingRead, /locked/);
+});
+
 test('protocol session cannot overwrite or delete the vault check record', async () => {
   const store = new VaultStore({
     indexedDB: createFakeIndexedDB(),
