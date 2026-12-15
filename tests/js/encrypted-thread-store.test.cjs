@@ -110,7 +110,7 @@ test('rejects a batch before writing if it exceeds bounds or has duplicate IDs',
   await assert.rejects(thread.appendMany(12, [msg(), msg()]), /duplicate IDs/);
   await assert.rejects(thread.appendMany(12, Array.from({ length: 101 }, (_, index) =>
     msg({ messageId: 'id_' + String(index).padStart(13, '0') })
-  )), /between 16 and 96/);
+  )), /between 1 and 100/);
   assert.equal(records.size, 0);
 });
 
