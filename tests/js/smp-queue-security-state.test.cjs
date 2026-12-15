@@ -247,9 +247,11 @@ test('persists a verified queue transition before publishing it to synchronous r
 test('does not publish a queue transition when encrypted persistence fails', async () => {
   const repository = {
     async scan() { return []; },
+    async get() { return null; },
     async put() { throw new Error('vault write failed'); }
   };
-  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager() });
+  const channel = makeBroadcastChannelBus().createChannel();
+  const state = queueStateApi.create({ verifyEvent: async () => true, repository, lockManager: makeQueueLockManager(), channel });
   await state.ready;
   await assert.rejects(state.applyEvent(event('sender_queue_created', id(), 1)), /vault write failed/);
   assert.equal(state.getState(id()), null);
