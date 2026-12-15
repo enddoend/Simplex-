@@ -20,7 +20,10 @@ The bridge exposes asynchronous `get`, `put`, `putMany`, `list`,
 atomic `putMany`; the bridge does not silently fall back to non-atomic writes.
 Each namespace operation uses a caller-supplied exclusive lock provider,
 intended to coordinate tabs and workers. The session itself remains the
-encryption authority.
+encryption authority. A bridge cannot be created unless the session has an
+explicit shutdown path: either the session exposes `close()` or the caller
+supplies a `closeSession` callback. This prevents a logical bridge lock from
+leaving the underlying key-bearing session open.
 
 ## Important integration boundary
 
