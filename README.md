@@ -261,3 +261,10 @@ On the first administrator request after an upgrade, the plugin performs a one-t
 The browser protocol layer now has an outbound coordinator that requires an authenticated SMP session, a reviewed injected agent/E2E encryption implementation, a cross-tab ratchet lock and the encrypted protocol repository. It atomically commits the next ratchet state and encrypted pending packet before constructing and sending the SMP SEND command. It parses the binary router response and accepts only the SMP `OK` response as confirmation. If the connection outcome is ambiguous after transmission, the outbox is marked `unknown` and is not automatically retransmitted, avoiding accidental duplicate sends or unsafe ratchet reuse. This coordinator is not connected to the visible chat UI and does not itself implement SimpleX cryptography; those remain explicit integration and interoperability tasks.
 
 The response handling follows the [SimpleX Messaging Protocol specification](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md), which defines `OK` as the successful command response.
+
+
+## SimpleX agent envelope framing (0.53.0)
+
+Added a bounded binary parser for the SMP agent protocol's versioned client-body envelope. It distinguishes confirmation (`C`), encrypted agent message (`M`), invitation (`I`) and ratchet-key (`R`) forms, validates version/type/length fields, parses invitation link lengths as network-order Word16, and preserves encrypted or PQ-dependent payloads as opaque bytes. The `M` encoder only frames already-encrypted ratchet bytes. This module does **not** implement NaCl router-body decryption, PQDR, Double Ratchet, or agent message sequencing and is not connected to the live chat UI.
+
+Protocol basis: [SimpleX SMP agent protocol, version 7](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/agent-protocol.md), especially the decrypted client-body envelope grammar.
