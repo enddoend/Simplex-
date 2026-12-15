@@ -71,7 +71,10 @@ test('rejects accessor-backed and unsupported record values', async () => {
   Object.defineProperty(unsafe, 'secret', { get() { called = true; return 'x'; } });
   await assert.rejects(bridge.put('agent', 'unsafe', unsafe), /cannot contain accessors/);
   assert.equal(called, false);
-  await assert.rejects(bridge.put('agent', 'nested', { nested: { secret: true } }), /scalar fields/);
+  await bridge.put('agent', 'nested', { nested: { secret: true }, list: [{ count: 2 }] });
+  const restored = await bridge.get('agent', 'nested');
+  assert.equal(restored.nested.secret, true);
+  assert.equal(restored.list[0].count, 2);
 });
 
 test('requires atomic putMany support for multi-record protocol writes', async () => {
