@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const codec = require('../../assets/js/protocol/smp-pqdr-header-codec.js');
 
-const dh = new Uint8Array(56).fill(0x44);
+const dh = new Uint8Array([0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00, ...new Uint8Array(56).fill(0x44)]);
 const kemKey = new Uint8Array(codec.SNTRUP761_PUBLIC_KEY_BYTES).fill(0x51);
 const kemCiphertext = new Uint8Array(codec.SNTRUP761_CIPHERTEXT_BYTES).fill(0x62);
 
@@ -72,6 +72,13 @@ test('rejects truncated, unknown, trailing and malformed header fields', () => {
   }, 'legacy');
   invalidPadding[invalidPadding.length - 1] = 0;
   assert.throws(() => codec.parsePadded(invalidPadding, 'legacy'), /padding/);
+});
+
+test('rejects raw or malformed X448 keys instead of accepting non-X.509 bytes', () => {
+  const rawDh = new Uint8Array(56).fill(0x44);
+  assert.throws(() => codec.encode({ maxVersion: 3, dhPublicKey: rawDh, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0 }), /68-byte X448 X.509/);
+  const malformed = new Uint8Array(dh); malformed[0] = 0x31;
+  assert.throws(() => codec.encode({ maxVersion: 3, dhPublicKey: malformed, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0 }), /68-byte X448 X.509/);
 });
 
 test('rejects counter overflow and invalid fixed block modes', () => {
