@@ -320,19 +320,22 @@
       if (!Array.isArray(records) || records.length < 1 || records.length > 1000) {
         throw new TypeError('Vault batch must contain between 1 and 1000 records.');
       }
-      const seen = new Set();
-      const timestamp = new Date().toISOString();
-      const prepared = await Promise.all(records.map(async (record) => {
+      const snapshots = records.map((record) => {
         if (!record || typeof record !== 'object') throw new TypeError('Vault batch record is invalid.');
         validateId(record.id);
+        return Object.freeze({ id: record.id, value: snapshotVaultValue(record.value) });
+      });
+      const seen = new Set();
+      snapshots.forEach((record) => {
         if (seen.has(record.id)) throw new TypeError('Vault batch contains duplicate record IDs.');
         seen.add(record.id);
-        return {
-          id: record.id,
-          envelope: await this.vaultCrypto.sealRecord(record.id, record.value, passphrase, this.crypto),
-          updatedAt: timestamp
-        };
-      }));
+      });
+      const timestamp = new Date().toISOString();
+      const prepared = await Promise.all(snapshots.map(async (record) => ({
+        id: record.id,
+        envelope: await this.vaultCrypto.sealRecord(record.id, record.value, passphrase, this.crypto),
+        updatedAt: timestamp
+      })));
       const database = await this.open();
       const transaction = database.transaction(STORE, 'readwrite');
       const done = transactionDone(transaction);
