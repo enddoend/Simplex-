@@ -45,6 +45,10 @@
   function decodeStoredRecord(record) {
     const id = ownData(record, 'id');
     const value = ownData(record, 'value');
+    return decodeStoredValue(id, value);
+  }
+
+  function decodeStoredValue(id, value) {
     if (typeof id !== 'string' || !id.startsWith(STORAGE_PREFIX)) {
       throw new TypeError('Persisted sender queue record has an invalid storage ID.');
     }
@@ -70,12 +74,16 @@
   function create(options) {
     const verifyEvent = ownData(options, 'verifyEvent');
     const repository = ownData(options, 'repository', null);
+    const lockManager = ownData(options, 'lockManager', null);
     if (typeof verifyEvent !== 'function') {
       throw new TypeError('A trusted asynchronous queue-event verifier is required.');
     }
     if (repository !== null && (!repository || typeof repository.scan !== 'function' ||
-        typeof repository.put !== 'function')) {
+        typeof repository.get !== 'function' || typeof repository.put !== 'function')) {
       throw new TypeError('Persistent queue state requires an unlocked encrypted protocol repository.');
+    }
+    if (repository !== null && (!lockManager || typeof lockManager.run !== 'function')) {
+      throw new TypeError('Persistent queue state requires a cross-tab lock manager.');
     }
 
     const records = new Map();
@@ -139,6 +147,14 @@
 
       const key = keyOf(queueId);
       return serializeQueue(key, async () => {
+        const operation = async () => {
+          // Re-read the encrypted record while holding the cross-tab lock. A
+          // second tab may have advanced this queue since this instance restored.
+          if (repository) {
+            const stored = await repository.get('queue', queueStorageId(key));
+            if (stored === null || stored === undefined) records.delete(key);
+            else records.set(key, decodeStoredValue(queueStorageId(key), stored).record);
+          }
         const previous = records.get(key);
         if (previous && sequence <= previous.sequence) {
           throw new Error('Sender queue event sequence must strictly increase; replay rejected.');
@@ -180,6 +196,9 @@
         }
         records.set(key, Object.freeze({ state: nextState, sequence }));
         return Object.freeze({ state: nextState, sequence });
+        };
+        if (repository) return lockManager.run('smp-queue-' + key, operation);
+        return operation();
       });
     }
 
