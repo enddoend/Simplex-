@@ -150,7 +150,6 @@
       return withOperation(async () => {
         const recordId = id(namespace, key);
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
-          assertActive();
           const value = await store.get(recordId);
           return value === null || value === undefined ? null : snapshot(value);
         });
@@ -162,7 +161,6 @@
         const recordId = id(namespace, key);
         const safeValue = snapshot(value);
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
-          assertActive();
           await store.put(recordId, safeValue);
           return true;
         });
@@ -200,7 +198,6 @@
         return Object.freeze({ id: id(namespace, key), value: snapshot(valueDescriptor.value) });
       });
       return options.withLock('simplex-agent-vault-' + namespace, async () => {
-        assertActive();
         await store.putMany(safe);
         return safe.length;
       });
@@ -213,7 +210,6 @@
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_LIST, limit)) : 100;
       const namespacePrefix = prefix + namespace + '/';
       return options.withLock('simplex-agent-vault-' + namespace, async () => {
-        assertActive();
         const rows = await store.list();
         if (!Array.isArray(rows)) throw new TypeError('Vault list operation returned an invalid result.');
         const keys = [];
@@ -235,7 +231,6 @@
       return withOperation(async () => {
         const recordId = id(namespace, key);
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
-          assertActive();
           await store.delete(recordId);
           return true;
         });
