@@ -192,7 +192,7 @@ test('staged writes cannot be mutated through a previously returned typed-array 
   const exposed = prepared.writes;
   exposed[0].value.agentMessageHash.fill(0);
   exposed[0].value.receiptInfo.fill(0);
-  exposed[0].value.status = 'failed';
+  assert.throws(() => { exposed[0].value.status = 'failed'; }, TypeError);
   const fresh = prepared.writes;
   assert.deepEqual(fresh[0].value.agentMessageHash, hash);
   assert.deepEqual(fresh[0].value.receiptInfo, new Uint8Array([7, 8]));
