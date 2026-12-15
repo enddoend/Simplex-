@@ -33,3 +33,20 @@ The provider does not implement an Agent storage backend, cryptography,
 SQLite VFS, SMP transport, or SimpleX protocol interoperability. The caller
 must still close the vault bridge when the identity is locked or the user
 session ends.
+
+
+## WordPress application wiring
+
+The WordPress asset registry loads the provider before the Agent vault bridge,
+and both before the application entry point. After a successful local vault
+unlock, the application creates the bridge only when browser capability
+diagnostics confirm Web Locks coordination is available. The bridge takes
+ownership of the unlocked protocol session; the vault lifecycle closes the
+bridge on manual lock, inactivity, page hiding, navigation, or cross-tab lock.
+If bridge construction fails after the protocol session has opened, the
+application closes that session and returns to the locked state.
+
+The existing encrypted thread view still uses its separate ratchet lock and
+thread-store adapter. This wiring prepares the Agent-specific namespace
+boundary; it does not yet migrate thread history or an official Agent database
+onto this bridge.
