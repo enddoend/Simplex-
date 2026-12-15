@@ -82,6 +82,25 @@ test('validates HKDF output, AES-GCM IV, key, and authentication tag sizes', asy
   await assert.rejects(crypto.hkdfSha512(new Uint8Array(1), new Uint8Array(0), new Uint8Array(0), 16321), /between 1 and 16320/);
 });
 
+
+test('rejects later invalid inputs before invoking a backend operation', async () => {
+  const { backend, calls } = makeBackend();
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const privateKey = new Uint8Array(56).fill(7);
+  await assert.rejects(
+    crypto.x448DiffieHellman(privateKey, new Uint8Array(55)),
+    /X448 public key must contain exactly 56 bytes/
+  );
+  await assert.rejects(
+    crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([1]), null),
+    /AES-GCM associated data must be binary/
+  );
+  assert.equal(calls.includes('x448DiffieHellman'), false);
+  assert.equal(calls.includes('aes256GcmEncrypt'), false);
+  assert.equal(privateKey.every((byte) => byte === 7), true);
+});
+
 test('copies byte inputs and prevents use after backend destruction', async () => {
   const { backend, calls } = makeBackend();
   const crypto = factory.create(backend);
