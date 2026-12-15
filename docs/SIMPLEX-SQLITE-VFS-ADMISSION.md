@@ -25,7 +25,7 @@ captures and binds each method at construction and rejects Promise-returning
 calls: a synchronous SQLite VFS cannot be implemented by silently awaiting
 IndexedDB operations.
 
-The adapter must also declare exactly these affirmative guarantees:
+The adapter must also declare exactly these affirmative guarantee assertions:
 
 - `synchronousCalls`
 - `durableSync`
@@ -34,10 +34,11 @@ The adapter must also declare exactly these affirmative guarantees:
 - `encryptedAtRest`
 - `noPlaintextTempFiles`
 
-These declarations are a contract assertion by the adapter, not independent
-proof that its implementation satisfies them. A real implementation still
-requires fault-injection, crash/reopen, locking, persistence and security
-tests.
+The admission result exposes these values as `declaredGuarantees` and labels
+them with `assurance: adapter-asserted-not-verified`. They are claims made by
+the adapter, not verified security properties or proof of implementation.
+A real implementation still requires fault-injection, crash/reopen, locking,
+persistence and security tests.
 
 ## Explicit non-goals and limitations
 

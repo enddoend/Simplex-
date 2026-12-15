@@ -74,11 +74,29 @@
       captured[name] = method.bind(file);
     });
 
+    function hasThenableSurface(value) {
+      if (!value || (typeof value !== 'object' && typeof value !== 'function')) return false;
+      let current = value;
+      const visited = new Set();
+      while (current !== null) {
+        if (visited.has(current)) throw new TypeError('Invalid cyclic prototype chain in SQLite VFS result.');
+        visited.add(current);
+        const descriptor = Object.getOwnPropertyDescriptor(current, 'then');
+        if (descriptor) {
+          if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('SQLite VFS result has an accessor-backed then property.');
+          }
+          return typeof descriptor.value === 'function';
+        }
+        current = Object.getPrototypeOf(current);
+      }
+      return false;
+    }
+
     function synchronous(name, args) {
       const result = captured[name](...args);
-      if (result && (typeof result === 'object' || typeof result === 'function') &&
-          typeof result.then === 'function') {
-        throw new TypeError('SQLite VFS method returned a Promise; SQLite VFS calls must be synchronous: ' + name);
+      if (hasThenableSurface(result)) {
+        throw new TypeError('SQLite VFS method returned a Promise or thenable; SQLite VFS calls must be synchronous: ' + name);
       }
       return result;
     }
@@ -92,7 +110,8 @@
 
     return Object.freeze({
       contract: CONTRACT,
-      guarantees: Object.freeze(verifiedGuarantees),
+      declaredGuarantees: Object.freeze(verifiedGuarantees),
+      assurance: 'adapter-asserted-not-verified',
       methods: Object.freeze(admitted),
       vfsMethods: VFS_METHODS,
       fileMethods: FILE_METHODS
