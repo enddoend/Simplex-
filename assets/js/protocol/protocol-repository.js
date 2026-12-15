@@ -128,6 +128,12 @@
         if (!Object.prototype.hasOwnProperty.call(step.pending, 'packet') || step.pending.packet === undefined) {
           throw new TypeError('The pending outbox packet is required.');
         }
+        const hasReceiptIdentity = step.pending.agentMessageId !== undefined || step.pending.agentMessageHash !== undefined;
+        if (hasReceiptIdentity && (typeof step.pending.agentMessageId !== 'bigint' ||
+            step.pending.agentMessageId < 0n || step.pending.agentMessageId > 0xffffffffffffffffn ||
+            !(step.pending.agentMessageHash instanceof Uint8Array) || step.pending.agentMessageHash.length !== 32)) {
+          throw new TypeError('Outbox receipt identity must contain an unsigned 64-bit agent message ID and 32-byte SHA-256 hash.');
+        }
         if (await this.get('pending', step.pending.id) !== null) {
           throw new Error('Pending packet ID already exists; refusing to overwrite the outbox.');
         }
@@ -138,6 +144,11 @@
             id: step.pending.id,
             value: {
               packet: step.pending.packet,
+              contactId,
+              ...(step.pending.agentMessageId !== undefined ? {
+                agentMessageId: step.pending.agentMessageId,
+                agentMessageHash: new Uint8Array(step.pending.agentMessageHash)
+              } : {}),
               status: 'pending',
               createdAt: new Date().toISOString()
             }
