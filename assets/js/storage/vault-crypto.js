@@ -14,6 +14,38 @@
   const CONTEXT = 'pfcc-browser-vault:v1';
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true });
+  const SERIAL_TYPE = '__pfccVaultSerializedType';
+
+  function serializeValue(value) {
+    return JSON.stringify(value, function (_key, item) {
+      if (typeof item === 'bigint') {
+        return { [SERIAL_TYPE]: 'BigInt', value: item.toString(10) };
+      }
+      if (item instanceof Uint8Array) {
+        return { [SERIAL_TYPE]: 'Uint8Array', value: bytesToBase64Url(item) };
+      }
+      if (item instanceof ArrayBuffer) {
+        return { [SERIAL_TYPE]: 'ArrayBuffer', value: bytesToBase64Url(new Uint8Array(item)) };
+      }
+      return item;
+    });
+  }
+
+  function deserializeValue(serialized) {
+    return JSON.parse(serialized, function (_key, item) {
+      if (!item || typeof item !== 'object' || !Object.prototype.hasOwnProperty.call(item, SERIAL_TYPE)) return item;
+      if (item[SERIAL_TYPE] === 'BigInt' && typeof item.value === 'string' && /^-?\\d+$/.test(item.value)) {
+        return BigInt(item.value);
+      }
+      if (item[SERIAL_TYPE] === 'Uint8Array' && typeof item.value === 'string') {
+        return base64UrlToBytes(item.value);
+      }
+      if (item[SERIAL_TYPE] === 'ArrayBuffer' && typeof item.value === 'string') {
+        return base64UrlToBytes(item.value).buffer;
+      }
+      throw new TypeError('Unsupported or malformed typed value in vault record.');
+    });
+  }
 
   function bytesToBase64Url(bytes) {
     let binary = '';
@@ -74,7 +106,7 @@
     assertPassphrase(passphrase);
     assertCrypto(provider);
 
-    const serialized = JSON.stringify(value);
+    const serialized = serializeValue(value);
     if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
     const plaintext = encoder.encode(serialized);
     if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
@@ -130,7 +162,7 @@
     }
 
     try {
-      return JSON.parse(decoder.decode(plaintext));
+      return deserializeValue(decoder.decode(plaintext));
     } catch (error) {
       throw new Error('Vault record is not valid UTF-8 JSON.');
     }
