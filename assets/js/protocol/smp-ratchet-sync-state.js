@@ -78,6 +78,22 @@
     return Object.freeze({ previousState: state, state: next, changed: next !== state });
   }
 
+  // Mirrors SimpleXMQ's cryptoErrToSyncState mapping in Agent.Protocol.
+  function stateForCryptoError(error) {
+    switch (error) {
+      case 'DECRYPT_AES':
+      case 'DECRYPT_CB':
+      case 'RATCHET_EARLIER':
+        return STATES.ALLOWED;
+      case 'RATCHET_HEADER':
+      case 'RATCHET_SKIPPED':
+      case 'RATCHET_SYNC':
+        return STATES.REQUIRED;
+      default:
+        throw new TypeError('Unsupported SimpleX agent crypto error.');
+    }
+  }
+
   function canStart(state) {
     assertState(state);
     return state === STATES.ALLOWED || state === STATES.REQUIRED;
@@ -88,5 +104,5 @@
     return state !== STATES.REQUIRED && state !== STATES.STARTED && state !== STATES.AGREED;
   }
 
-  return Object.freeze({ STATES, transition, canStart, canSendApplicationMessage });
+  return Object.freeze({ STATES, transition, stateForCryptoError, canStart, canSendApplicationMessage });
 });
