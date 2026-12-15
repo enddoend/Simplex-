@@ -46,7 +46,7 @@ test('decodes NKEY as exactly two non-empty public-key shortStrings', () => {
   const result = codec.decode(decoded('NKEY', bytes(2, 0x10, 0x20, 1, 0x30)));
   assert.deepEqual(result.arguments.notifierPublicKey, bytes(0x10, 0x20));
   assert.deepEqual(result.arguments.recipientDhPublicKey, bytes(0x30));
-  for (const payload of [bytes(), bytes(1, 1), bytes(1, 0, 1, 1), bytes(1, 1, 0x10)]) {
+  for (const payload of [bytes(), bytes(1, 1), bytes(0, 1, 1), bytes(1, 1, 0x10)]) {
     assert.throws(() => codec.decode(decoded('NKEY', payload)));
   }
 });
