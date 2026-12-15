@@ -155,3 +155,48 @@ test('rejects malformed sender queue IDs before creating a pending request', () 
   ), /16–24 byte sender queue ID/);
   ctx.pipeline.close();
 });
+
+
+test('does not write a gated SEND when the pipeline closes while waiting for the queue lock', async () => {
+  let enterGate;
+  let releaseGate;
+  const entered = new Promise(resolve => { enterGate = resolve; });
+  const released = new Promise(resolve => { releaseGate = resolve; });
+  const queueId = new Uint8Array(16).fill(0x33);
+  const ctx = setup({
+    queueSendGate: {
+      async run(id, signed, operation) {
+        enterGate();
+        await released;
+        return operation('secured');
+      }
+    }
+  });
+  const request = ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: queueId, authorization: new Uint8Array([7]) }
+  );
+  await entered;
+  assert.equal(ctx.sent.length, 0);
+  ctx.pipeline.close('shutdown while waiting for queue lock');
+  await assert.rejects(request.promise, /shutdown while waiting/);
+  releaseGate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ctx.sent.length, 0);
+});
+
+test('does not write a gated SEND when the gate rejects before authorization', async () => {
+  const ctx = setup({
+    queueSendGate: {
+      async run() { throw new Error('queue lock unavailable'); }
+    }
+  });
+  const request = ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(0x44), authorization: new Uint8Array([8]) }
+  );
+  await assert.rejects(request.promise, /queue lock unavailable/);
+  assert.equal(ctx.sent.length, 0);
+  assert.equal(ctx.manager.pendingCount, 0);
+  ctx.pipeline.close();
+});
