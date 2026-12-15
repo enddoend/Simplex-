@@ -77,6 +77,20 @@
             agentMessage: result.agentMessage,
             chainState: { nextMessageId: chain.nextMessageId, previousHash: chain.previousHash, hashAlgorithm: chain.hashAlgorithm }
           };
+          if (input.threadContactId !== undefined || result.threadCiphertext !== undefined) {
+            if (!Number.isSafeInteger(input.threadContactId) || input.threadContactId < 1 ||
+                !(result.threadCiphertext instanceof Uint8Array) ||
+                result.threadCiphertext.byteLength < 1 || result.threadCiphertext.byteLength > 256 * 1024) {
+              throw new TypeError('Thread persistence requires a valid WordPress contact ID and authenticated E2EE ciphertext.');
+            }
+            step.threadRecord = {
+              contactId: input.threadContactId,
+              ciphertext: new Uint8Array(result.threadCiphertext),
+              createdAt: Number.isSafeInteger(result.createdAt) && result.createdAt >= 0
+                ? result.createdAt
+                : Date.now()
+            };
+          }
           if (result.agentMessage.type === 'ratchet_ready') {
             step.ereadyCompletion = eReadyValidator.validate(result.agentMessage, ratchetSyncState);
           }
