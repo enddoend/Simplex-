@@ -64,7 +64,7 @@
       if (!hasAuthorization || hasEntity) {
         throw new TypeError('SMP NEW requires authorization and must not contain a queue ID.');
       }
-      return Object.freeze({ tag, party: 'recipient', authorization: 'required', entity: 'forbidden' });
+      return Object.freeze({ tag, party: 'creator', authorization: 'required', entity: 'forbidden' });
     }
 
     if (tag === 'SEND') {
