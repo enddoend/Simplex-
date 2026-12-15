@@ -184,3 +184,39 @@ test('zeroizes temporary crypto inputs when a backend operation throws', async (
   assert.equal(backendPrivateKey.every((byte) => byte === 0), true);
   assert.equal(callerPrivateKey.every((byte) => byte === 6), true);
 });
+
+
+test('copies and zeroizes backend-owned private key output buffers', async () => {
+  let backendPair;
+  const { backend } = makeBackend({
+    async x448GenerateKeyPair() {
+      backendPair = {
+        publicKey: new Uint8Array(56).fill(1),
+        privateKey: new Uint8Array(56).fill(7)
+      };
+      return backendPair;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const pair = await crypto.x448GenerateKeyPair();
+  assert.equal(pair.privateKey.every((byte) => byte === 7), true);
+  assert.equal(pair.publicKey.every((byte) => byte === 1), true);
+  assert.equal(backendPair.privateKey.every((byte) => byte === 0), true);
+  assert.equal(backendPair.publicKey.every((byte) => byte === 0), true);
+});
+
+test('copies and zeroizes backend-owned shared secret output buffers', async () => {
+  let backendSecret;
+  const { backend } = makeBackend({
+    async x448DiffieHellman() {
+      backendSecret = new Uint8Array(56).fill(4);
+      return backendSecret;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const secret = await crypto.x448DiffieHellman(new Uint8Array(56), new Uint8Array(56));
+  assert.equal(secret.every((byte) => byte === 4), true);
+  assert.equal(backendSecret.every((byte) => byte === 0), true);
+});
