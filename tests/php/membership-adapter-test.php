@@ -6,6 +6,13 @@
  */
 define( 'ABSPATH', __DIR__ . '/' );
 
+// Minimal WordPress compatibility shim for this standalone unit test.
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $value ) {
+		return abs( (int) $value );
+	}
+}
+
 $GLOBALS['pfcc_test_customer'] = null;
 function rcp_get_customer_by_user_id( $user_id ) {
 	return $GLOBALS['pfcc_test_customer'];
