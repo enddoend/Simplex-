@@ -88,9 +88,9 @@ test('sendEncrypted accepts bounded byte packets and passes an isolated copy', a
   await wrapped.connect('wss://relay.example/smp');
   const packet = new Uint8Array([1, 2, 3]);
   assert.equal(await wrapped.sendEncrypted(packet), 3);
-  assert.notEqual(calls[0][1], packet);
+  assert.notEqual(calls[1][1], packet);
   packet[0] = 9;
-  assert.deepEqual(Array.from(calls[0][1]), [1, 2, 3]);
+  assert.deepEqual(Array.from(calls[1][1]), [1, 2, 3]);
   for (const invalid of [new Uint8Array(0), new Uint8Array(1024 * 1024 + 1), [1, 2, 3], new ArrayBuffer(3)]) {
     assert.throws(() => wrapped.sendEncrypted(invalid), /Uint8Array/);
   }
