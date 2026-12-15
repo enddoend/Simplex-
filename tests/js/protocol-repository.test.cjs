@@ -675,3 +675,68 @@ test('rejects incomplete or malformed agent receipt identity before ratchet comm
   })), /receipt identity/);
   assert.equal(await repository.get('ratchet', 'contact-receipt'), null);
 });
+
+
+test('commits authenticated thread ciphertext in the same atomic batch as inbound ratchet and ledger', async () => {
+  const store = makeStore();
+  let batchCalls = 0;
+  const originalPutMany = store.putMany;
+  store.putMany = async (batch) => { batchCalls += 1; return originalPutMany(batch); };
+  const repository = new ProtocolRepository({ store });
+  const routerId = 'ab'.repeat(24);
+  const queueId = 'cd'.repeat(16);
+  const contactId = 'simplex-contact-creator-7';
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 0 } },
+    { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+    { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([4, 5]) } },
+    { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } }
+  ]);
+  batchCalls = 0;
+  const lock = { run: async (_id, operation) => operation() };
+  const ciphertext = new Uint8Array([9, 8, 7, 6]);
+  await repository.commitInboundRatchetStep(
+    contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 1 },
+      message: { type: 'text', body: 'decrypted test fixture' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32).fill(2), hashAlgorithm: 'SHA-256' },
+      threadRecord: { contactId: 42, ciphertext, createdAt: 123456 }
+    })
+  );
+  assert.equal(batchCalls, 1);
+  const stored = await repository.get('thread', '42/' + routerId);
+  assert.equal(stored.schema, 1);
+  assert.equal(stored.contactId, 42);
+  assert.equal(stored.direction, 'inbound');
+  assert.equal(stored.ciphertext, 'CQgHBg==');
+  assert.equal(stored.deliveryState, 'received');
+  assert.equal(stored.createdAt, 123456);
+});
+
+test('rejects malformed authenticated thread ciphertext without advancing ratchet', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const routerId = 'ef'.repeat(24);
+  const queueId = '12'.repeat(16);
+  const contactId = 'simplex-contact-invalid-thread';
+  await repository.putMany([
+    { type: 'ratchet', id: contactId, value: { receiveCounter: 1 } },
+    { type: 'session', id: 'chain-' + contactId, value: { nextMessageId: 0n, previousHash: new Uint8Array(0), hashAlgorithm: 'SHA-256' } },
+    { type: 'received', id: 'msg-' + routerId, value: { messageId: routerId, queueId, ciphertext: new Uint8Array([1]) } },
+    { type: 'session', id: 'ack-' + routerId, value: { version: 1, status: 'acknowledged', messageId: routerId, queueId } }
+  ]);
+  const lock = { run: async (_id, operation) => operation() };
+  await assert.rejects(repository.commitInboundRatchetStep(
+    contactId, lock,
+    { messageRecordId: 'msg-' + routerId, ledgerRecordId: 'ack-' + routerId },
+    async () => ({
+      nextState: { receiveCounter: 2 },
+      message: { type: 'text' },
+      chainState: { nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' },
+      threadRecord: { contactId: 0, ciphertext: new Uint8Array([1]), createdAt: 123 }
+    })
+  ), /thread ciphertext record is invalid/);
+  assert.equal((await repository.get('ratchet', contactId)).receiveCounter, 1);
+  assert.equal(await repository.get('thread', '42/' + routerId), null);
+});
