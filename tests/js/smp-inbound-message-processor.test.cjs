@@ -145,9 +145,11 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
     agentMessageChain: { validateAndHash: async () => ({ nextMessageId: 1n, previousHash: new Uint8Array(32), hashAlgorithm: 'SHA-256' }) },
     eReadyValidator,
     deliveryReceiptProcessor: {
-      async process(contactId, inputReceipts, options) {
-        captured = { contactId, inputReceipts, options };
-        return { acknowledged: [4n] };
+      async prepare(contactId, inputReceipts) {
+        captured = { contactId, inputReceipts };
+        return { writes: [{ type: 'pending', id: 'out-4', value: {
+          status: 'acknowledged', receiptVerified: true
+        } }], result: { acknowledged: [4n] } };
       }
     },
     decryptAndValidate: async () => ({
@@ -157,7 +159,9 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
   await instance.process({ contactId: 'contact-receipts', messageId });
   assert.equal(captured.contactId, 'contact-receipts');
   assert.equal(captured.inputReceipts, receipts);
-  assert.deepEqual(captured.options, { lockHeld: true });
+  assert.deepEqual(captured, { contactId: 'contact-receipts', inputReceipts: receipts });
+  const step = await instance.process({ contactId: 'contact-receipts', messageId });
+  assert.equal(step.status, 'processed');
 });
 
 test('fails closed if authenticated A_RCVD is received without receipt processor', async () => {
