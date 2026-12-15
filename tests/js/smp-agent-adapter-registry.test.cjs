@@ -42,6 +42,19 @@ test('does not expose an Agent until provenance verification and contract valida
   assert.equal(value.getMetadata().sourceRevision, revision);
 });
 
+test('rejects adapter identity changes while asynchronous provenance verification is pending', async () => {
+  let release;
+  const wait = new Promise(resolve => { release = resolve; });
+  const implementation = adapter();
+  const value = registry(() => wait);
+  const pending = value.register(implementation, {});
+  implementation.sourceRevision = 'b'.repeat(40);
+  release(true);
+  await assert.rejects(pending, /identity changed during provenance verification/);
+  assert.equal(value.getState(), 'empty');
+  assert.equal(value.getAgent(), null);
+});
+
 test('fails closed when provenance verification rejects or returns a non-true value', async () => {
   const denied = registry(async () => false);
   await assert.rejects(denied.register(adapter(), {}), /provenance verification failed/);
