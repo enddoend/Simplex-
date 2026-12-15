@@ -12,22 +12,22 @@ test('records recoverable and required desynchronization separately', () => {
 });
 
 test('allows self-healing when an authenticated message decrypts before resync starts', () => {
-  assert.equal(sync.transition(S.ALLOWED, { type: 'message_decrypted' }).state, S.OK);
-  assert.equal(sync.transition(S.REQUIRED, { type: 'message_decrypted' }).state, S.OK);
+  assert.equal(sync.transition(S.ALLOWED, { type: 'message_decrypted', authenticated: true }).state, S.OK);
+  assert.equal(sync.transition(S.REQUIRED, { type: 'message_decrypted', authenticated: true }).state, S.OK);
 });
 
 test('initiator transitions from required through started to agreed', () => {
   const started = sync.transition(S.REQUIRED, { type: 'start' });
   assert.equal(started.state, S.STARTED);
   assert.equal(sync.canSendApplicationMessage(S.STARTED), false);
-  const agreed = sync.transition(started.state, { type: 'ratchet_key_received' });
+  const agreed = sync.transition(started.state, { type: 'ratchet_key_received', authenticated: true });
   assert.equal(agreed.state, S.AGREED);
   assert.equal(sync.canSendApplicationMessage(S.AGREED), false);
-  assert.equal(sync.transition(S.AGREED, { type: 'message_decrypted' }).state, S.OK);
+  assert.equal(sync.transition(S.AGREED, { type: 'message_decrypted', authenticated: true }).state, S.OK);
 });
 
 test('receiver can agree to a peer initiated ratchet key without starting locally', () => {
-  assert.equal(sync.transition(S.OK, { type: 'ratchet_key_received' }).state, S.AGREED);
+  assert.equal(sync.transition(S.OK, { type: 'ratchet_key_received', authenticated: true }).state, S.AGREED);
 });
 
 test('does not allow resync initiation from healthy, started or agreed states', () => {
@@ -115,7 +115,7 @@ test('application sending policy is explicit for every synchronization state', (
 
 test('rejects completion before agreement while resynchronization is active', () => {
   assert.throws(
-    () => sync.transition(S.STARTED, { type: 'message_decrypted' }),
+    () => sync.transition(S.STARTED, { type: 'message_decrypted', authenticated: true }),
     /cannot complete synchronization before ratchet agreement/
   );
 });
@@ -126,4 +126,23 @@ test('rejects a second local resynchronization start after initiation', () => {
     () => sync.transition(started.state, { type: 'start' }),
     /only from RSAllowed or RSRequired/
   );
+});
+
+
+test('requires an explicit own authenticated flag before accepting ratchet events', () => {
+  for (const type of ['ratchet_key_received', 'message_decrypted']) {
+    assert.throws(() => sync.transition(S.OK, { type }), /own authenticated=true data property/);
+    assert.throws(() => sync.transition(S.OK, { type, authenticated: false }), /own authenticated=true data property/);
+  }
+});
+
+test('rejects accessor-backed authentication flags without invoking them', () => {
+  let invoked = false;
+  const event = { type: 'ratchet_key_received' };
+  Object.defineProperty(event, 'authenticated', {
+    enumerable: true,
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => sync.transition(S.OK, event), /own authenticated=true data property/);
+  assert.equal(invoked, false);
 });
