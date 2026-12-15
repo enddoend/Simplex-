@@ -67,10 +67,7 @@
           const chain = await agentMessageChain.validateAndHash(result.agentMessage, chainState);
           let receiptUpdates = [];
           if (result.agentMessage.type === 'delivery_receipts') {
-            if (!deliveryReceiptProcessor || typeof deliveryReceiptProcessor.process !== 'function') {
-              throw new Error('Authenticated A_RCVD receipt processor is required; refusing to silently discard delivery receipts.');
-            }
-            if (typeof deliveryReceiptProcessor.prepare !== 'function') {
+            if (!deliveryReceiptProcessor || typeof deliveryReceiptProcessor.prepare !== 'function') {
               throw new Error('Staged delivery receipt updates are required for atomic inbound processing.');
             }
             const preparedReceipts = await deliveryReceiptProcessor.prepare(contactId, result.agentMessage.receipts);
