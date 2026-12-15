@@ -112,3 +112,56 @@ test('requires the ratchet synchronization state model', () => {
   const env = setup(() => ({ promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }));
   assert.ok(env.processor);
 });
+
+
+test('does not overwrite an authenticated delivery receipt that arrives before the SMP OK response', async () => {
+  let records;
+  const repository = {
+    async commitRatchetStep(contactId, lock, createStep) {
+      const step = await lock.run(contactId, () => createStep({ counter: 0 }));
+      records.set('simplex/pending/' + step.pending.id, {
+        packet: step.pending.packet,
+        contactId,
+        ...(step.pending.agentMessageId !== undefined ? {
+          agentMessageId: step.pending.agentMessageId,
+          agentMessageHash: step.pending.agentMessageHash
+        } : {}),
+        status: 'pending'
+      });
+      return { pendingId: step.pending.id };
+    },
+    async get(type, id) { return records.get('simplex/' + type + '/' + id) || null; },
+    async put(type, id, value) { records.set('simplex/' + type + '/' + id, value); }
+  };
+  records = new Map();
+  const lockManager = { run: async (_id, callback) => callback() };
+  const processor = Processor.create({
+    repository,
+    lockManager,
+    runtime: {
+      state: 'authenticated',
+      sendRequest: () => ({
+        promise: (async () => {
+          const entry = Array.from(records.entries()).find(([key]) => key.startsWith('simplex/pending/'));
+          records.set(entry[0], { ...entry[1], status: 'acknowledged', receiptVerified: true });
+          return { command: new TextEncoder().encode('OK') };
+        })()
+      })
+    },
+    outboxState: Outbox,
+    ratchetSyncState: RatchetSync,
+    commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
+    responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+    encodeAndEncrypt: async ({ ratchetState }) => ({
+      nextState: { counter: ratchetState.counter + 1 },
+      packet: new Uint8Array([1, 2]),
+      agentMessageId: 44n,
+      agentMessageHash: new Uint8Array(32).fill(9)
+    })
+  });
+  const result = await processor.sendText('contact_1', 'hello');
+  assert.equal(result.status, 'acknowledged');
+  const entry = Array.from(records.entries()).find(([key]) => key.startsWith('simplex/pending/'));
+  assert.equal(entry[1].status, 'acknowledged');
+  assert.equal(entry[1].receiptVerified, true);
+});
