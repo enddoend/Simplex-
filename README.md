@@ -398,3 +398,8 @@ This is a state/policy validator only. It does not generate or retain private ke
 ### PQDR header validation hardening (0.58.18)
 
 The KEM transition validator now independently validates the complete decoded header metadata before any transition: maximum E2E version is an unsigned 16-bit value, the DH public-key field is a bounded non-empty byte string, and both message counters are unsigned 32-bit values. This duplicates critical boundary checks intentionally so the state machine cannot be called with a partial or forged object that bypassed the wire codec. It remains a validation/policy layer, not an implementation of X448, SNTRUP761 or the Double Ratchet.
+
+
+## Restrict Content Pro access gate tests
+
+The RCP adapter in `includes/class-pfcc-membership.php` grants access only when the current WordPress user has an active RCP membership whose object type is `membership` and whose object ID exactly matches the Creator's configured membership level. Unexpected API shapes, missing methods, thrown exceptions, inactive memberships and mismatched users or levels all fail closed. The standalone regression suite is `tests/php/membership-adapter-test.php` and is included in the PHP 8.1–8.3 CI matrix. This test suite verifies the adapter contract with controlled API doubles; it does not replace an integration test against the actual RCP version installed on the target WordPress site.
