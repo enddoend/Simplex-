@@ -288,7 +288,12 @@
 						thread.replaceChildren(element('p', 'pfcc-muted', 'No messages are stored locally for this contact yet.'));
 						return;
 					}
-					await window.PFCCThreadView.render(thread, records, null);
+					// Render off-DOM: a slower decrypt/render from an older selection must
+					// never overwrite the conversation selected more recently.
+					const stagedThread = element('div', 'pfcc-thread-staging');
+					await window.PFCCThreadView.render(stagedThread, records, null);
+					if (sequence !== openSequence) return;
+					thread.replaceChildren(...Array.from(stagedThread.childNodes));
 				} catch (error) {
 					if (sequence !== openSequence) return;
 					button.disabled = false;
