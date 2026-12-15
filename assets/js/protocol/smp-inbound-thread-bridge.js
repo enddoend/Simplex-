@@ -52,17 +52,26 @@
         }
         if (seen.has(envelope.messageId)) throw new TypeError('Inbound batch contains duplicate message IDs.');
         seen.add(envelope.messageId);
+        const messageId = envelope.messageId;
         const ciphertext = copyCiphertext(envelope.ciphertext);
+        // Pass a detached snapshot to the verifier. Never expose the caller's
+        // mutable envelope object to protocol code: mutation must not change the
+        // identifier or bytes against which the verifier result is checked.
+        const verifierEnvelope = Object.freeze({
+          messageId,
+          ciphertext: ciphertext.slice(),
+          transport: typeof envelope.transport === 'string' ? envelope.transport : undefined
+        });
 
         const verified = await verifyInbound(Object.freeze({
           contactId,
-          messageId: envelope.messageId,
+          messageId,
           ciphertext: ciphertext.slice(),
-          envelope
+          envelope: verifierEnvelope
         }));
         if (!verified || verified.authenticated !== true ||
             verified.contactId !== contactId ||
-            verified.messageId !== envelope.messageId) {
+            verified.messageId !== messageId) {
           throw new Error('SimpleX inbound authentication or contact/message binding failed; batch was not stored.');
         }
         const verifiedCiphertext = copyCiphertext(verified.ciphertext);
