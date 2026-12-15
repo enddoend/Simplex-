@@ -75,6 +75,10 @@ WordPress cookie authentication and the REST nonce remain required. Contact muta
 - Live transport delivery, delivery receipt verification and reconnect logic. A durable local pending/outbox record and cross-tab ratchet lock primitive exist, but they are not yet driven by a live agent.
 - Full WordPress/RCP integration tests, real-browser interoperability tests, independent security review and production release validation.
 
+## Encrypted conversation batch storage
+
+The local encrypted thread store now supports `appendMany(contactId, messages)` for bounded batches of up to 100 ciphertext records. It validates every record before writing, rejects duplicate IDs within a batch, deduplicates records already present in that contact's thread, enforces the 500-record retention ceiling, and commits all new records through the vault session's atomic `putMany()` operation while holding the per-contact exclusive lock. If atomic batch writes are unavailable, the operation fails closed. This is a storage primitive for future inbound/outbound batching; it does not connect the SimpleX inbound processor to the visible thread and does not add live message delivery or decryption.
+
 ## Vault panel lifecycle (0.21.0)
 
 The dashboard now locks its local vault panel after five minutes without pointer/keyboard/touch activity, immediately when the page becomes hidden, and on page navigation/close. A regression test also verifies that a vault unlock attempted while the document is already hidden is immediately rejected and cannot leave an untimed unlocked panel. A same-account lock broadcast through `BroadcastChannel` also closes the panel in other tabs; account IDs are part of the channel namespace so unrelated WordPress users do not trigger each other's panel locks. The lifecycle controller removes the trusted-browser panel and clears visible passphrase fields when it locks, and the user must re-enter the local vault passphrase to unlock the panel again. If BroadcastChannel is unavailable, the local tab still locks on idle/visibility/pagehide, but other tabs cannot be notified.
