@@ -59,10 +59,20 @@
         }
         next = STATES.STARTED;
         break;
-      case 'ratchet_key_received':
+      case 'ratchet_key_received': {
         requireAuthenticatedEvent(event);
-        next = STATES.AGREED;
+        const answeredDescriptor = Object.getOwnPropertyDescriptor(event, 'answeredKeyHashPresent');
+        if (answeredDescriptor && (!Object.prototype.hasOwnProperty.call(answeredDescriptor, 'value') ||
+            typeof answeredDescriptor.value !== 'boolean')) {
+          throw new TypeError('Ratchet key answered-hash indicator must be an own boolean data property.');
+        }
+        // Mirrors SimpleX Agent: an answered key received after RSAgreed is a
+        // synchronization conflict and must return the connection to RSRequired.
+        next = state === STATES.AGREED && answeredDescriptor && answeredDescriptor.value === true
+          ? STATES.REQUIRED
+          : STATES.AGREED;
         break;
+      }
       case 'message_decrypted':
         requireAuthenticatedEvent(event);
         if (state === STATES.OK || state === STATES.ALLOWED || state === STATES.REQUIRED || state === STATES.AGREED) {
