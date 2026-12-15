@@ -19,6 +19,14 @@
     if (!VALUES.includes(state)) throw new TypeError('Unknown SimpleX ratchet synchronization state.');
   }
 
+  function requireAuthenticatedEvent(event) {
+    const descriptor = Object.getOwnPropertyDescriptor(event, 'authenticated');
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+        descriptor.value !== true) {
+      throw new TypeError('Ratchet synchronization event must carry an own authenticated=true data property.');
+    }
+  }
+
   function transition(state, event) {
     assertState(state);
     if (!event || typeof event !== 'object' || Array.isArray(event)) {
@@ -52,10 +60,12 @@
         next = STATES.STARTED;
         break;
       case 'ratchet_key_received':
+        requireAuthenticatedEvent(event);
         if (state === STATES.AGREED) next = state;
         else next = STATES.AGREED;
         break;
       case 'message_decrypted':
+        requireAuthenticatedEvent(event);
         if (state === STATES.OK || state === STATES.ALLOWED || state === STATES.REQUIRED || state === STATES.AGREED) {
           next = STATES.OK;
         } else {
