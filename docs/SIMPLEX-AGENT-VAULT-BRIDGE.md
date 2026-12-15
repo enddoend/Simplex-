@@ -71,3 +71,14 @@ This is a concrete JS adapter integration with the existing encrypted
 VaultStore API. It does not solve the official SimpleX Agent's SQLite or
 synchronous storage requirements, and it is not evidence that an Agent binary
 is integrated.
+
+
+## Dependency capability snapshot
+
+At bridge construction, the validated storage methods, cross-tab lock
+provider, and selected shutdown callback are captured. Reassigning properties
+on the caller's original options object or replacing methods on the original
+session adapter cannot silently swap the bridge's storage, synchronization,
+or key-session shutdown implementation after validation. This is capability
+stability, not a substitute for trusting the supplied VaultStore and lock
+provider implementations.

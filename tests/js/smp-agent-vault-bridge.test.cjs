@@ -79,8 +79,17 @@ test('rejects accessor-backed and unsupported record values', async () => {
 });
 
 test('requires atomic putMany support for multi-record protocol writes', async () => {
-  const { bridge, store } = fixture();
-  delete store.putMany;
+  const store = {
+    async get() { return null; },
+    async put() {},
+    async list() { return []; },
+    async delete() {},
+    async close() {}
+  };
+  const bridge = bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) { return operation(); }
+  });
   await assert.rejects(bridge.putMany('ratchet', [{ key: 'one', value: { counter: 1 } }]), /Atomic Agent batch storage/);
 });
 
@@ -115,17 +124,27 @@ test('rejects extra Agent batch fields and non-plain records', async () => {
 });
 
 test('ignores accessor-backed IDs returned by a compromised list adapter', async () => {
-  const { bridge, store } = fixture();
-  store.list = async () => {
-    let invoked = false;
-    const row = {};
-    Object.defineProperty(row, 'id', {
-      enumerable: true,
-      get() { invoked = true; throw new Error('getter executed'); }
-    });
-    assert.equal(invoked, false);
-    return [row, { id: 'simplex/agent/queue/safe-key' }];
+  const store = {
+    async get() { return null; },
+    async put() {},
+    async putMany() {},
+    async list() {
+      let invoked = false;
+      const row = {};
+      Object.defineProperty(row, 'id', {
+        enumerable: true,
+        get() { invoked = true; throw new Error('getter executed'); }
+      });
+      assert.equal(invoked, false);
+      return [row, { id: 'simplex/agent/queue/safe-key' }];
+    },
+    async delete() {},
+    async close() {}
   };
+  const bridge = bridgeApi.create({
+    sessionStore: store,
+    async withLock(name, operation) { return operation(); }
+  });
   assert.deepEqual(await bridge.list('queue'), ['safe-key']);
 });
 
@@ -264,4 +283,39 @@ test('rejects bridge sessions without an explicit shutdown path', () => {
     sessionStore: store,
     async withLock(name, operation) { return operation(); }
   }), /closeable unlocked encrypted IndexedDB vault session/);
+});
+
+
+test('snapshots lock, storage and shutdown capabilities against caller mutation', async () => {
+  const records = new Map();
+  const sessionStore = {
+    async get(id) { return records.has(id) ? records.get(id) : null; },
+    async put(id, value) { records.set(id, value); },
+    async putMany(rows) { rows.forEach((row) => records.set(row.id, row.value)); },
+    async list() { return Array.from(records.keys()).map((id) => ({ id })); },
+    async delete(id) { records.delete(id); },
+    async close() { closed += 1; }
+  };
+  let lockCalls = 0;
+  let closed = 0;
+  const options = {
+    sessionStore,
+    async withLock(name, operation) {
+      lockCalls += 1;
+      return operation();
+    },
+    async closeSession() { closed += 10; }
+  };
+  const bridge = bridgeApi.create(options);
+
+  options.withLock = async () => { throw new Error('mutated lock must not run'); };
+  options.closeSession = async () => { throw new Error('mutated shutdown must not run'); };
+  sessionStore.get = async () => { throw new Error('mutated store method must not run'); };
+  sessionStore.close = async () => { throw new Error('mutated store close must not run'); };
+
+  await bridge.put('agent', 'stable', { value: 7 });
+  assert.equal((await bridge.get('agent', 'stable')).value, 7);
+  assert.equal(lockCalls, 2);
+  assert.equal(await bridge.close(), true);
+  assert.equal(closed, 10);
 });
