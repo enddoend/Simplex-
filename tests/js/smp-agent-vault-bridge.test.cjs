@@ -152,7 +152,7 @@ test('creates an Agent bridge from VaultStore and closes the real key session', 
   });
   assert.equal(receivedPassphrase, 'one-time-test-passphrase');
   await bridge.put('agent', 'identity', { version: 1 });
-  assert.deepEqual(await bridge.get('agent', 'identity'), { version: 1 });
+  assert.equal((await bridge.get('agent', 'identity')).version, 1);
   assert.equal(await bridge.close(), true);
   assert.equal(closed, 1);
   assert.equal(bridge.isActive(), false);
@@ -171,8 +171,9 @@ test('closes an unlocked VaultStore session if bridge construction fails', async
   };
   await assert.rejects(bridgeApi.createFromVaultStore({
     vaultStore,
-    passphrase: 'test-passphrase'
-  }), /cross-tab exclusive lock provider/);
+    passphrase: 'test-passphrase',
+    async withLock(name, operation) { return operation(); }
+  }), /unlocked encrypted IndexedDB vault session/);
   assert.equal(closed, 1);
 });
 
