@@ -35,6 +35,18 @@
   async function validateAndHash(message, expected, cryptoProvider) {
     const accepted = validate(message, expected);
     const serialized = bytesOf(message.serializedMessage, 'Serialized agent message');
+    if (serialized.length < 11 || serialized[0] !== 0x4d) {
+      throw new TypeError('Serialized agent message must contain the complete M envelope.');
+    }
+    let serializedId = 0n;
+    for (let i = 1; i <= 8; i += 1) serializedId = (serializedId << 8n) | BigInt(serialized[i]);
+    const hashLength = serialized[9];
+    if (serializedId !== message.messageId || hashLength !== message.previousHash.length || serialized.length < 10 + hashLength) {
+      throw new Error('Serialized agent message does not match its parsed header.');
+    }
+    if (!equalBytes(serialized.slice(10, 10 + hashLength), bytesOf(message.previousHash, 'Received previous-message hash'))) {
+      throw new Error('Serialized agent message previous hash does not match its parsed header.');
+    }
     const currentHash = await hashSerializedMessage(serialized, cryptoProvider);
     return Object.freeze({
       ...accepted,
@@ -52,6 +64,12 @@
     }
     const receivedHash = bytesOf(message.previousHash, 'Received previous-message hash');
     const expectedHash = bytesOf(expected.previousHash, 'Expected previous-message hash');
+    if (expectedHash.length !== 0 && expectedHash.length !== 32) {
+      throw new RangeError('Expected previous-message hash must be empty for the first message or 32 bytes for SHA-256.');
+    }
+    if (receivedHash.length !== 0 && receivedHash.length !== 32) {
+      throw new RangeError('Received previous-message hash must be empty or a 32-byte SHA-256 digest.');
+    }
     if (message.messageId !== expected.nextMessageId) {
       throw new Error('Agent message sequence mismatch; refusing to advance the chain.');
     }
