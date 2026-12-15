@@ -650,3 +650,28 @@ test('rejects inbound EREADY commit if pending expected ID does not match comple
   assert.equal((await repository.get('session', 'ratchet-sync-' + contactId)).ratchetSyncPending, true);
   assert.equal((await repository.get('received', 'msg-' + routerId)).status, undefined);
 });
+
+
+test('persists agent receipt identity with the contact-scoped encrypted outbox record', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  const hash = new Uint8Array(32).fill(0x6a);
+  await repository.commitRatchetStep('contact-receipt', lockManager, async () => ({
+    nextState: { sendCounter: 1 },
+    pending: { id: 'out-receipt-1', packet: new Uint8Array([9, 8]), agentMessageId: 77n, agentMessageHash: hash }
+  }));
+  const stored = await repository.get('pending', 'out-receipt-1');
+  assert.equal(stored.contactId, 'contact-receipt');
+  assert.equal(stored.agentMessageId, 77n);
+  assert.deepEqual(stored.agentMessageHash, hash);
+  assert.notEqual(stored.agentMessageHash, hash);
+});
+
+test('rejects incomplete or malformed agent receipt identity before ratchet commit', async () => {
+  const repository = new ProtocolRepository({ store: makeStore() });
+  const lockManager = { async run(_id, operation) { return operation(); } };
+  await assert.rejects(repository.commitRatchetStep('contact-receipt', lockManager, async () => ({
+    nextState: {}, pending: { id: 'out-receipt-2', packet: new Uint8Array([1]), agentMessageId: 77n }
+  })), /receipt identity/);
+  assert.equal(await repository.get('ratchet', 'contact-receipt'), null);
+});
