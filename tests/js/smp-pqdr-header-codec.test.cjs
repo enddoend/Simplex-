@@ -81,6 +81,31 @@ test('rejects raw or malformed X448 keys instead of accepting non-X.509 bytes', 
   assert.throws(() => codec.encode({ maxVersion: 3, dhPublicKey: malformed, kem: codec.KEM.NONE, prevMsgCount: 0, msgCount: 0 }), /68-byte X448 X.509/);
 });
 
+
+test('matches the documented SimpleX no-KEM wire layout independently of the parser', () => {
+  const expected = new Uint8Array(80);
+  expected.set([0x00, 0x03, 0x44], 0);
+  expected.set(dh, 3);
+  expected[71] = 0x30;
+  expected.set([0x00, 0x00, 0x00, 0x02], 72);
+  expected.set([0x01, 0x02, 0x03, 0x04], 76);
+  const encoded = codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.NONE,
+    prevMsgCount: 2, msgCount: 0x01020304
+  });
+  assert.deepEqual(encoded, expected);
+  assert.equal(codec.parse(expected).msgCount, 0x01020304);
+});
+
+test('matches the documented proposed-KEM marker and Word16 key length', () => {
+  const encoded = codec.encode({
+    maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.PROPOSED,
+    kemEncapsulationKey: kemKey, prevMsgCount: 0, msgCount: 1
+  });
+  assert.deepEqual([...encoded.slice(71, 75)], [0x31, 0x50, 0x04, 0x86]);
+  assert.deepEqual([...encoded.slice(-8)], [0, 0, 0, 0, 0, 0, 0, 1]);
+});
+
 test('rejects counter overflow and invalid fixed block modes', () => {
   assert.throws(() => codec.encode({
     maxVersion: 3, dhPublicKey: dh, kem: codec.KEM.NONE,
