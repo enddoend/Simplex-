@@ -134,3 +134,9 @@ test('accepts the maximum-size valid accepted-KEM plaintext header', () => {
   assert.equal(encoded.length, codec.MAX_PLAINTEXT_HEADER_BYTES);
   assert.equal(codec.parse(encoded).kem, codec.KEM.ACCEPTED);
 });
+
+test('rejects oversized padded headers before making a defensive copy', () => {
+  const oversized = new Uint8Array(codec.PADDED_HEADER_BYTES.pq + 1);
+  Object.defineProperty(oversized, 'slice', { value() { throw new Error('unexpected defensive copy'); } });
+  assert.throws(() => codec.parsePadded(oversized, 'pq'), /exactly 2310 bytes/);
+});
