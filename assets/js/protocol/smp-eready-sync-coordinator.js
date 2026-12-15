@@ -21,6 +21,13 @@
       throw new TypeError('The SimpleX EREADY validator is required.');
     }
 
+    async function begin(contactId, createSyncState) {
+      if (typeof contactId !== 'string' || !contactId.length || contactId.length > 128) {
+        throw new TypeError('A valid local contact ID is required.');
+      }
+      return repository.beginAgentRatchetResync(contactId, lockManager, createSyncState);
+    }
+
     async function process(contactId, parsedMessage) {
       if (typeof contactId !== 'string' || !contactId.length || contactId.length > 128) {
         throw new TypeError('A valid local contact ID is required.');
@@ -28,7 +35,7 @@
       return repository.completeAgentRatchetResync(contactId, lockManager, parsedMessage, validator);
     }
 
-    return Object.freeze({ process });
+    return Object.freeze({ begin, process });
   }
 
   return Object.freeze({ create });
