@@ -1,6 +1,10 @@
 name: SimpleX WASM toolchain smoke test
 
 on:
+  push:
+    paths:
+      - 'wasm-spike/**'
+      - '.github/workflows/wasm-smoke.yml'
   workflow_dispatch:
 
 permissions:
