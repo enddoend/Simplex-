@@ -191,7 +191,7 @@
           if (decodedCommand.tag === 'SEND') {
             containsSend = true;
             const currentQueueId = ownData(transmission, 'entityId');
-            const authorization = ownData(transmission, 'authorization');
+            const authorization = ownData(transmission, 'authorization', new Uint8Array(0));
             if (!(currentQueueId instanceof Uint8Array) ||
                 !(authorization instanceof Uint8Array)) {
               throw new TypeError('SMP SEND requires queue ID and authorization byte arrays.');
