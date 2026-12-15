@@ -188,3 +188,58 @@ test('rejects malformed answered-key hash indicators without reading accessors',
   assert.throws(() => sync.transition(S.AGREED, event), /own boolean data property/);
   assert.equal(invoked, false);
 });
+
+
+test('keeps RSStarted when an answered ratchet hash does not match pending local keys', () => {
+  const result = sync.transition(S.STARTED, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true,
+    answeredKeyHashMatched: false
+  });
+  assert.equal(result.state, S.STARTED);
+  assert.equal(sync.canSendApplicationMessage(result.state), false);
+});
+
+test('agrees from RSStarted only when the answered ratchet hash matches pending local keys', () => {
+  const result = sync.transition(S.STARTED, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true,
+    answeredKeyHashMatched: true
+  });
+  assert.equal(result.state, S.AGREED);
+  assert.equal(sync.canSendApplicationMessage(result.state), false);
+});
+
+test('requires a trusted answered-hash match result for answered keys during RSStarted', () => {
+  assert.throws(() => sync.transition(S.STARTED, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true
+  }), /requires a trusted match result/);
+});
+
+test('does not treat an answered hash outside RSStarted or RSAgreed as agreement', () => {
+  const result = sync.transition(S.OK, {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true
+  });
+  assert.equal(result.state, S.OK);
+});
+
+test('rejects accessor-backed answered-hash match results without invoking them', () => {
+  let invoked = false;
+  const event = {
+    type: 'ratchet_key_received',
+    authenticated: true,
+    answeredKeyHashPresent: true
+  };
+  Object.defineProperty(event, 'answeredKeyHashMatched', {
+    enumerable: true,
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => sync.transition(S.STARTED, event), /own boolean data property/);
+  assert.equal(invoked, false);
+});
