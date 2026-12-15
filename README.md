@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.37.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.38.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -205,3 +205,10 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 If the ACK send fails or its outcome is ambiguous, the durable `ack_pending` record remains and a later retry resends the idempotent ACK without inserting a second message. Already acknowledged duplicates are ignored. Reuse of a message ID with different ciphertext is rejected. The helper does not decrypt the message, parse SMP response framing, validate the SMP ACK response, or itself provide a transport. The injected `sendAck` callback must resolve only when the matching SMP ACK operation has been validated according to the protocol—not merely when bytes are written to a socket.
 
 The helper is registered as a WordPress script dependency but is not yet connected to a live SMP session. Tests cover persistence-before-ACK ordering, retry after ambiguous failure, duplicate suppression, conflicting duplicate rejection and validation. These tests do not prove live relay interoperability or end-to-end encryption.
+
+
+## Inbound SMP notification handling (0.38.0)
+
+`assets/js/protocol/smp-inbound-notification-handler.js` adds a fail-closed dispatch layer between the router response parser and the durable inbound delivery ledger. It ignores correlated responses, delegates other notifications to a caller, and routes `MSG` notifications through an injected protocol-version-specific payload decoder before persistence and ACK processing. It refuses decoder output unless both the message ID and ciphertext are binary byte arrays. The layer deliberately does not guess the SMP `MSG` wire grammar: the exact decoder still has to be implemented and verified against the negotiated SimpleX protocol version and official test vectors.
+
+The WordPress script dependency graph now registers and enqueues both inbound components in order. Tests cover message routing, notification delegation, correlated response filtering, malformed frames, decoder failures and vault/ledger errors. The inbound components remain building blocks; no live SMP socket or production message flow is connected yet.
