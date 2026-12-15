@@ -30,6 +30,11 @@
     async function process(message) {
       if (!message || typeof message !== 'object') throw new TypeError('An inbound SMP message is required.');
       const key = messageKey(message.messageId);
+      if (!(message.queueId instanceof Uint8Array) || message.queueId.byteLength < 16 || message.queueId.byteLength > 24) {
+        throw new TypeError('SMP recipient queue ID must contain 16 to 24 bytes.');
+      }
+      const queueId = new Uint8Array(message.queueId);
+      const queueKey = Array.from(queueId, (byte) => byte.toString(16).padStart(2, '0')).join('');
       if (!(message.ciphertext instanceof Uint8Array) || message.ciphertext.byteLength < 1) {
         throw new TypeError('Only a non-empty encrypted SMP message body can be persisted.');
       }
@@ -47,6 +52,7 @@
           storedMessage = {
             version: 1,
             messageId: key,
+            queueId: queueKey,
             ciphertext: new Uint8Array(message.ciphertext),
             receivedAt: timestamp
           };
@@ -62,6 +68,9 @@
           if (!(storedMessage.ciphertext instanceof Uint8Array)) {
             throw new Error('Stored inbound ciphertext is invalid; refusing to acknowledge.');
           }
+          if (storedMessage.queueId !== queueKey) {
+            throw new Error('Duplicate SMP message ID belongs to a different queue; refusing to acknowledge.');
+          }
           if (storedMessage.ciphertext.byteLength !== message.ciphertext.byteLength ||
               storedMessage.ciphertext.some((byte, index) => byte !== message.ciphertext[index])) {
             throw new Error('Duplicate SMP message ID has different ciphertext; refusing to acknowledge.');
@@ -74,7 +83,7 @@
 
         // ACK is idempotent. If the network result is ambiguous or the following
         // local write fails, the durable ack_pending state permits safe ACK retry.
-        await sendAck(new Uint8Array(message.messageId));
+        await sendAck(queueId, new Uint8Array(message.messageId));
         await repository.put('session', ledgerRecordId, {
           version: 1,
           status: 'acknowledged',
