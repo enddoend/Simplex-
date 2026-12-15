@@ -423,3 +423,8 @@ The browser UI layer now includes `assets/js/ui/thread-view.js`. It accepts boun
 ## Vault session lifecycle binding
 
 The dashboard now opens a dedicated `unlockProtocolStore()` session after the passphrase check succeeds. The in-memory non-extractable key session is retained only while the vault is unlocked in the current tab. Manual lock, inactivity timeout, page hiding, navigation, or a matching lock broadcast from another tab clears the UI's session reference and closes the session (including its IndexedDB owner connection). Unlocking again reopens the database and creates a fresh key session. This wires the existing lifecycle controller to the encrypted protocol-store boundary; it does not create a SimpleX identity, decrypt chat messages, or enable relay transport.
+
+
+## Membership-gated local conversation panel
+
+The unlocked dashboard now queries the existing contacts endpoint and lists only contacts with approved status and the server-provided can_access_chat === true flag. It creates a local encrypted-thread repository over the active vault session and uses the Web Locks-backed per-contact exclusive lock. Selecting a contact reads only that contact's bounded local ciphertext thread. Empty threads show an explicit empty state; non-empty threads are passed to the fail-closed thread renderer, which refuses to expose content until a compatible SimpleX decryptor is injected. Locking the vault removes the panel and closes the backing session. This UI does not send messages, establish SimpleX connections, or treat client-side contact filtering as an authorization boundary; WordPress remains responsible for server-side access checks.
