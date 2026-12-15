@@ -93,7 +93,7 @@
       }
     }
     if (!Object.values(HEADER_KEM).includes(header.kem)) throw new TypeError('Unsupported incoming PQDR KEM header state.');
-    if (authenticatedHeader.kem === HEADER_KEM.PROPOSED) {
+    if (header.kem === HEADER_KEM.PROPOSED) {
       if (!(header.kemEncapsulationKey instanceof Uint8Array) || header.kemEncapsulationKey.length !== 1158 || header.kemCiphertext != null) {
         throw new TypeError('Proposed PQDR header must contain only a valid SNTRUP761 encapsulation key.');
       }
@@ -141,7 +141,7 @@
 
     if (!state.pqEnabled) fail('peer supplied PQ KEM parameters while local PQ policy is disabled.');
 
-    if (header.kem === HEADER_KEM.PROPOSED) {
+    if (authenticatedHeader.kem === HEADER_KEM.PROPOSED) {
       return Object.freeze({
         state: createState({
           mode: MODE.AWAITING_PEER,
@@ -168,7 +168,7 @@
       }),
       action: 'decapsulate_then_advance_hybrid_ratchet',
       ciphertext: new Uint8Array(authenticatedHeader.kemCiphertext),
-      peerEncapsulationKey: new Uint8Array(header.kemEncapsulationKey),
+      peerEncapsulationKey: new Uint8Array(authenticatedHeader.kemEncapsulationKey),
       requiresKEM: true
     });
   }
