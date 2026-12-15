@@ -39,6 +39,7 @@ jobs:
             test -s /tmp/simplex-agent-ffi.js
           '
 
-      - name: Validate WebAssembly modules and generated JavaScript FFI
+      - name: Validate WebAssembly module exports and JSFFI metadata
         run: |
-          node -e "const fs=require('node:fs'); for (const p of ['/tmp/simplex-wasm-smoke.wasm','/tmp/simplex-agent-ffi.wasm']) { const b=fs.readFileSync(p); if (b.length < 8 || b.subarray(0,4).toString('hex') !== '0061736d') process.exit(1); console.log('WASM module valid header:', p, 'bytes:', b.length); } const js=fs.readFileSync('/tmp/simplex-agent-ffi.js','utf8'); if (!js.includes('simplex_smoke_add')) process.exit(1); console.log('Generated JSFFI loader exports expected Haskell function');"
+          node wasm-spike/validate.cjs /tmp/simplex-agent-ffi.wasm /tmp/simplex-agent-ffi.js
+          node --check /tmp/simplex-agent-ffi.js
