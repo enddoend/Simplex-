@@ -23,6 +23,17 @@
     if (!Number.isSafeInteger(message.createdAt) || message.createdAt < 0) throw new TypeError('Message timestamp is invalid.');
     if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(message.deliveryState)) throw new TypeError('Delivery state is invalid.');
   }
+  function snapshotMessage(message) {
+    validateMessage(message);
+    return Object.freeze({
+      messageId: message.messageId,
+      direction: message.direction,
+      ciphertext: new Uint8Array(message.ciphertext),
+      createdAt: message.createdAt,
+      deliveryState: message.deliveryState
+    });
+  }
+
   function recordId(contactId, messageId) {
     return 'simplex/thread/' + contactId + '/' + messageId;
   }
@@ -55,19 +66,19 @@
 
     async append(contactId, message) {
       validateContactId(contactId);
-      validateMessage(message);
-      const id = recordId(contactId, message.messageId);
+      const snapshot = snapshotMessage(message);
+      const id = recordId(contactId, snapshot.messageId);
       return this.withLock('chat-contact-' + contactId, async () => {
         const existing = await this.store.get(id);
         if (existing) return { duplicate: true, id };
         const encoded = {
           schema: 1,
           contactId,
-          messageId: message.messageId,
-          direction: message.direction,
-          ciphertext: toBase64(message.ciphertext),
-          createdAt: message.createdAt,
-          deliveryState: message.deliveryState
+          messageId: snapshot.messageId,
+          direction: snapshot.direction,
+          ciphertext: toBase64(snapshot.ciphertext),
+          createdAt: snapshot.createdAt,
+          deliveryState: snapshot.deliveryState
         };
         const rows = (await this.store.list()).filter((row) => row.id.startsWith('simplex/thread/' + contactId + '/'));
         if (rows.length >= MAX_MESSAGES) throw new Error('This local thread reached its retention limit. Archive or remove older messages before adding more.');
@@ -84,9 +95,9 @@
       if (typeof this.store.putMany !== 'function') {
         throw new Error('Atomic encrypted vault batch writes are required for multi-message append.');
       }
-      messages.forEach(validateMessage);
+      const snapshots = messages.map(snapshotMessage);
       const seen = new Set();
-      messages.forEach((message) => {
+      snapshots.forEach((message) => {
         if (seen.has(message.messageId)) throw new TypeError('Message batch contains duplicate IDs.');
         seen.add(message.messageId);
       });
@@ -94,7 +105,7 @@
         const prefix = 'simplex/thread/' + contactId + '/';
         const rows = (await this.store.list()).filter((row) => row.id.startsWith(prefix));
         const existingIds = new Set(rows.map((row) => row.id.slice(prefix.length)));
-        const additions = messages.filter((message) => !existingIds.has(message.messageId));
+        const additions = snapshots.filter((message) => !existingIds.has(message.messageId));
         if (rows.length + additions.length > MAX_MESSAGES) {
           throw new Error('This local thread reached its retention limit. Archive or remove older messages before adding more.');
         }
