@@ -572,6 +572,10 @@
 				confirmation.value = '';
 				showUnlocked();
 			} catch (error) {
+				if (protocolSession) {
+					closeProtocolSession();
+					if (lifecycle && !lifecycle.isLocked()) lifecycle.lock('manual');
+				}
 				status.textContent = error.message || 'The local vault could not be unlocked.';
 			} finally {
 				submit.disabled = false;
