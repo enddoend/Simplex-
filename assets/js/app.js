@@ -252,16 +252,26 @@
 					if (matches) visible += 1;
 				});
 				count.textContent = query ? visible + ' of ' + contacts.length + ' contacts' : contacts.length + (contacts.length === 1 ? ' approved contact' : ' approved contacts');
+				noMatches.hidden = visible !== 0;
 			}
+			const noMatches = element('p', 'pfcc-conversation-empty', 'No contacts match your search.');
+			noMatches.hidden = true;
+			selector.after(noMatches);
+			let openSequence = 0;
 			search.addEventListener('input', filterContacts);
 			async function openContact(contact, button) {
-				selector.querySelectorAll('button').forEach((item) => { item.disabled = false; });
+				const sequence = ++openSequence;
+				selector.querySelectorAll('button').forEach((item) => {
+					item.disabled = false;
+					item.setAttribute('aria-pressed', item === button ? 'true' : 'false');
+				});
 				button.disabled = true;
 				thread.replaceChildren(element('p', 'pfcc-muted', 'Rechecking membership access…'));
 				try {
 					// Membership may expire after the initial contact list was rendered.
 					// Re-fetch the server-authoritative gate immediately before local history access.
 					const latest = await api('contacts');
+					if (sequence !== openSequence) return;
 					const current = Array.isArray(latest.items)
 						? latest.items.find((item) => item && Number(item.id) === Number(contact.id))
 						: null;
@@ -273,12 +283,14 @@
 					}
 					thread.replaceChildren(element('p', 'pfcc-muted', 'Loading encrypted local thread…'));
 					const records = await threadStore.list(Number(current.id), 100);
+					if (sequence !== openSequence) return;
 					if (!records.length) {
 						thread.replaceChildren(element('p', 'pfcc-muted', 'No messages are stored locally for this contact yet.'));
 						return;
 					}
 					await window.PFCCThreadView.render(thread, records, null);
 				} catch (error) {
+					if (sequence !== openSequence) return;
 					button.disabled = false;
 					thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', error.message || 'The encrypted thread could not be opened.'));
 				}
@@ -290,6 +302,7 @@
 						: (contact.display_name || 'Creator'));
 				button.type = 'button';
 				button.dataset.searchLabel = button.textContent.toLocaleLowerCase();
+				button.setAttribute('aria-pressed', 'false');
 				button.addEventListener('click', () => openContact(contact, button));
 				selector.append(button);
 			});
