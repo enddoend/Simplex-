@@ -49,13 +49,13 @@ function validateCommand(record) {
   if (tag === 'SUB' || tag === 'GET' || tag === 'NEW') {
     if (args.length !== 0) throw new Error(tag + ' does not accept command arguments here');
   } else if (tag === 'ACK') {
-    if (args.length !== 1 + 24 || args[0] !== 32 || args[1] !== 24) throw new Error('ACK requires one complete length-prefixed 24-byte message ID');
+    if (args.length !== 25 || args[0] !== 24) throw new Error('ACK requires one complete length-prefixed 24-byte message ID');
   } else if (tag === 'SEND') {
     if (args.length < 4 || args[0] !== 32 || (args[1] !== 84 && args[1] !== 70) || args[2] !== 32 || args.length <= 3) {
       throw new Error('SEND requires a valid notification flag and non-empty encrypted body');
     }
   } else if (tag === 'KEY' || tag === 'SKEY') {
-    if (args.length < 2 || args[0] !== 32) throw new Error(tag + ' requires one public-key shortString');
+    if (args.length < 2) throw new Error(tag + ' requires one public-key shortString');
     const length = args[1];
     if (length < 1 || args.length !== 1 + length) throw new Error(tag + ' public-key shortString is malformed');
   }
