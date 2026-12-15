@@ -97,8 +97,10 @@
         typeof options.sessionStore.get !== 'function' ||
         typeof options.sessionStore.put !== 'function' ||
         typeof options.sessionStore.list !== 'function' ||
-        typeof options.sessionStore.delete !== 'function') {
-      throw new TypeError('An unlocked encrypted IndexedDB vault session is required.');
+        typeof options.sessionStore.delete !== 'function' ||
+        (typeof options.closeSession !== 'function' && typeof options.sessionStore.close !== 'function') ||
+        (options.closeSession !== undefined && typeof options.closeSession !== 'function')) {
+      throw new TypeError('A closeable unlocked encrypted IndexedDB vault session is required.');
     }
     if (typeof options.withLock !== 'function') {
       throw new TypeError('A cross-tab exclusive lock provider is required.');
@@ -248,6 +250,8 @@
         }
         if (typeof options.closeSession === 'function') {
           await options.closeSession();
+        } else {
+          await store.close();
         }
         return true;
       })();
