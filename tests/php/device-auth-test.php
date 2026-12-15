@@ -52,7 +52,11 @@ class MockPFCCRequest {
 $key = openssl_pkey_new( array( 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1' ) );
 expect( false !== $key, 'OpenSSL can generate a P-256 test key' );
 $details = openssl_pkey_get_details( $key );
-$jwk = array( 'kty' => 'EC', 'crv' => 'P-256', 'x' => b64u( $details['ec']['x'] ), 'y' => b64u( $details['ec']['y'] ) );
+// JWK EC coordinates are fixed-width unsigned big-endian integers. Some
+// OpenSSL/PHP combinations may omit leading zero octets in key details.
+$x = str_pad( $details['ec']['x'], 32, "\\0", STR_PAD_LEFT );
+$y = str_pad( $details['ec']['y'], 32, "\\0", STR_PAD_LEFT );
+$jwk = array( 'kty' => 'EC', 'crv' => 'P-256', 'x' => b64u( $x ), 'y' => b64u( $y ) );
 $db = new MockPFCCDB( $jwk );
 require_once dirname( __DIR__, 2 ) . '/includes/class-pfcc-device-auth.php';
 $auth = new PFCC_Device_Auth( $db );
