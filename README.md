@@ -360,3 +360,10 @@ An SMP router `OK` response to `SEND` confirms acceptance by the relay/router; i
 ## Agent Protocol v4 delivery-receipt parsing (0.58.10)
 
 The agent-message codec now parses the A_RCVD (`V`) command according to the upstream SMP Agent Protocol v4 wire layout: a non-empty one-byte-counted list of receipts, each containing an unsigned 64-bit agent message ID, a non-empty short-string message hash, and a two-byte-length-prefixed opaque receipt-info field. It rejects truncation, duplicate message IDs, empty lists and trailing bytes. Parsing is deliberately separate from outbox mutation: the application must still correlate each receipt to its persisted outgoing agent message ID and cryptographic message hash before marking a message delivered. Receipt-info remains opaque and is not interpreted here.
+
+
+## Authenticated A_RCVD correlation (0.58.11)
+
+The outbound encrypted outbox can persist the contact-scoped SimpleX agent message ID and its 32-byte SHA-256 message hash when supplied by the reviewed agent encoder. The inbound path routes authenticated `A_RCVD` receipts to a dedicated correlation processor while retaining the existing per-contact lock. A receipt changes an outbox record to `acknowledged` only when both the contact and agent message ID match and the stored hash is byte-for-byte equal. Unknown IDs and hash mismatches are reported separately; they never acknowledge a packet. Receipt info remains opaque. The receipt processor does not authenticate its own input: it must only be called with receipts extracted from a successfully decrypted and validated Agent Protocol message.
+
+If the encoder does not yet supply the external agent message ID and hash, the packet remains safely in `awaiting_ack`; no delivery confirmation is fabricated.
