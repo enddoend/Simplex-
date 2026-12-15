@@ -34,7 +34,7 @@
   function deserializeValue(serialized) {
     return JSON.parse(serialized, function (_key, item) {
       if (!item || typeof item !== 'object' || !Object.prototype.hasOwnProperty.call(item, SERIAL_TYPE)) return item;
-      if (item[SERIAL_TYPE] === 'BigInt' && typeof item.value === 'string' && /^-?\\d+$/.test(item.value)) {
+      if (item[SERIAL_TYPE] === 'BigInt' && typeof item.value === 'string' && /^-?\d+$/.test(item.value)) {
         return BigInt(item.value);
       }
       if (item[SERIAL_TYPE] === 'Uint8Array' && typeof item.value === 'string') {
