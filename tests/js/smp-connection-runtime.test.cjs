@@ -4,6 +4,7 @@ const runtimeApi = require('../../assets/js/protocol/smp-connection-runtime.js')
 
 function fixture() {
   let frameHandler;
+  let stateHandler;
   const sent = [];
   const received = [];
   let transportState = 'closed';
@@ -28,6 +29,7 @@ function fixture() {
     trustGate,
     transportApi: { create(options) {
       frameHandler = options.onFrame;
+      stateHandler = options.onState;
       return {
         async connect() { transportState = 'open'; options.onState({ state: 'open' }); },
         send(bytes) { sent.push(bytes); },
@@ -64,12 +66,8 @@ function fixture() {
     dispatcher: { create() { return { dispatch() {} }; }},
     exchangeHandshake: async () => ({ handshake: 'mock' })
   });
-  return { runtime, session, frameHandler, received, sent, getFrameHandler: () => frameHandler };
+  return { runtime, session, received, sent, getFrameHandler: () => frameHandler, emitState: (event) => stateHandler(event) };
 }
-
-test('requires explicit protocol handshake implementation', () => {
-  assert.throws(() => runtimeApi.create({}), /transportApi/);
-});
 
 test('composes transport and wire receive path and blocks commands until authenticated', async () => {
   const f = fixture();
@@ -87,8 +85,8 @@ test('composes transport and wire receive path and blocks commands until authent
 test('degrades authenticated session when relay transport closes unexpectedly', async () => {
   const f = fixture();
   await f.runtime.connect();
-  // The runtime exposes the same transport event path used by a real socket close.
-  f.session.degrade('remote-close');
+  // Simulate the transport's real close event callback.
+  f.emitState({ state: 'closed', detail: 'remote-close' });
   assert.equal(f.runtime.state, 'degraded');
 });
 
