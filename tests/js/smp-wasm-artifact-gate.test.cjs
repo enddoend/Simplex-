@@ -4,7 +4,7 @@ const { webcrypto } = require('node:crypto');
 const gate = require('../../assets/js/protocol/smp-wasm-artifact-gate.js');
 
 const revision = 'a'.repeat(40);
-const artifact = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0, 7, 8]);
+const artifact = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const hex = (bytes) => Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
 
 async function manifestFor(bytes = artifact) {
@@ -65,7 +65,7 @@ test('rejects a manifest pinned to another upstream source revision', async () =
 test('rejects non-WASM payloads even when the manifest signature is valid', async () => {
   const invalid = new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]);
   const manifest = await manifestFor(invalid);
-  await assert.rejects(gate.verify(options(manifest, invalid)), /WebAssembly module header/);
+  await assert.rejects(gate.verify(options(manifest, invalid)), /structurally valid WebAssembly module/);
 });
 
 test('rejects accessor-backed manifest fields without invoking getters', async () => {
