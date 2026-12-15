@@ -165,12 +165,12 @@ test('commits inbound ratchet state, decoded message and processed ledger atomic
   const store = makeStore();
   const repository = new ProtocolRepository({ store });
   await repository.putMany([
-    { type: 'received', id: 'msg-router-1', value: {
-      version: 1, messageId: 'router-id-1', queueId: 'queue-1',
+    { type: 'received', id: 'msg-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', value: {
+      version: 1, messageId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
       ciphertext: new Uint8Array([9, 8, 7]), receivedAt: '2026-12-15T00:00:00.000Z'
     } },
-    { type: 'session', id: 'ack-router-1', value: {
-      version: 1, status: 'acknowledged', receivedAt: '2026-12-15T00:00:00.000Z',
+    { type: 'session', id: 'ack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', value: {
+      version: 1, status: 'acknowledged', messageId: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', receivedAt: '2026-12-15T00:00:00.000Z',
       acknowledgedAt: '2026-12-15T00:00:01.000Z'
     } }
   ]);
@@ -193,7 +193,7 @@ test('commits inbound ratchet state, decoded message and processed ledger atomic
   const result = await repository.commitInboundRatchetStep(
     'creator-7-subscriber-12',
     lockManager,
-    { messageRecordId: 'msg-router-1', ledgerRecordId: 'ack-router-1' },
+    { messageRecordId: 'msg-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa', ledgerRecordId: 'ack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' },
     async (currentState, stored) => {
       assert.equal(currentState, null);
       assert.deepEqual(Array.from(stored.ciphertext), [9, 8, 7]);
@@ -207,46 +207,46 @@ test('commits inbound ratchet state, decoded message and processed ledger atomic
   assert.equal(batchCount, 1);
   assert.equal(lockHeld, false);
   assert.equal((await repository.get('ratchet', 'creator-7-subscriber-12')).receiveCounter, 1);
-  const received = await repository.get('received', 'msg-router-1');
+  const received = await repository.get('received', 'msg-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa');
   assert.equal(received.status, 'processed');
   assert.equal(received.message.body, 'hello');
   assert.deepEqual(Array.from(received.ciphertext), [9, 8, 7]);
-  assert.equal((await repository.get('session', 'ack-router-1')).status, 'processed');
+  assert.equal((await repository.get('session', 'ack-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa')).status, 'processed');
 });
 
 test('does not advance inbound ratchet or expose decoded data when crypto stage fails', async () => {
   const repository = new ProtocolRepository({ store: makeStore() });
   await repository.putMany([
-    { type: 'received', id: 'msg-fail', value: {
-      messageId: 'router-id-fail', queueId: 'queue-1', ciphertext: new Uint8Array([1, 2])
+    { type: 'received', id: 'msg-cccccccccccccccccccccccccccccccccccccccccccccccc', value: {
+      messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1, 2])
     } },
-    { type: 'session', id: 'ack-fail', value: { version: 1, status: 'acknowledged' } }
+    { type: 'session', id: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc', value: { version: 1, status: 'acknowledged', messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'dddddddddddddddddddddddddddddddd' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   await assert.rejects(repository.commitInboundRatchetStep(
     'contact-fail', lockManager,
-    { messageRecordId: 'msg-fail', ledgerRecordId: 'ack-fail' },
+    { messageRecordId: 'msg-cccccccccccccccccccccccccccccccccccccccccccccccc', ledgerRecordId: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc' },
     async () => { throw new Error('router authentication failed'); }
   ), /router authentication failed/);
   assert.equal(await repository.get('ratchet', 'contact-fail'), null);
-  assert.equal((await repository.get('received', 'msg-fail')).status, undefined);
-  assert.equal((await repository.get('session', 'ack-fail')).status, 'acknowledged');
+  assert.equal((await repository.get('received', 'msg-cccccccccccccccccccccccccccccccccccccccccccccccc')).status, undefined);
+  assert.equal((await repository.get('session', 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc')).status, 'acknowledged');
 });
 
 test('requires acknowledged delivery and suppresses already processed inbound duplicates', async () => {
   const repository = new ProtocolRepository({ store: makeStore() });
   await repository.putMany([
-    { type: 'received', id: 'msg-pending', value: {
-      messageId: 'router-id-pending', queueId: 'queue-1', ciphertext: new Uint8Array([1])
+    { type: 'received', id: 'msg-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', value: {
+      messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1])
     } },
-    { type: 'session', id: 'ack-pending', value: { version: 1, status: 'ack_pending' } }
+    { type: 'session', id: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', value: { version: 1, status: 'ack_pending', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'ffffffffffffffffffffffffffffffff' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
-  const delivery = { messageRecordId: 'msg-pending', ledgerRecordId: 'ack-pending' };
+  const delivery = { messageRecordId: 'msg-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', ledgerRecordId: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' };
   await assert.rejects(repository.commitInboundRatchetStep('contact-1', lockManager, delivery, async () => ({
     nextState: {}, message: { body: 'must not process' }
   })), /durably acknowledged/);
-  await repository.put('session', 'ack-pending', { version: 1, status: 'processed' });
+  await repository.put('session', 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', { version: 1, status: 'processed', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'ffffffffffffffffffffffffffffffff' });
   const result = await repository.commitInboundRatchetStep('contact-1', lockManager, delivery, async () => {
     throw new Error('must not be called for duplicate');
   });
@@ -256,17 +256,17 @@ test('requires acknowledged delivery and suppresses already processed inbound du
 test('rejects malformed inbound step results without partial state writes', async () => {
   const repository = new ProtocolRepository({ store: makeStore() });
   await repository.putMany([
-    { type: 'received', id: 'msg-invalid', value: {
-      messageId: 'router-id-invalid', queueId: 'queue-1', ciphertext: new Uint8Array([1])
+    { type: 'received', id: 'msg-111111111111111111111111111111111111111111111111', value: {
+      messageId: '111111111111111111111111111111111111111111111111', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1])
     } },
-    { type: 'session', id: 'ack-invalid', value: { version: 1, status: 'acknowledged' } }
+    { type: 'session', id: 'ack-111111111111111111111111111111111111111111111111', value: { version: 1, status: 'acknowledged', messageId: '111111111111111111111111111111111111111111111111', queueId: '22222222222222222222222222222222' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   await assert.rejects(repository.commitInboundRatchetStep(
     'contact-invalid', lockManager,
-    { messageRecordId: 'msg-invalid', ledgerRecordId: 'ack-invalid' },
+    { messageRecordId: 'msg-111111111111111111111111111111111111111111111111', ledgerRecordId: 'ack-111111111111111111111111111111111111111111111111' },
     async () => ({ nextState: { receiveCounter: 1 } })
   ), /decoded message record/);
   assert.equal(await repository.get('ratchet', 'contact-invalid'), null);
-  assert.equal((await repository.get('session', 'ack-invalid')).status, 'acknowledged');
+  assert.equal((await repository.get('session', 'ack-111111111111111111111111111111111111111111111111')).status, 'acknowledged');
 });
