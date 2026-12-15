@@ -189,3 +189,16 @@ The adapter contract requires a reliable, ordered transport that preserves one c
 `assets/js/protocol/smp-response-correlation.js` adds a bounded in-memory ledger for request/response correlation. A caller registers a 24-byte transmission correlation ID, the exact allowed router response tag set, and optionally the expected entity ID before sending. The frame session exposes `registerRequest()` and `cancelRequest()`; each inbound response is classified as a matched response, an unsolicited notification (empty correlation ID), or an unmatched response. A matched entry is consumed once. Duplicate IDs, unexpected response tags, and mismatched non-empty entity IDs are rejected; the ledger is capped at 4,096 pending requests by default and is cleared when the session closes or fails.
 
 This ledger does not create or authenticate correlation IDs, infer which response a command should produce, implement command-specific state transitions, or persist pending operations across reloads. The caller must register the correct expected response tag(s) from the SMP command semantics and cancel or rebuild pending state after a disconnect. Unmatched non-empty IDs are surfaced as unmatched rather than treated as authenticated responses. Empty-correlation router notifications remain separate from request responses and must pass their own queue/agent authorization and integrity checks before being acted upon.
+
+
+## Direct SMP command envelope policy
+
+The helper `assets/js/protocol/smp-direct-command-policy.js` checks a deliberately narrow set of direct SMP transmission-envelope rules taken from the SMP command specification:
+
+- `PING` is unsigned and has no queue/entity ID.
+- `NEW` is authorized by the newly supplied recipient key and has no queue/entity ID.
+- Recipient queue commands (`SUB`, `KEY`, `RKEY`, `LSET`, `LDEL`, `NKEY`, `NDEL`, `GET`, `ACK`, `OFF`, `DEL`, `QUE`) require authorization and a 16–24 byte queue ID.
+- `SKEY` requires authorization and a 16–24 byte sender queue ID.
+- `SEND` requires a 16–24 byte sender queue ID; authorization may be absent only because the protocol permits the initial queue-confirmation message to be unsigned.
+
+The helper rejects unknown command policies rather than guessing. It validates only envelope presence/shape: it does **not** verify signatures, determine whether an unsigned `SEND` is actually the first confirmation, parse command arguments, establish queue ownership, or authenticate a router response. Those checks belong to the trusted Agent implementation and command-specific state machine. The helper is not yet wired into a live SMP transport.
