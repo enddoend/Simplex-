@@ -76,6 +76,51 @@
       });
     }
 
+    async appendMany(contactId, messages) {
+      validateContactId(contactId);
+      if (!Array.isArray(messages) || messages.length < 1 || messages.length > 100) {
+        throw new TypeError('A batch must contain between 1 and 100 messages.');
+      }
+      if (typeof this.store.putMany !== 'function') {
+        throw new Error('Atomic encrypted vault batch writes are required for multi-message append.');
+      }
+      messages.forEach(validateMessage);
+      const seen = new Set();
+      messages.forEach((message) => {
+        if (seen.has(message.messageId)) throw new TypeError('Message batch contains duplicate IDs.');
+        seen.add(message.messageId);
+      });
+      return this.withLock('chat-contact-' + contactId, async () => {
+        const prefix = 'chat/thread/' + contactId + '/';
+        const rows = (await this.store.list()).filter((row) => row.id.startsWith(prefix));
+        const existingIds = new Set(rows.map((row) => row.id.slice(prefix.length)));
+        const additions = messages.filter((message) => !existingIds.has(message.messageId));
+        if (rows.length + additions.length > MAX_MESSAGES) {
+          throw new Error('This local thread reached its retention limit. Archive or remove older messages before adding more.');
+        }
+        if (additions.length) {
+          const records = additions.map((message) => ({
+            id: recordId(contactId, message.messageId),
+            value: {
+              schema: 1,
+              contactId,
+              messageId: message.messageId,
+              direction: message.direction,
+              ciphertext: toBase64(message.ciphertext),
+              createdAt: message.createdAt,
+              deliveryState: message.deliveryState
+            }
+          }));
+          await this.store.putMany(records);
+        }
+        return Object.freeze({
+          inserted: additions.length,
+          duplicates: messages.length - additions.length,
+          ids: Object.freeze(additions.map((message) => recordId(contactId, message.messageId)))
+        });
+      });
+    }
+
     async list(contactId, limit) {
       validateContactId(contactId);
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_MESSAGES, limit)) : 100;
