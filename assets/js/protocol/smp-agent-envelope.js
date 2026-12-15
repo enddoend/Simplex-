@@ -39,10 +39,12 @@
       const pqFlag = payload[0];
       if (pqFlag !== 0x30 && pqFlag !== 0x31) throw new SyntaxError('Agent confirmation has an invalid PQ negotiation flag.');
       if (payload.byteLength < 2) throw new RangeError('Agent confirmation is missing encrypted connection information.');
+      // PQ ratchet parameters are defined by pqdr.md and are not safely
+      // separable here without its version-aware parser. Preserve the complete
+      // remainder as opaque bytes; never guess a boundary.
       return Object.freeze({
         version, type: 'confirmation', pqEnabled: pqFlag === 0x31,
-        ratchetParameters: pqFlag === 0x31 ? payload.slice(1, payload.length - 1) : new Uint8Array(0),
-        encryptedConnectionInfo: payload.slice(pqFlag === 0x31 ? payload.length - 1 : 1)
+        confirmationData: payload.slice(1)
       });
     }
     if (type === TYPES.INVITATION) {
