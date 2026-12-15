@@ -252,7 +252,9 @@
       destroyed = true;
       initialized = false;
       const pending = Array.from(activeOperations);
-      if (initializing) pending.push(initializing);
+      // Self-test completion is guarded by the destroyed flag. Do not wait for
+      // it here: a self-test may be externally gated and teardown must remain
+      // non-blocking while preventing the provider from becoming ready again.
       destroying = (async function () {
         // Keep the backend alive until in-flight operations have completed
         // and their wrapper-owned input copies have been zeroized.
