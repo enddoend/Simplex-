@@ -130,7 +130,7 @@ test('rejects EREADY when no pending synchronization exists', async () => {
 
 test('routes authenticated A_RCVD receipts through the receipt processor under the existing contact lock', async () => {
   const messageId = new Uint8Array(24).fill(6);
-  const receipts = [{ agentMessageId: 4n, messageHash: new Uint8Array([1]), receiptInfo: new Uint8Array(0) }];
+  const receipts = [{ agentMessageId: 4n, messageHash: new Uint8Array(32).fill(1), receiptInfo: new Uint8Array([1]) }];
   const deliveryReceipts = { type: 'delivery_receipts', messageId: 0n, previousHash: new Uint8Array(0), serializedMessage: new Uint8Array([1]), receipts };
   let captured = null;
   const instance = processor.create({
@@ -148,7 +148,8 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
       async prepare(contactId, inputReceipts) {
         captured = { contactId, inputReceipts };
         return { writes: [{ type: 'pending', id: 'out-4', value: {
-          status: 'acknowledged', receiptVerified: true
+          contactId, status: 'acknowledged', agentMessageId: 4n,
+          agentMessageHash: new Uint8Array(32).fill(1), receiptInfo: new Uint8Array([1]), receiptVerified: true
         } }], result: { acknowledged: [4n] } };
       }
     },
