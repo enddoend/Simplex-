@@ -1,0 +1,123 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory(
+    typeof module === 'object' && module.exports ? require('./smp-frame-codec.js') : root.PFCCSmpFrameCodec,
+    typeof module === 'object' && module.exports ? require('./smp-command-tag-codec.js') : root.PFCCSmpCommandTagCodec
+  );
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSmpFrameSession = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec) {
+  'use strict';
+
+  if (!frameCodec || !tagCodec) {
+    throw new Error('SMP frame and command-tag codecs must be loaded before the frame session.');
+  }
+
+  function ownMethod(object, name) {
+    if (!object || typeof object !== 'object') throw new TypeError('A block transport adapter is required.');
+    const prototype = Object.getPrototypeOf(object);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('The block transport adapter must be a plain object.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(object, name);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+        typeof descriptor.value !== 'function') {
+      throw new TypeError('The block transport adapter requires an own data method: ' + name);
+    }
+    return descriptor.value;
+  }
+
+  function create(options) {
+    if (!options || typeof options !== 'object' || Array.isArray(options)) {
+      throw new TypeError('SMP frame session options are required.');
+    }
+    const transport = options.transport;
+    const sendBlock = ownMethod(transport, 'sendBlock');
+    const setReceiver = ownMethod(transport, 'setReceiver');
+    const closeTransport = ownMethod(transport, 'close');
+    const serviceAuth = options.serviceAuth === true;
+    const onResponse = typeof options.onResponse === 'function' ? options.onResponse : function () {};
+    const onError = typeof options.onError === 'function' ? options.onError : function () {};
+
+    let state = 'open';
+    let unsubscribe = null;
+
+    function reportError(error) {
+      try { onError(error); } catch (_) {}
+    }
+
+    function fail(error) {
+      if (state !== 'open') return;
+      state = 'failed';
+      reportError(error);
+      try { closeTransport(); } catch (_) {}
+    }
+
+    function receiveBlock(input) {
+      if (state !== 'open') return;
+      try {
+        if (!(input instanceof Uint8Array) || input.byteLength !== 16384) {
+          throw new TypeError('SMP transport adapter must deliver one complete 16,384-byte block per callback.');
+        }
+        const transmissions = frameCodec.decodeBlock(input, { serviceAuth });
+        const staged = transmissions.map((transmission) => {
+          const response = tagCodec.decodeResponse(transmission.command);
+          return Object.freeze({
+            authorization: transmission.authorization.slice(),
+            serviceSig: transmission.serviceSig ? transmission.serviceSig.slice() : null,
+            correlationId: transmission.correlationId.slice(),
+            entityId: transmission.entityId.slice(),
+            tag: response.tag,
+            payload: response.payload.slice()
+          });
+        });
+        staged.forEach((response) => onResponse(response));
+      } catch (error) {
+        fail(new Error('Invalid SMP response block: ' + (error && error.message ? error.message : 'decode failure')));
+      }
+    }
+
+    try {
+      const result = setReceiver(receiveBlock);
+      if (typeof result === 'function') unsubscribe = result;
+    } catch (error) {
+      state = 'failed';
+      try { closeTransport(); } catch (_) {}
+      throw new Error('Could not register the SMP block receiver.');
+    }
+
+    function send(transmissions) {
+      if (state !== 'open') throw new Error('SMP frame session is not open.');
+      let block;
+      try {
+        block = frameCodec.encodeBlock(transmissions, { serviceAuth });
+      } catch (error) {
+        throw error;
+      }
+      try {
+        sendBlock(block.slice());
+      } catch (error) {
+        fail(new Error('SMP block transport send failed.'));
+        throw new Error('SMP frame session could not send the block.');
+      }
+    }
+
+    function close() {
+      if (state === 'closed') return;
+      state = 'closed';
+      if (unsubscribe) {
+        try { unsubscribe(); } catch (_) {}
+        unsubscribe = null;
+      }
+      try { closeTransport(); } catch (_) {}
+    }
+
+    return Object.freeze({
+      send,
+      close,
+      getState: () => state
+    });
+  }
+
+  return Object.freeze({ create });
+});
