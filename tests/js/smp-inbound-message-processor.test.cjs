@@ -156,11 +156,12 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
       nextState: {}, message: { type: 'control', body: 'delivery_receipts' }, agentMessage: deliveryReceipts
     })
   });
-  await instance.process({ contactId: 'contact-receipts', messageId });
+  const step = await instance.process({ contactId: 'contact-receipts', messageId });
   assert.equal(captured.contactId, 'contact-receipts');
   assert.equal(captured.inputReceipts, receipts);
   assert.deepEqual(captured, { contactId: 'contact-receipts', inputReceipts: receipts });
-  const step = await instance.process({ contactId: 'contact-receipts', messageId });
+  assert.equal(step.additionalRecords.length, 1);
+  assert.equal(step.additionalRecords[0].value.receiptVerified, true);
   assert.equal(step.status, 'processed');
 });
 
