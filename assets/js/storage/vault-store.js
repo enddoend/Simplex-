@@ -212,7 +212,7 @@
         active = false;
         keySession.close();
         owner.sessions.delete(closeSession);
-        await owner.close();
+        if (owner.sessions.size === 0) await owner.closeDatabase();
       };
       owner.sessions.add(closeSession);
       const assertActive = () => {
