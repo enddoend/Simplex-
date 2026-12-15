@@ -62,7 +62,8 @@
             { type: 'session', id: ledgerRecordId, value: ledger }
           ]);
         } else {
-          if (ledger.version !== 1 || !['ack_pending', 'acknowledged'].includes(ledger.status) || !storedMessage ||\n              ledger.messageId !== key || ledger.queueId !== queueKey) {
+          if (ledger.version !== 1 || !['ack_pending', 'acknowledged'].includes(ledger.status) || !storedMessage ||
+              ledger.messageId !== key || ledger.queueId !== queueKey) {
             throw new Error('Inbound ACK ledger is inconsistent; refusing to acknowledge.');
           }
           if (!(storedMessage.ciphertext instanceof Uint8Array)) {
