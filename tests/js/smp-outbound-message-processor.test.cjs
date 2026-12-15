@@ -187,3 +187,35 @@ test('fails closed on an unknown persisted ratchet synchronization state', async
   assert.equal(requestCalled, false);
   assert.equal(Array.from(env.records.keys()).some(key => key.startsWith('simplex/pending/')), false);
 });
+
+
+test('rejects accessor-backed persisted synchronization fields without invoking getters', async () => {
+  let invoked = false;
+  const syncRecord = {};
+  Object.defineProperty(syncRecord, 'state', {
+    enumerable: true,
+    get() { invoked = true; return RatchetSync.STATES.OK; }
+  });
+  const env = setup(() => { throw new Error('must not transmit'); }, syncRecord);
+  await assert.rejects(env.processor.sendText('contact_1', 'hello'), /must be a data property/);
+  assert.equal(invoked, false);
+  assert.equal(env.getEncryptCalls(), 0);
+});
+
+test('rejects inherited persisted synchronization fields', async () => {
+  const syncRecord = Object.create({ state: RatchetSync.STATES.OK });
+  const env = setup(() => { throw new Error('must not transmit'); }, syncRecord);
+  await assert.rejects(env.processor.sendText('contact_1', 'hello'), /must be a plain object/);
+  assert.equal(env.getEncryptCalls(), 0);
+});
+
+test('rejects malformed persisted pending flags before encryption or transmission', async () => {
+  let requestCalled = false;
+  const env = setup(() => {
+    requestCalled = true;
+    throw new Error('must not transmit');
+  }, { version: 1, state: RatchetSync.STATES.OK, ratchetSyncPending: 'false' });
+  await assert.rejects(env.processor.sendText('contact_1', 'hello'), /pending flag is invalid/);
+  assert.equal(env.getEncryptCalls(), 0);
+  assert.equal(requestCalled, false);
+});
