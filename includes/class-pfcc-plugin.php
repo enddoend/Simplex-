@@ -106,6 +106,13 @@ final class PFCC_Plugin {
 			true
 		);
 		wp_register_script(
+			'pfcc-smp-keepalive',
+			PFCC_URL . 'assets/js/protocol/smp-keepalive.js',
+			array(),
+			PFCC_VERSION,
+			true
+		);
+		wp_register_script(
 			'pfcc-device-client',
 			PFCC_URL . 'assets/js/security/device-client.js',
 			array( 'pfcc-vault-store' ),
@@ -115,7 +122,7 @@ final class PFCC_Plugin {
 		wp_register_script(
 			'pfcc-app',
 			PFCC_URL . 'assets/js/app.js',
-			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle' ),
+			array( 'pfcc-vault-store', 'pfcc-device-client', 'pfcc-protocol-repository', 'pfcc-ratchet-lock', 'pfcc-browser-capabilities', 'pfcc-vault-lifecycle', 'pfcc-smp-queue-lifecycle', 'pfcc-smp-keepalive' ),
 			PFCC_VERSION,
 			true
 		);
