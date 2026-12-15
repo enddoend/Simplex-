@@ -265,3 +265,38 @@ test('rejects bridge sessions without an explicit shutdown path', () => {
     async withLock(name, operation) { return operation(); }
   }), /closeable unlocked encrypted IndexedDB vault session/);
 });
+
+
+test('snapshots lock, storage and shutdown capabilities against caller mutation', async () => {
+  const records = new Map();
+  const sessionStore = {
+    async get(id) { return records.has(id) ? records.get(id) : null; },
+    async put(id, value) { records.set(id, value); },
+    async putMany(rows) { rows.forEach((row) => records.set(row.id, row.value)); },
+    async list() { return Array.from(records.keys()).map((id) => ({ id })); },
+    async delete(id) { records.delete(id); },
+    async close() { closed += 1; }
+  };
+  let lockCalls = 0;
+  let closed = 0;
+  const options = {
+    sessionStore,
+    async withLock(name, operation) {
+      lockCalls += 1;
+      return operation();
+    },
+    async closeSession() { closed += 10; }
+  };
+  const bridge = bridgeApi.create(options);
+
+  options.withLock = async () => { throw new Error('mutated lock must not run'); };
+  options.closeSession = async () => { throw new Error('mutated shutdown must not run'); };
+  sessionStore.get = async () => { throw new Error('mutated store method must not run'); };
+  sessionStore.close = async () => { throw new Error('mutated store close must not run'); };
+
+  await bridge.put('agent', 'stable', { value: 7 });
+  assert.equal((await bridge.get('agent', 'stable')).value, 7);
+  assert.equal(lockCalls, 2);
+  assert.equal(await bridge.close(), true);
+  assert.equal(closed, 10);
+});
