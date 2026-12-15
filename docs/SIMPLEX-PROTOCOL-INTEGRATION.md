@@ -328,3 +328,26 @@ in-flight operation does not prevent transport cleanup. Calls made after shutdow
 starts are rejected. This protects the wrapper's lifecycle ordering; it does not
 provide cancellation for a hung Agent operation, so the reviewed Agent must expose
 bounded operation timeouts and its own transport shutdown guarantees.
+
+## Browser Agent registration boundary
+
+The browser application may load the adapter contract without having a usable
+SimpleX Agent implementation. The registry is a separate fail-closed boundary:
+it exposes no Agent while provenance is being checked and accepts only a
+contract-valid adapter after an injected asynchronous verifier returns the
+literal boolean `true`.
+
+The verifier is a security-critical integration supplied by the reviewed
+build/loader. It must independently validate the fetched or bundled artifact
+against a trusted release manifest (including a cryptographic digest and the
+immutable upstream source revision). Adapter self-reported metadata and
+caller-provided evidence are not proof of provenance. A verifier that merely
+checks metadata, returns a truthy value, or trusts the adapter itself is not
+sufficient for production.
+
+The registry intentionally does not instantiate or connect a transport, create
+identities, or claim interoperability. No production verifier or reviewed
+upstream Agent artifact is currently bundled. Until those exist, the application
+must keep live chat disabled. Registration is single-instance; failed
+verification resets to empty, while failed disconnect retains a faulted state
+and blocks replacement until cleanup is resolved.
