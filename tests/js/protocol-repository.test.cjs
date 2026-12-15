@@ -220,7 +220,7 @@ test('does not advance inbound ratchet or expose decoded data when crypto stage 
     { type: 'received', id: 'msg-cccccccccccccccccccccccccccccccccccccccccccccccc', value: {
       messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1, 2])
     } },
-    { type: 'session', id: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc', value: { version: 1, status: 'acknowledged', messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'dddddddddddddddddddddddddddddddd' } }
+    { type: 'session', id: 'ack-cccccccccccccccccccccccccccccccccccccccccccccccc', value: { version: 1, status: 'acknowledged', messageId: 'cccccccccccccccccccccccccccccccccccccccccccccccc', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   await assert.rejects(repository.commitInboundRatchetStep(
@@ -239,14 +239,14 @@ test('requires acknowledged delivery and suppresses already processed inbound du
     { type: 'received', id: 'msg-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', value: {
       messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1])
     } },
-    { type: 'session', id: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', value: { version: 1, status: 'ack_pending', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'ffffffffffffffffffffffffffffffff' } }
+    { type: 'session', id: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', value: { version: 1, status: 'ack_pending', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   const delivery = { messageRecordId: 'msg-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', ledgerRecordId: 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee' };
   await assert.rejects(repository.commitInboundRatchetStep('contact-1', lockManager, delivery, async () => ({
     nextState: {}, message: { body: 'must not process' }
   })), /durably acknowledged/);
-  await repository.put('session', 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', { version: 1, status: 'processed', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'ffffffffffffffffffffffffffffffff' });
+  await repository.put('session', 'ack-eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', { version: 1, status: 'processed', messageId: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' });
   const result = await repository.commitInboundRatchetStep('contact-1', lockManager, delivery, async () => {
     throw new Error('must not be called for duplicate');
   });
@@ -259,7 +259,7 @@ test('rejects malformed inbound step results without partial state writes', asyn
     { type: 'received', id: 'msg-111111111111111111111111111111111111111111111111', value: {
       messageId: '111111111111111111111111111111111111111111111111', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb', ciphertext: new Uint8Array([1])
     } },
-    { type: 'session', id: 'ack-111111111111111111111111111111111111111111111111', value: { version: 1, status: 'acknowledged', messageId: '111111111111111111111111111111111111111111111111', queueId: '22222222222222222222222222222222' } }
+    { type: 'session', id: 'ack-111111111111111111111111111111111111111111111111', value: { version: 1, status: 'acknowledged', messageId: '111111111111111111111111111111111111111111111111', queueId: 'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' } }
   ]);
   const lockManager = { async run(_id, operation) { return operation(); } };
   await assert.rejects(repository.commitInboundRatchetStep(
