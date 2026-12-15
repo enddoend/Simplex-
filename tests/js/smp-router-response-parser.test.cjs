@@ -57,7 +57,7 @@ test('parses SMP v23 MSG binary router ID and encrypted delivery bytes', () => {
   assert.equal(result.category, 'notification');
   assert.deepEqual(result.messageId, id);
   assert.deepEqual(result.encryptedBody, encrypted);
-  assert.throws(() => parser.parse(enc('MSG not-binary-layout')), /router message ID/);
+  assert.throws(() => parser.parse(enc('MSG not-binary-layout')), /binary framing/);
 });
 
 test('rejects truncated or oversized binary MSG delivery frames', () => {
