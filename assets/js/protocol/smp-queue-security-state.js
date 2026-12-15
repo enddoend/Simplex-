@@ -75,6 +75,7 @@
     const verifyEvent = ownData(options, 'verifyEvent');
     const repository = ownData(options, 'repository', null);
     const lockManager = ownData(options, 'lockManager', null);
+    const channel = ownData(options, 'channel', null);
     if (typeof verifyEvent !== 'function') {
       throw new TypeError('A trusted asynchronous queue-event verifier is required.');
     }
@@ -85,9 +86,14 @@
     if (repository !== null && (!lockManager || typeof lockManager.run !== 'function')) {
       throw new TypeError('Persistent queue state requires a cross-tab lock manager.');
     }
+    if (repository !== null && (!channel || typeof channel.postMessage !== 'function' ||
+        typeof channel.addEventListener !== 'function' || typeof channel.removeEventListener !== 'function')) {
+      throw new TypeError('Persistent queue state requires a cross-tab invalidation channel.');
+    }
 
     const records = new Map();
     const pendingByQueue = new Map();
+    const staleKeys = new Set();
     let readyComplete = repository === null;
 
     async function restore() {
@@ -108,6 +114,22 @@
 
     const ready = restore();
 
+    function onCrossTabChange(message) {
+      const data = message && message.data;
+      if (!data || typeof data !== 'object' || Array.isArray(data)) return;
+      let type;
+      let key;
+      try {
+        type = ownData(data, 'type');
+        key = ownData(data, 'queueKey');
+      } catch (error) { return; }
+      // Broadcast messages only invalidate local cache; they never carry trusted state.
+      if (type === 'pfcc-smp-queue-state-changed' && typeof key === 'string' &&
+          /^(?:[0-9a-f]{2}){16,24}$/.test(key)) staleKeys.add(key);
+    }
+
+    if (channel) channel.addEventListener('message', onCrossTabChange);
+
     function assertReady() {
       if (!readyComplete) throw new Error('Sender queue security state is not ready; await its ready promise first.');
     }
@@ -115,7 +137,9 @@
     function getState(queueId) {
       assertReady();
       const id = copyQueueId(queueId);
-      const record = records.get(keyOf(id));
+      const key = keyOf(id);
+      if (staleKeys.has(key)) return null;
+      const record = records.get(key);
       if (!record || record.state === 'deleted') return null;
       return record.state;
     }
@@ -195,6 +219,8 @@
           });
         }
         records.set(key, Object.freeze({ state: nextState, sequence }));
+        staleKeys.delete(key);
+        if (channel) channel.postMessage({ type: 'pfcc-smp-queue-state-changed', queueKey: key });
         return Object.freeze({ state: nextState, sequence });
         };
         if (repository) return lockManager.run('smp-queue-' + key, operation);
