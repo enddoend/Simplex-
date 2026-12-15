@@ -73,3 +73,32 @@ test('does not read synchronization event type more than once', () => {
   assert.throws(() => sync.transition(S.REQUIRED, event), /own string data property/);
   assert.equal(reads, 0);
 });
+
+
+test('accepts null-prototype events and returns an immutable transition snapshot', () => {
+  const event = Object.create(null);
+  Object.defineProperty(event, 'type', {
+    value: 'desync_required',
+    enumerable: true,
+    writable: false,
+    configurable: false
+  });
+  const result = sync.transition(S.OK, event);
+  assert.deepEqual(result, {
+    previousState: S.OK,
+    state: S.REQUIRED,
+    changed: true
+  });
+  assert.equal(Object.isFrozen(result), true);
+  assert.throws(() => { result.state = S.OK; }, TypeError);
+  assert.equal(sync.canSendApplicationMessage(result.state), false);
+});
+
+test('keeps healthy state unchanged for repeated recoverable desync events', () => {
+  const first = sync.transition(S.OK, { type: 'desync_allowed' });
+  const second = sync.transition(first.state, { type: 'desync_allowed' });
+  assert.equal(first.state, S.ALLOWED);
+  assert.equal(second.previousState, S.ALLOWED);
+  assert.equal(second.state, S.ALLOWED);
+  assert.equal(second.changed, false);
+});
