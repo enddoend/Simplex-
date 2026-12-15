@@ -86,6 +86,39 @@ function createFakeIndexedDB() {
 
 const passphrase = 'correct horse battery staple';
 
+
+test('closes a late IndexedDB connection after a blocked open has already rejected', async () => {
+  let closed = false;
+  const database = {
+    objectStoreNames: { contains: () => true },
+    close() { closed = true; }
+  };
+  const indexedDB = {
+    open() {
+      const request = {};
+      queueMicrotask(() => {
+        request.error = null;
+        request.onblocked();
+        queueMicrotask(() => {
+          request.result = database;
+          request.onsuccess();
+        });
+      });
+      return request;
+    }
+  };
+  const store = new VaultStore({
+    indexedDB,
+    crypto: webcrypto,
+    vaultCrypto
+  });
+  await assert.rejects(store.open(), /blocked by another browser tab/);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(closed, true);
+  assert.equal(store.database, null);
+  assert.equal(store.opening, null);
+});
+
 test('persists only encrypted envelopes and restores values after reopening', async () => {
   const store = new VaultStore({
     indexedDB: createFakeIndexedDB(),
