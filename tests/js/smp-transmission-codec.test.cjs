@@ -42,9 +42,9 @@ test('supports the optional service signature only when explicitly selected', ()
     correlationId: new Uint8Array(24).fill(3),
     entityId: bytes('entity'),
     command: bytes('OK')
-  });
+  }, { serviceAuth: true });
   assert.throws(() => codec.decode(frame));
-  const decoded = codec.decode(frame, { serviceSig: true });
+  const decoded = codec.decode(frame, { serviceAuth: true });
   assert.deepEqual(decoded.serviceSig, bytes('signature'));
   assert.deepEqual(decoded.command, bytes('OK'));
 });
@@ -80,7 +80,7 @@ test('rejects invalid service signature combinations', () => {
     authorization: new Uint8Array(0), serviceSig: bytes('sig'), command: bytes('OK')
   }), /only valid with non-empty authorization/);
   const frame = codec.encode({ command: bytes('OK') });
-  assert.throws(() => codec.decode(frame, { serviceSig: true }), /only valid with non-empty authorization/);
+  assert.deepEqual(codec.decode(frame, { serviceAuth: true }).command, bytes('OK'));
 });
 
 test('rejects short strings longer than 255 bytes', () => {
@@ -95,4 +95,40 @@ test('copies all returned fields and preserves exact command tail bytes', () => 
   frame[2] = 0;
   assert.deepEqual(decoded.entityId, bytes('queue'));
   assert.deepEqual(decoded.command, bytes('SEND '));
+});
+
+test('rejects accessor-backed and inherited transmission fields without invoking getters', () => {
+  let invoked = false;
+  const fields = { command: bytes('PING') };
+  Object.defineProperty(fields, 'authorization', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  assert.throws(() => codec.encode(fields), /accessor properties/);
+  assert.equal(invoked, false);
+
+  const inherited = Object.create({ command: bytes('PING') });
+  assert.throws(() => codec.encode(inherited), /plain object/);
+});
+
+test('rejects accessor-backed service-auth options without invoking getters', () => {
+  let invoked = false;
+  const options = {};
+  Object.defineProperty(options, 'serviceAuth', {
+    get() { invoked = true; return true; }
+  });
+  assert.throws(() => codec.decode(codec.encode({ command: bytes('PING') }), options), /accessor properties/);
+  assert.equal(invoked, false);
+});
+
+test('encodes the empty optional service-signature shortString for authenticated service sessions', () => {
+  const frame = codec.encode({
+    authorization: bytes('auth'),
+    correlationId: new Uint8Array(24),
+    entityId: bytes('service'),
+    command: bytes('SUBS')
+  }, { serviceAuth: true });
+  const decoded = codec.decode(frame, { serviceAuth: true });
+  assert.equal(decoded.serviceSig, null);
+  assert.deepEqual(decoded.command, bytes('SUBS'));
 });

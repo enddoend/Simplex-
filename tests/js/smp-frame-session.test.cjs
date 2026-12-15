@@ -1,0 +1,174 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const sessionApi = require('../../assets/js/protocol/smp-frame-session.js');
+const frameCodec = require('../../assets/js/protocol/smp-frame-codec.js');
+
+const bytes = (text) => new TextEncoder().encode(text);
+
+function fakeTransport() {
+  let receiver = null;
+  let closed = false;
+  const sent = [];
+  const transport = {
+    sendBlock(block) {
+      if (closed) throw new Error('closed');
+      sent.push(block.slice());
+    },
+    setReceiver(callback) {
+      receiver = callback;
+      return () => { receiver = null; };
+    },
+    close() { closed = true; }
+  };
+  return {
+    transport,
+    sent,
+    deliver(block) { if (receiver) receiver(block); },
+    isClosed() { return closed; },
+    hasReceiver() { return typeof receiver === 'function'; }
+  };
+}
+
+test('sends a complete SMP transport block through the injected ordered block adapter', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{ command: bytes('PING'), correlationId: new Uint8Array(24).fill(9) }]);
+  assert.equal(fake.sent.length, 1);
+  assert.equal(fake.sent[0].byteLength, 16384);
+  const [decoded] = frameCodec.decodeBlock(fake.sent[0]);
+  assert.deepEqual(decoded.command, bytes('PING'));
+  assert.equal(session.getState(), 'open');
+});
+
+test('delivers all decoded router responses together as one frozen batch', () => {
+  const fake = fakeTransport();
+  let received = null;
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses(batch) { received = batch; }
+  });
+  fake.deliver(frameCodec.encodeBlock([
+    { command: bytes('PONG'), correlationId: new Uint8Array(24).fill(1) },
+    { command: bytes('MSG encrypted'), correlationId: new Uint8Array(0), entityId: bytes('queue') }
+  ]));
+  assert.equal(received.length, 2);
+  assert.equal(received[0].tag, 'PONG');
+  assert.equal(received[1].tag, 'MSG');
+  assert.equal(new TextDecoder().decode(received[1].payload), 'encrypted');
+  assert.equal(Object.isFrozen(received), true);
+  assert.equal(Object.isFrozen(received[0]), true);
+  session.close();
+  assert.equal(fake.hasReceiver(), false);
+  assert.equal(fake.isClosed(), true);
+});
+
+test('fails closed on malformed transport blocks and unknown router response tags', () => {
+  for (const block of [
+    new Uint8Array(10),
+    frameCodec.encodeBlock([{ command: bytes('UNKNOWN') }])
+  ]) {
+    const fake = fakeTransport();
+    let errors = 0;
+    const session = sessionApi.create({
+      transport: fake.transport,
+      onError() { errors += 1; }
+    });
+    fake.deliver(block);
+    assert.equal(session.getState(), 'failed');
+    assert.equal(fake.isClosed(), true);
+    assert.equal(errors, 1);
+    assert.throws(() => session.send([{ command: bytes('PING') }]), /not open/);
+  }
+});
+
+test('fails closed if the batched response consumer throws', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses() { throw new Error('consumer failure'); }
+  });
+  fake.deliver(frameCodec.encodeBlock([{ command: bytes('PONG') }]));
+  assert.equal(session.getState(), 'failed');
+  assert.equal(fake.isClosed(), true);
+});
+
+test('rejects accessor-backed session options without invoking getters', () => {
+  const fake = fakeTransport();
+  let invoked = false;
+  const options = {};
+  Object.defineProperty(options, 'transport', {
+    get() { invoked = true; throw new Error('getter must not run'); }
+  });
+  assert.throws(() => sessionApi.create(options), /accessor properties/);
+  assert.equal(invoked, false);
+});
+
+test('rejects transport adapters with inherited or accessor-backed methods', () => {
+  const inherited = Object.create({
+    sendBlock() {},
+    setReceiver() {},
+    close() {}
+  });
+  assert.throws(() => sessionApi.create({ transport: inherited }), /plain object/);
+
+  const fake = fakeTransport();
+  const adapter = {
+    setReceiver: fake.transport.setReceiver,
+    close: fake.transport.close
+  };
+  Object.defineProperty(adapter, 'sendBlock', {
+    get() { throw new Error('getter must not run'); }
+  });
+  assert.throws(() => sessionApi.create({ transport: adapter }), /own data method/);
+});
+
+test('rejects non-boolean service-auth configuration', () => {
+  const fake = fakeTransport();
+  assert.throws(() => sessionApi.create({ transport: fake.transport, serviceAuth: 'yes' }), /must be a boolean/);
+});
+
+test('correlates router responses with registered request IDs and entity IDs', () => {
+  const fake = fakeTransport();
+  let received = null;
+  const session = sessionApi.create({
+    transport: fake.transport,
+    onResponses(batch) { received = batch; }
+  });
+  const correlationId = new Uint8Array(24).fill(44);
+  session.registerRequest({
+    correlationId,
+    expectedTags: ['OK'],
+    entityId: bytes('queue')
+  });
+  session.send([{
+    correlationId,
+    entityId: bytes('queue'),
+    command: bytes('PING')
+  }]);
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    entityId: bytes('queue'),
+    command: bytes('OK')
+  }]));
+  assert.equal(received[0].correlation.kind, 'response');
+  assert.equal(received[0].correlation.matched, true);
+  assert.equal(session.getState(), 'open');
+  session.close();
+});
+
+test('fails closed when a correlated response has the wrong expected tag', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const correlationId = new Uint8Array(24).fill(45);
+  session.registerRequest({ correlationId, expectedTags: ['OK'] });
+  fake.deliver(frameCodec.encodeBlock([{
+    correlationId,
+    command: bytes('ERR AUTH')
+  }]));
+  assert.equal(session.getState(), 'failed');
+  assert.equal(fake.isClosed(), true);
+  assert.throws(() => session.registerRequest({
+    correlationId: new Uint8Array(24).fill(46),
+    expectedTags: ['OK']
+  }), /not open/);
+});

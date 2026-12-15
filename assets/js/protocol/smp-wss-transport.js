@@ -7,6 +7,7 @@
   'use strict';
 
   const MAX_FRAME_BYTES = 1024 * 1024;
+  const DEFAULT_MAX_BUFFERED_BYTES = 4 * 1024 * 1024;
   const READY = Object.freeze({ CONNECTING: 0, OPEN: 1, CLOSING: 2, CLOSED: 3 });
 
   function validateEndpoint(value) {
@@ -41,6 +42,9 @@
     const connectionTimeoutMs = Number.isInteger(settings.connectionTimeoutMs)
       ? Math.min(Math.max(settings.connectionTimeoutMs, 1), 60000)
       : 15000;
+    const maxBufferedBytes = Number.isInteger(settings.maxBufferedBytes)
+      ? Math.min(Math.max(settings.maxBufferedBytes, 1024), 16 * 1024 * 1024)
+      : DEFAULT_MAX_BUFFERED_BYTES;
 
     if (!WebSocketImpl) throw new Error('WebSocket is unavailable in this browser.');
 
@@ -50,7 +54,8 @@
 
     function setState(next, detail) {
       state = next;
-      onState({ state: next, detail: detail || null });
+      // Observability callbacks must never break transport state transitions.
+      try { onState({ state: next, detail: detail || null }); } catch (_) {}
     }
 
     function connect() {
@@ -86,6 +91,10 @@
 
         candidate.addEventListener('open', () => {
           if (attempt !== generation) return;
+          if (settled || state !== 'connecting') {
+            try { if (candidate.readyState < READY.CLOSING) candidate.close(4001, 'stale-connect'); } catch (_) {}
+            return;
+          }
           settled = true;
           clearTimeout(timeout);
           setState('open');
@@ -102,10 +111,19 @@
             close(1009, 'frame-size-invalid');
             return;
           }
-          onFrame(frame.slice());
+          try {
+            const result = onFrame(frame.slice());
+            if (result && typeof result.then === 'function') {
+              result.catch(() => close(1011, 'frame-handler-failed'));
+            }
+          } catch (_) { close(1011, 'frame-handler-failed'); }
         });
         candidate.addEventListener('error', () => {
           if (attempt !== generation) return;
+          if (settled && state === 'open') {
+            close(1011, 'socket-error');
+            return;
+          }
           if (!settled) {
             settled = true;
             clearTimeout(timeout);
@@ -134,8 +152,15 @@
       if (bytes.byteLength < 1 || bytes.byteLength > maxFrameBytes) {
         throw new RangeError('Protocol frame size is outside the permitted range.');
       }
+      if (Number.isFinite(socket.bufferedAmount) && socket.bufferedAmount + bytes.byteLength > maxBufferedBytes) {
+        throw new Error('SMP transport outbound buffer limit exceeded.');
+      }
       // Pass a copy so callers cannot mutate bytes after the transport accepts them.
-      socket.send(bytes.slice());
+      try { socket.send(bytes.slice()); }
+      catch (error) {
+        close(1011, 'socket-send-failed');
+        throw new Error('SMP transport could not send the binary frame.');
+      }
     }
 
     function close(code, reason) {

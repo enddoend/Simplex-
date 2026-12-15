@@ -10,6 +10,23 @@
   const MAX_TRANSMISSION_BYTES = 0xffff;
   const CORRELATION_BYTES = 24;
 
+  function ownValue(object, name, fallback) {
+    if (object === undefined || object === null) return fallback;
+    if (typeof object !== 'object' || Array.isArray(object)) {
+      throw new TypeError('SMP codec fields must be a plain object.');
+    }
+    const prototype = Object.getPrototypeOf(object);
+    if (prototype !== Object.prototype && prototype !== null) {
+      throw new TypeError('SMP codec fields must be a plain object.');
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(object, name);
+    if (!descriptor) return fallback;
+    if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError('SMP codec fields must not use accessor properties.');
+    }
+    return descriptor.value;
+  }
+
   function bytesOf(value, label) {
     if (value instanceof Uint8Array) return value;
     if (value instanceof ArrayBuffer) return new Uint8Array(value);
@@ -34,19 +51,24 @@
     return bytes;
   }
 
-  function encode(fields) {
+  function encode(fields, options) {
     if (!fields || typeof fields !== 'object' || Array.isArray(fields)) {
       throw new TypeError('SMP transmission fields are required.');
     }
-    const authorization = shortString(fields.authorization, 'Authorization', true);
-    const hasServiceSig = fields.serviceSig !== undefined && fields.serviceSig !== null;
-    const serviceSig = hasServiceSig ? shortString(fields.serviceSig, 'Service signature', false) : null;
-    if (hasServiceSig && authorization.byteLength === 0) {
+    const authorization = shortString(ownValue(fields, 'authorization'), 'Authorization', true);
+    const serviceSigValue = ownValue(fields, 'serviceSig', null);
+    const serviceAuth = ownValue(options, 'serviceAuth', false);
+    if (typeof serviceAuth !== 'boolean') throw new TypeError('serviceAuth field must be a boolean.');
+    const hasServiceSig = serviceAuth && authorization.byteLength > 0;
+    const serviceSig = hasServiceSig
+      ? shortString(serviceSigValue, 'Service signature', true)
+      : null;
+    if (serviceSigValue !== undefined && serviceSigValue !== null && !hasServiceSig) {
       throw new TypeError('A service signature is only valid with non-empty authorization.');
     }
-    const correlationId = validateCorrelation(fields.correlationId);
-    const entityId = shortString(fields.entityId, 'Entity ID', true);
-    const command = shortString(fields.command, 'SMP command', false);
+    const correlationId = validateCorrelation(ownValue(fields, 'correlationId'));
+    const entityId = shortString(ownValue(fields, 'entityId'), 'Entity ID', true);
+    const command = shortString(ownValue(fields, 'command'), 'SMP command', false);
 
     // SMP v7+ omits the session identifier from the wire body; it remains empty here.
     let length = 1 + authorization.byteLength + (hasServiceSig ? 1 + serviceSig.byteLength : 0) +
@@ -75,8 +97,10 @@
     if (bytes.byteLength < 4 || bytes.byteLength > MAX_TRANSMISSION_BYTES) {
       throw new RangeError('SMP transmission length is outside the valid range.');
     }
-    const settings = options || {};
-    const hasServiceSig = settings.serviceSig === true;
+    const serviceAuth = ownValue(options, 'serviceAuth', false);
+    if (typeof serviceAuth !== 'boolean') {
+      throw new TypeError('serviceAuth option must be a boolean.');
+    }
     let offset = 0;
 
     function readShortString(label, allowEmpty) {
@@ -91,11 +115,8 @@
 
     const authorization = readShortString('Authorization', true);
     let serviceSig = null;
-    if (hasServiceSig) {
-      if (authorization.byteLength === 0) {
-        throw new TypeError('A service signature is only valid with non-empty authorization.');
-      }
-      serviceSig = readShortString('Service signature', false);
+    if (serviceAuth && authorization.byteLength > 0) {
+      serviceSig = readShortString('Service signature', true);
     }
     const correlationId = readShortString('Correlation ID', true);
     if (correlationId.byteLength !== 0 && correlationId.byteLength !== CORRELATION_BYTES) {
@@ -108,7 +129,7 @@
 
     return Object.freeze({
       authorization,
-      serviceSig,
+      serviceSig: serviceSig && serviceSig.byteLength ? serviceSig : null,
       correlationId,
       entityId,
       command

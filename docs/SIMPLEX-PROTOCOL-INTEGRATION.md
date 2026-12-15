@@ -112,3 +112,80 @@ The local synchronization state helper models the Agent's answered-ratchet-key c
 The helper's `answeredKeyHashPresent`, `answeredKeyHashMatched` and `authenticated` fields are **integration assertions**, not cryptographic proofs. They must be constructed only by a reviewed, in-process SimpleX Agent adapter after parsing and authenticating the relevant Agent/ratchet result and, for a started ratchet, comparing the hash against the pending local ratchet keys. They must never be populated from WordPress REST input, SMP router payload fields, browser UI state, or arbitrary application callbacks. The present plugin does not yet contain that trusted Agent adapter, so these transitions are currently state-machine logic exercised by unit tests, not a live protocol security guarantee.
 
 Upstream review references: `src/Simplex/Messaging/Agent.hs` (ratchet key selection, `notifyAgreed`, synchronization reset) and `src/Simplex/Messaging/Agent/Protocol.hs` (`RatchetSyncState` and crypto-error mapping) in the official [simplexmq repository](https://github.com/simplex-chat/simplexmq). The upstream implementation also prohibits application sends while state is `RSRequired`, `RSStarted`, or `RSAgreed`. Keep this behavior covered by protocol-state and outbound-send tests.
+
+
+## Browser Agent adapter boundary contract
+
+The new `assets/js/protocol/smp-agent-adapter-contract.js` module defines the minimum interface expected from a future browser-native SimpleX Agent adapter. It requires a plain object with own data-property metadata (`protocolFamily`, `transport`, pinned `sourceRevision`, and `buildId`) and own function-valued methods for connection lifecycle, contact creation, encrypted send/receive, and acknowledgement. Accessor-backed and inherited adapter members are rejected without invoking getters.
+
+The facade only permits credential-free `wss://` relay endpoints and only accepts bounded non-empty `Uint8Array` packets through `sendEncrypted`; it copies packet bytes before handing them to the adapter. This is a transport/API boundary, not a transport implementation: it does not open sockets, implement SMP/Agent Protocol, encrypt messages, authenticate received events, or verify the claimed source revision/build ID. Those claims require a separately pinned, reproducibly built and reviewed adapter plus cryptographic interoperability tests. The facade's metadata is descriptive and must never be treated as proof that an adapter is trusted.
+
+
+### Adapter connection lifecycle guard
+
+The adapter facade now owns a minimal lifecycle state (disconnected, connecting, connected, disconnecting). Data-plane calls (createConnection, sendEncrypted, receive, acknowledge) fail closed unless the WSS connection has completed successfully. Concurrent connects to the same normalized relay share one in-flight promise; a competing relay is rejected. A failed connect returns the facade to the disconnected state so a caller may retry. Disconnect disables new data-plane calls immediately and waits for an in-flight connect to settle before invoking the adapter's disconnect method.
+
+This is lifecycle coordination at the facade boundary only. It does not prove that the underlying adapter has authenticated the relay, that a receive operation is cryptographically authenticated, or that disconnect cancels an adapter's in-flight receive/network operation. The concrete adapter must define and test those transport semantics. The facade also does not serialize application sends or implement reconnect/backoff policy.
+
+
+The lifecycle guard also treats failed disconnect cleanup as a `faulted` condition: reconnect attempts are rejected until a subsequent disconnect cleanup succeeds. If disconnect is requested while connect is pending, the facade waits for that attempt, invokes adapter cleanup even if connect failed, and preserves the original connection error for the caller. This prevents a new connection from racing with unfinished cleanup. These rules coordinate the facade only; adapter-specific socket teardown still requires its own tests.
+
+
+## Browser WSS transport primitive
+
+`assets/js/protocol/smp-wss-transport.js` provides a narrow browser WebSocket transport primitive. It accepts only credential-free `wss://` endpoints, requests binary `ArrayBuffer` frames, rejects text and oversized frames, copies inbound and outbound frame bytes, enforces a configurable outbound `bufferedAmount` ceiling, and closes the socket if the frame consumer throws. Observability callback failures are isolated so they cannot interrupt transport state transitions. Connection timeout, socket errors and close events update the exposed transport state.
+
+This module is deliberately not an SMP client or Agent Protocol implementation. It does not serialize SMP commands, parse router responses, authenticate relay identity beyond the browser's TLS/WebSocket origin validation, implement queue handshakes, acknowledgements, retries or message sequencing, or provide end-to-end encryption. It is not yet wired into the Agent adapter facade or plugin UI. A conforming protocol codec/agent must own those responsibilities and be tested against an upstream reference implementation.
+
+
+### WSS transport race and backpressure hardening
+
+The browser transport now ignores late `open` events after a timed-out or locally closed connection attempt, preventing a rejected connection promise from being followed by an incorrectly reopened transport. Socket errors after an established open state trigger a controlled close. The outbound backpressure check includes the size of the frame being added (`bufferedAmount + frameBytes`), not only the bytes already queued. If an inbound frame handler returns a promise that rejects, the transport closes rather than leaving an unhandled rejection. Regression tests cover these cases. These changes harden the transport primitive only; they do not add SMP framing or Agent semantics.
+
+
+## SMP transport block codec (2026-12-15)
+
+`assets/js/protocol/smp-transport-block-codec.js` implements only the outer fixed-size SMP transport-block envelope described in the SMP specification: a 16,384-byte block, a big-endian Word16 unpadded payload length, a one-byte transmission count, and repeated big-endian Word16 transmission lengths followed by opaque transmission bytes. The remaining outer block bytes must be the specified `#` padding. The parser rejects wrong block sizes, invalid lengths, empty or truncated transmission entries, count mismatches, trailing payload bytes and invalid padding. Both directions copy byte arrays and the encoder enforces the one-byte count and block capacity limits.
+
+This is framing validation, not a complete SMP implementation. It does not parse authorization, correlation IDs, entity IDs, SMP commands or router responses; it does not create signatures/authenticators, verify router identity, perform the TLS 1.3 transport handshake, negotiate ALPN, or encrypt/decrypt SMP envelopes. It is not yet connected to the WSS transport primitive. SMP itself is transport-agnostic and specifies ordered reliable byte-stream semantics; the reference transport described in the specification is TLS over TCP, while WebSockets are only a possible alternate transport and require compatible router support. A browser WSS connection cannot be assumed to work with arbitrary public relays.
+
+Reference: [SimpleX Messaging Protocol, “SMP Transmission and transport block structure” and “Transport connection with the SMP router”](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md).
+
+
+## SMP transmission envelope codec
+
+The module `assets/js/protocol/smp-transmission-codec.js` now encodes and decodes the transmission envelope after the outer transport-block length/count framing. It handles the length-prefixed `shortString` fields for authorization, optional service signature, correlation ID and entity ID, while preserving the remaining command bytes as opaque data.
+
+The current upstream SMP specification omits the transport `sessionIdentifier` from the wire body; it is bound to the transport connection and is not serialized into the transmission body. The codec therefore does not accept a caller-supplied session ID field. Correlation IDs are validated as either empty (router notifications) or exactly 24 bytes. Service signatures are an explicit service-auth context (`{ serviceAuth: true }`) because their optional presence cannot be inferred safely from the byte stream alone; callers must know whether the transport is a service session. Authorization and entity IDs are not interpreted as queue IDs or verified cryptographically.
+
+The codec rejects malformed short-string lengths, truncated fields, invalid correlation ID sizes, missing command bytes, oversized short strings, inherited/accessor-backed fields and accessor-backed options. It does not parse individual SMP commands, calculate authorizations, verify signatures/authenticators, correlate responses, negotiate SMP versions, or implement queue lifecycle. The source reference for the envelope grammar is the official [SMP transmission and transport block structure](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/simplex-messaging.md#smp-transmission-and-transport-block-structure).
+
+
+## Composed SMP frame codec
+
+`assets/js/protocol/smp-frame-codec.js` composes the fixed-size transport-block codec with the transmission-envelope codec. `decodeBlock()` validates the outer 16,384-byte block and then parses every contained transmission; `encodeBlock()` serializes each envelope before assembling the fixed-size block. The composition is all-or-nothing: a malformed transmission rejects the block decode rather than returning a partial list. Service-signature parsing remains an explicit caller-supplied context. The frame codec still treats command bytes as opaque and does not authorize, authenticate, decrypt, correlate, or execute commands. It is not yet wired into WSS transport or a live Agent session.
+
+
+## SMP command and router-response tag dispatch
+
+`assets/js/protocol/smp-command-tag-codec.js` now recognizes the current upstream SMP client command tags and router response tags from `Simplex.Messaging.Protocol`. It returns the tag, upstream party classification, and a defensive copy of the opaque bytes after the first ASCII-space separator. It rejects unknown tags, lowercase/non-ASCII tag bytes, empty tags, and a trailing separator with no payload. Command and response registries are deliberately separate, so a router response cannot be mistaken for a client command.
+
+This is a tag discriminator only. It does not parse or validate the command-specific ABNF arguments, enforce version-dependent command forms, verify cryptographic authorization/signatures, validate party-to-entity binding, correlate response IDs, or implement router state transitions. Those checks must be added before any command is sent or trusted. The tag list is based on the upstream `simplex-chat/simplexmq` `src/Simplex/Messaging/Protocol.hs` command and `BrokerMsgTag` definitions.
+
+## Protocol version and service-auth note
+
+The transmission envelope follows the upstream transport grammar: an authorization shortString, an optional service-signature shortString only in service-auth sessions when authorization is non-empty, then the authorized body. The current transport session identifier is empty on wire; correlation ID, entity ID and command follow within the authorized body. When service-auth context is active, the optional service signature field is still represented as a shortString even when its value is absent (zero length). The codec requires the caller to supply this context; it cannot safely infer it from bytes alone.
+
+
+## Transport-agnostic SMP frame session
+
+`assets/js/protocol/smp-frame-session.js` connects the frame codec to a deliberately narrow block-transport adapter contract: own data methods `sendBlock`, `setReceiver` and `close`. Outbound transmission envelopes are encoded as a complete fixed-size block before handoff. Inbound blocks are fully decoded and all response tags validated before a single frozen response batch is delivered to the consumer. Invalid block framing, malformed transmissions, unknown/non-response tags, transport send failures, or consumer exceptions move the session to a failed state and close the adapter. Options and transport methods reject accessor-backed/inherited properties.
+
+The adapter contract requires a reliable, ordered transport that preserves one complete 16,384-byte SMP block per receive callback. This module does not itself implement a TCP/TLS byte stream, WebSocket framing, SMP TLS handshake, router certificate pinning, reconnect/retry, queue sequencing, response correlation, command authorization, or E2EE. In particular, it must not be connected directly to a generic WebSocket endpoint unless a separately reviewed relay adapter proves that the endpoint provides the required SMP block framing and ordering semantics.
+
+
+## SMP request/response correlation ledger
+
+`assets/js/protocol/smp-response-correlation.js` adds a bounded in-memory ledger for request/response correlation. A caller registers a 24-byte transmission correlation ID, the exact allowed router response tag set, and optionally the expected entity ID before sending. The frame session exposes `registerRequest()` and `cancelRequest()`; each inbound response is classified as a matched response, an unsolicited notification (empty correlation ID), or an unmatched response. A matched entry is consumed once. Duplicate IDs, unexpected response tags, and mismatched non-empty entity IDs are rejected; the ledger is capped at 4,096 pending requests by default and is cleared when the session closes or fails.
+
+This ledger does not create or authenticate correlation IDs, infer which response a command should produce, implement command-specific state transitions, or persist pending operations across reloads. The caller must register the correct expected response tag(s) from the SMP command semantics and cancel or rebuild pending state after a disconnect. Unmatched non-empty IDs are surfaced as unmatched rather than treated as authenticated responses. Empty-correlation router notifications remain separate from request responses and must pass their own queue/agent authorization and integrity checks before being acted upon.
