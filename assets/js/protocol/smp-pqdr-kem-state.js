@@ -64,9 +64,19 @@
     }
   }
 
-  function applyInbound(current, header) {
+  function applyInbound(current, header, context) {
     const state = createState(current);
     validateHeader(header);
+    if (!context || typeof context !== 'object' || typeof context.dhRatchet !== 'boolean') {
+      throw new TypeError('PQDR KEM processing requires an explicit DH-ratchet decision from the authenticated Double Ratchet layer.');
+    }
+    if (!context.dhRatchet) {
+      return Object.freeze({
+        state,
+        action: 'defer_kem_until_dh_ratchet',
+        requiresKEM: false
+      });
+    }
 
     if (header.kem === HEADER_KEM.NONE) {
       if (state.mode !== MODE.DISABLED && !state.allowDowngrade) {
