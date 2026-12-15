@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.29.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.30.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -146,3 +146,8 @@ The protocol layer adds `smp-command-builder.js` for exact PING and ACK command 
 `smp-handshake-parser.js` validates the fixed 16,384-byte router hello block, the padded-length field, SMP min/max version range, session identifier and padding. It negotiates the highest compatible version and parses the optional post-handshake service response marker. Router certificate-chain and signed-key extension bytes are retained as opaque data only: no certificate path, fingerprint or signature verification is performed, and this parser MUST NOT be treated as an authenticated router handshake. The client hello is not yet generated or sent by the WSS transport.
 
 The command builder now also supports exact SUB, GET and SEND command framing. SEND requires an already encrypted opaque message body and explicit notification flag; this module does not encrypt, sign, authorize, or construct the SMP message cryptographic envelope. These modules remain unconnected to the live transport.
+
+
+## SMP queue lifecycle state machine (0.30.0)
+
+`assets/js/protocol/smp-queue-lifecycle.js` provides a guarded local state machine for queue setup: idle → creating → awaiting IDS → queue created → subscribing → active, with explicit failed and ended terminal states. It accepts queue ID and server public-key bytes only after the caller has parsed and validated an IDS response, copies binary metadata defensively, and rejects out-of-order transitions. It does not create a queue, parse IDS, authenticate the router, establish cryptographic authorization, or subscribe over the network. The module is registered as a dashboard dependency but is not yet invoked by the UI or connected to WSS. Its tests cover state ordering, invalid transitions, defensive copies, malformed metadata and observer isolation.
