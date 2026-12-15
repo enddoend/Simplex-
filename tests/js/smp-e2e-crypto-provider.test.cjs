@@ -220,3 +220,80 @@ test('copies and zeroizes backend-owned shared secret output buffers', async () 
   assert.equal(secret.every((byte) => byte === 4), true);
   assert.equal(backendSecret.every((byte) => byte === 0), true);
 });
+
+
+test('copies and zeroizes backend output buffers across KEM, HKDF, AES-GCM and RNG', async () => {
+  const captured = {};
+  const { backend } = makeBackend({
+    async sntrup761GenerateKeyPair() {
+      captured.kemPair = {
+        publicKey: new Uint8Array(1158).fill(11),
+        privateKey: new Uint8Array(1763).fill(12)
+      };
+      return captured.kemPair;
+    },
+    async sntrup761Encapsulate() {
+      captured.encapsulation = {
+        ciphertext: new Uint8Array(1039).fill(13),
+        sharedSecret: new Uint8Array(32).fill(14)
+      };
+      return captured.encapsulation;
+    },
+    async sntrup761Decapsulate() {
+      captured.decapsulated = new Uint8Array(32).fill(15);
+      return captured.decapsulated;
+    },
+    async hkdfSha512(_ikm, _salt, _info, length) {
+      captured.hkdf = new Uint8Array(length).fill(16);
+      return captured.hkdf;
+    },
+    async aes256GcmEncrypt() {
+      captured.encrypted = {
+        ciphertext: new Uint8Array([17, 18]),
+        tag: new Uint8Array(16).fill(19)
+      };
+      return captured.encrypted;
+    },
+    async aes256GcmDecrypt() {
+      captured.plaintext = new Uint8Array([20, 21, 22]);
+      return captured.plaintext;
+    },
+    async randomBytes(length) {
+      captured.random = new Uint8Array(length).fill(23);
+      return captured.random;
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+
+  const kemPair = await crypto.sntrup761GenerateKeyPair();
+  assert.equal(kemPair.privateKey[0], 12);
+  assert.equal(captured.kemPair.privateKey.every((byte) => byte === 0), true);
+  assert.equal(captured.kemPair.publicKey.every((byte) => byte === 0), true);
+
+  const encapsulated = await crypto.sntrup761Encapsulate(new Uint8Array(1158));
+  assert.equal(encapsulated.sharedSecret[0], 14);
+  assert.equal(captured.encapsulation.sharedSecret.every((byte) => byte === 0), true);
+  assert.equal(captured.encapsulation.ciphertext.every((byte) => byte === 0), true);
+
+  const decapsulated = await crypto.sntrup761Decapsulate(new Uint8Array(1763), new Uint8Array(1039));
+  assert.equal(decapsulated[0], 15);
+  assert.equal(captured.decapsulated.every((byte) => byte === 0), true);
+
+  const derived = await crypto.hkdfSha512(new Uint8Array([1]), new Uint8Array(0), new Uint8Array(0), 32);
+  assert.equal(derived[0], 16);
+  assert.equal(captured.hkdf.every((byte) => byte === 0), true);
+
+  const encrypted = await crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([1]), new Uint8Array(0));
+  assert.equal(encrypted.tag[0], 19);
+  assert.equal(captured.encrypted.tag.every((byte) => byte === 0), true);
+  assert.equal(captured.encrypted.ciphertext.every((byte) => byte === 0), true);
+
+  const plaintext = await crypto.aes256GcmDecrypt(new Uint8Array(32), new Uint8Array(16), encrypted.ciphertext, encrypted.tag, new Uint8Array(0));
+  assert.equal(plaintext[0], 20);
+  assert.equal(captured.plaintext.every((byte) => byte === 0), true);
+
+  const random = await crypto.randomBytes(8);
+  assert.equal(random[0], 23);
+  assert.equal(captured.random.every((byte) => byte === 0), true);
+});
