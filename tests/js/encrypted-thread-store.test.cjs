@@ -148,7 +148,6 @@ test('snapshots and freezes receipt metadata before asynchronous verification', 
   const pending = thread.updateDelivery(12, 'abcdefghijklmnop', 'received', receipt);
   receipt.proof.value = 'tampered';
   receipt.bytes[0] = 99;
-  release();
   await pending;
   assert.equal(observed.proof.value, 'original');
   assert.deepEqual([...observed.bytes], [7, 8]);
