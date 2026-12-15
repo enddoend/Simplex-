@@ -62,7 +62,7 @@ jobs:
         run: php tests/php/device-auth-test.php
       - name: Test REST route authentication policies
         run: php tests/php/rest-route-security-test.php
-      - name: Test Chatten activation and upgrade page setup
+      - name: Test VIP CHAT activation and upgrade page setup
         run: php tests/php/activation-page-test.php
 
   static-checks:
