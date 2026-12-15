@@ -310,3 +310,8 @@ This is an integration boundary, not a completed live inbound path: the SMP hand
 Inbound ratchet processing now refuses to run unless the contact has a persisted agent-message chain state containing an unsigned 64-bit next message ID, an empty initial previous hash or a 32-byte SHA-256 digest, and the declared SHA-256 algorithm. The repository checks this state before invoking the decryptor. A successful inbound step must return a valid next chain state, which is committed in the same encrypted batch as the new ratchet state, decoded message and processed delivery ledger.
 
 The chain initializer validates the initial values, writes them under the contact-scoped encrypted session record while holding the cross-tab contact lock, and refuses to reset an existing chain. The initial ID/hash must come from a protocol-authenticated SimpleX session; this plugin does not yet provision it automatically from a live EREADY handshake. Missing or malformed state fails closed. This does not constitute completed live SimpleX interoperability or production E2EE.
+
+
+### Vault typed-value serialization correction (0.58.1)
+
+The typed-value deserializer now validates decimal BigInt payloads with the correct digit expression before constructing a BigInt. This fixes the CI-discovered failure when reopening a vault record containing protocol message IDs. The round-trip test covers BigInt, Uint8Array, ArrayBuffer and nested SHA-256 hash bytes. This remains local encrypted-vault serialization; it does not implement SimpleX transport or ratchet cryptography.
