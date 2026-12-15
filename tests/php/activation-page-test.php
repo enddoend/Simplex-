@@ -138,4 +138,17 @@ $GLOBALS['pfcc_insert_error'] = true;
 PFCC_Activation::ensure_chat_page();
 expect_page( 'simulated insert failure' === get_option( PFCC_Activation::NOTICE_OPTION ), 'page creation failure is stored for an admin notice without throwing' );
 
+$GLOBALS['pfcc_test_options'] = array();
+$GLOBALS['pfcc_test_pages'] = array();
+$GLOBALS['pfcc_insert_error'] = false;
+PFCC_Activation::maybe_upgrade_chat_page();
+expect_page( get_option( PFCC_Activation::PAGE_SETUP_VERSION_OPTION ) === PFCC_Activation::PAGE_SETUP_VERSION, 'upgrade repair records completion after successful page setup' );
+expect_page( get_post( get_option( PFCC_Activation::PAGE_OPTION ) ) !== null, 'upgrade repair creates Chatten without plugin reactivation' );
+
+$GLOBALS['pfcc_test_options'] = array();
+$GLOBALS['pfcc_test_pages'] = array();
+$GLOBALS['pfcc_insert_error'] = true;
+PFCC_Activation::maybe_upgrade_chat_page();
+expect_page( ! get_option( PFCC_Activation::PAGE_SETUP_VERSION_OPTION, '' ), 'failed upgrade repair is not marked complete and can retry' );
+
 echo "All activation page tests passed.\n";
