@@ -84,3 +84,42 @@ Do not enable live chat until all of the following are true:
 - Agent implementation: https://github.com/simplex-chat/simplexmq/tree/30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2/src/Simplex/Messaging
 - Agent client API: https://github.com/simplex-chat/simplexmq/blob/30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2/src/Simplex/Messaging/Agent.hs
 - Upstream license: https://github.com/simplex-chat/simplexmq/blob/30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2/LICENSE
+
+
+## Updated compiler feasibility findings
+
+GHC 9.14.1's official documentation describes the `wasm32-wasi` backend,
+JavaScript FFI, and browser execution. The backend/toolchain is still a
+specialized cross-compiler setup rather than a normal stock GHC target. The
+official guide documents a post-link JavaScript module and WASI initialization
+requirements.
+
+A source inspection of the pinned SimpleXMQ revision found material browser
+portability blockers that must be resolved rather than hidden behind an FFI:
+
+- The Agent environment imports `Network.Socket`, TLS transports, and
+  network client modules. Browser networking must be adapted to browser
+  WebSocket APIs; raw TCP/socket access is not available to page JavaScript.
+- The default Agent store is SQLite-backed and imports SQLite C bindings,
+  filesystem operations, and file paths. A browser build needs a deliberate
+  IndexedDB-backed store implementation through the Agent's storage
+  abstraction, not a fake filesystem or plaintext fallback.
+- The package includes native C sources for SHA-512, SNTRUP761, BLS12-381
+  support, and BBS support. Their WASM compatibility, compiler flags, and
+  cryptographic test vectors need separate verification.
+- The package dependency set includes networking/TLS, filesystem, zstd,
+  SQLite, and other packages whose browser/WASI support cannot be assumed.
+
+Consequently, the next engineering step is a small isolated build spike against
+the exact pinned upstream commit: first compile a minimal Agent dependency
+slice, then replace transport and storage boundaries, and only then attempt
+the complete Agent. Do not mark the browser engine as implemented until the
+full build, browser runtime tests, and official-client interoperability pass.
+
+References:
+- GHC 9.14.1 WASM guide:
+  https://downloads.haskell.org/ghc/9.14.1.20261110/docs/users_guide/wasm.html
+- GHC 9.14.1 release notes:
+  https://downloads.haskell.org/ghc/9.14.1.20261110/docs/users_guide/9.14.1-notes.html
+- Pinned SimpleXMQ source:
+  https://github.com/simplex-chat/simplexmq/tree/30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2
