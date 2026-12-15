@@ -1,0 +1,35 @@
+name: SimpleX WASM toolchain smoke test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wasm-toolchain:
+    name: Pinned GHC WASM compiler smoke test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Compile pinned Haskell WASM smoke test
+        shell: bash
+        run: |
+          set -euo pipefail
+          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340 --command bash -euo pipefail -c '
+            wasm32-wasi-ghc --version
+            wasm32-wasi-ghc wasm-spike/Main.hs -o /tmp/simplex-wasm-smoke.wasm
+            test -s /tmp/simplex-wasm-smoke.wasm
+          '
+
+      - name: Validate WebAssembly binary structure
+        run: |
+          node -e "const fs=require('node:fs'); const b=fs.readFileSync('/tmp/simplex-wasm-smoke.wasm'); if (b.length < 8 || b.subarray(0,4).toString('hex') !== '0061736d') process.exit(1); console.log('WASM module valid header; bytes:', b.length);"
