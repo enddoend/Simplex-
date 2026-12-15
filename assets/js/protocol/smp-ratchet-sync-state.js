@@ -1,0 +1,71 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCSmpRatchetSyncState = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const STATES = Object.freeze({
+    OK: 'RSOk',
+    ALLOWED: 'RSAllowed',
+    REQUIRED: 'RSRequired',
+    STARTED: 'RSStarted',
+    AGREED: 'RSAgreed'
+  });
+  const VALUES = Object.freeze(Object.values(STATES));
+
+  function assertState(state) {
+    if (!VALUES.includes(state)) throw new TypeError('Unknown SimpleX ratchet synchronization state.');
+  }
+
+  function transition(state, event) {
+    assertState(state);
+    if (!event || typeof event.type !== 'string') throw new TypeError('A ratchet synchronization event is required.');
+    let next;
+    switch (event.type) {
+      case 'desync_allowed':
+        if (state === STATES.OK) next = STATES.ALLOWED;
+        else if (state === STATES.ALLOWED || state === STATES.REQUIRED) next = state;
+        else throw new Error('Cannot mark ratchet desynchronization during an active resynchronization.');
+        break;
+      case 'desync_required':
+        if (state === STATES.OK || state === STATES.ALLOWED) next = STATES.REQUIRED;
+        else if (state === STATES.REQUIRED) next = state;
+        else throw new Error('Cannot escalate desynchronization during an active resynchronization.');
+        break;
+      case 'start':
+        if (state !== STATES.ALLOWED && state !== STATES.REQUIRED) {
+          throw new Error('Ratchet resynchronization can start only from RSAllowed or RSRequired.');
+        }
+        next = STATES.STARTED;
+        break;
+      case 'ratchet_key_received':
+        if (state === STATES.AGREED) next = state;
+        else next = STATES.AGREED;
+        break;
+      case 'message_decrypted':
+        if (state === STATES.OK || state === STATES.ALLOWED || state === STATES.REQUIRED || state === STATES.AGREED) {
+          next = STATES.OK;
+        } else {
+          throw new Error('A successfully decrypted message cannot complete synchronization before ratchet agreement.');
+        }
+        break;
+      default:
+        throw new TypeError('Unsupported SimpleX ratchet synchronization event.');
+    }
+    return Object.freeze({ previousState: state, state: next, changed: next !== state });
+  }
+
+  function canStart(state) {
+    assertState(state);
+    return state === STATES.ALLOWED || state === STATES.REQUIRED;
+  }
+
+  function canSendApplicationMessage(state) {
+    assertState(state);
+    return state !== STATES.REQUIRED && state !== STATES.STARTED && state !== STATES.AGREED;
+  }
+
+  return Object.freeze({ STATES, transition, canStart, canSendApplicationMessage });
+});
