@@ -2,7 +2,7 @@
 /**
  * Plugin Name: pF CC Encrypted Chat
  * Description: WordPress account, Creator membership and contact-control foundation for a browser-based encrypted chat client.
- * Version: 0.58.8
+ * Version: 0.58.9
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Text Domain: pf-cc-encrypted-chat
