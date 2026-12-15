@@ -52,22 +52,40 @@
 
       this.opening = new Promise((resolve, reject) => {
         const request = this.indexedDB.open(this.databaseName, this.databaseVersion);
+        let settled = false;
         request.onupgradeneeded = () => {
+          if (settled) return;
           const database = request.result;
           if (!database.objectStoreNames.contains(STORE)) {
             database.createObjectStore(STORE, { keyPath: 'id' });
           }
         };
         request.onsuccess = () => {
-          this.database = request.result;
-          this.database.onversionchange = () => {
-            this.database.close();
-            this.database = null;
+          const database = request.result;
+          // A blocked open may still later succeed after another tab closes.
+          // Do not resurrect a rejected open or leak an unowned connection.
+          if (settled) {
+            database.close();
+            return;
+          }
+          settled = true;
+          this.database = database;
+          database.onversionchange = () => {
+            database.close();
+            if (this.database === database) this.database = null;
           };
-          resolve(this.database);
+          resolve(database);
         };
-        request.onerror = () => reject(request.error || new Error('Unable to open the local vault.'));
-        request.onblocked = () => reject(new Error('The local vault is blocked by another browser tab.'));
+        request.onerror = () => {
+          if (settled) return;
+          settled = true;
+          reject(request.error || new Error('Unable to open the local vault.'));
+        };
+        request.onblocked = () => {
+          if (settled) return;
+          settled = true;
+          reject(new Error('The local vault is blocked by another browser tab.'));
+        };
       }).finally(() => {
         this.opening = null;
       });
