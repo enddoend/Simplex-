@@ -152,7 +152,6 @@
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
           assertActive();
           const value = await store.get(recordId);
-          assertActive();
           return value === null || value === undefined ? null : snapshot(value);
         });
       });
@@ -165,7 +164,6 @@
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
           assertActive();
           await store.put(recordId, safeValue);
-          assertActive();
           return true;
         });
       });
@@ -204,7 +202,6 @@
       return options.withLock('simplex-agent-vault-' + namespace, async () => {
         assertActive();
         await store.putMany(safe);
-        assertActive();
         return safe.length;
       });
       });
@@ -218,7 +215,6 @@
       return options.withLock('simplex-agent-vault-' + namespace, async () => {
         assertActive();
         const rows = await store.list();
-        assertActive();
         if (!Array.isArray(rows)) throw new TypeError('Vault list operation returned an invalid result.');
         const keys = [];
         rows.forEach((row) => {
@@ -241,7 +237,6 @@
         return options.withLock('simplex-agent-vault-' + namespace, async () => {
           assertActive();
           await store.delete(recordId);
-          assertActive();
           return true;
         });
       });
