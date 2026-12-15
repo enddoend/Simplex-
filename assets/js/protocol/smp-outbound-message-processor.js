@@ -39,6 +39,38 @@
       throw new TypeError('The SimpleX ratchet synchronization state model is required.');
     }
 
+    function readRatchetSyncRecord(record) {
+      if (record === null || record === undefined) {
+        return { state: ratchetSyncState.STATES.OK, pending: false };
+      }
+      if (typeof record !== 'object' || Array.isArray(record)) {
+        throw new TypeError('Persisted ratchet synchronization record is invalid.');
+      }
+      const prototype = Object.getPrototypeOf(record);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError('Persisted ratchet synchronization record must be a plain object.');
+      }
+      const stateDescriptor = Object.getOwnPropertyDescriptor(record, 'state');
+      const pendingDescriptor = Object.getOwnPropertyDescriptor(record, 'ratchetSyncPending');
+      if (stateDescriptor && !Object.prototype.hasOwnProperty.call(stateDescriptor, 'value')) {
+        throw new TypeError('Persisted ratchet synchronization state must be a data property.');
+      }
+      if (pendingDescriptor && !Object.prototype.hasOwnProperty.call(pendingDescriptor, 'value')) {
+        throw new TypeError('Persisted ratchet synchronization pending flag must be a data property.');
+      }
+      if (pendingDescriptor && typeof pendingDescriptor.value !== 'boolean') {
+        throw new TypeError('Persisted ratchet synchronization pending flag is invalid.');
+      }
+      if (stateDescriptor && typeof stateDescriptor.value !== 'string') {
+        throw new TypeError('Persisted ratchet synchronization state is invalid.');
+      }
+      return {
+        state: stateDescriptor ? stateDescriptor.value :
+          (pendingDescriptor && pendingDescriptor.value ? ratchetSyncState.STATES.STARTED : ratchetSyncState.STATES.OK),
+        pending: !!(pendingDescriptor && pendingDescriptor.value)
+      };
+    }
+
     async function sendText(contactId, text, context) {
       if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
         throw new TypeError('A valid local contact ID is required.');
@@ -53,13 +85,8 @@
         // This check runs inside the same per-contact Web Lock as the ratchet
         // transaction. A concurrent resynchronization cannot race past it.
         const syncRecord = await repository.get('session', 'ratchet-sync-' + contactId);
-        const syncState = syncRecord && typeof syncRecord.state === 'string'
-          ? syncRecord.state
-          : (syncRecord && syncRecord.ratchetSyncPending === true
-            ? ratchetSyncState.STATES.STARTED
-            : ratchetSyncState.STATES.OK);
-        if (syncRecord && syncRecord.ratchetSyncPending === true ||
-            !ratchetSyncState.canSendApplicationMessage(syncState)) {
+        const syncSnapshot = readRatchetSyncRecord(syncRecord);
+        if (syncSnapshot.pending || !ratchetSyncState.canSendApplicationMessage(syncSnapshot.state)) {
           throw new Error('Application messages are blocked until SimpleX ratchet resynchronization completes.');
         }
 
