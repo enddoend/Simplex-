@@ -25,39 +25,71 @@
   }
 
   function snapshot(value) {
-    if (value === null || typeof value !== 'object' || Array.isArray(value) ||
-        (Object.getPrototypeOf(value) !== Object.prototype && Object.getPrototypeOf(value) !== null)) {
-      throw new TypeError('SimpleX Agent records must be plain objects.');
-    }
-    const descriptors = Object.getOwnPropertyDescriptors(value);
-    const keys = Reflect.ownKeys(descriptors);
-    if (keys.length > 64 || keys.some((key) => typeof key !== 'string')) {
-      throw new TypeError('SimpleX Agent record exceeds the field limit.');
-    }
-    const copy = Object.create(null);
-    let bytes = 0;
-    keys.forEach((key) => {
-      const descriptor = descriptors[key];
-      if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
-        throw new TypeError('SimpleX Agent records cannot contain accessors.');
+    const seen = new WeakSet();
+    const budget = { nodes: 0, bytes: 0 };
+    function clone(input, depth) {
+      if (input === null || typeof input === 'boolean') return input;
+      if (typeof input === 'number') {
+        if (!Number.isFinite(input)) throw new TypeError('Agent record numbers must be finite.');
+        return input;
       }
-      const item = descriptor.value;
-      if (typeof item === 'string') {
-        bytes += item.length * 2;
-        copy[key] = item;
-      } else if (typeof item === 'number' && Number.isFinite(item)) {
-        copy[key] = item;
-      } else if (typeof item === 'boolean' || item === null) {
-        copy[key] = item;
-      } else if (item instanceof Uint8Array) {
-        bytes += item.byteLength;
-        copy[key] = new Uint8Array(item);
+      if (typeof input === 'string') {
+        budget.bytes += input.length * 2;
+        if (budget.bytes > 256 * 1024) throw new RangeError('SimpleX Agent record exceeds 256 KiB.');
+        return input;
+      }
+      if (typeof input !== 'object' || depth > 16) throw new TypeError('Agent record contains an unsupported value.');
+      budget.nodes += 1;
+      if (budget.nodes > 2048 || seen.has(input)) throw new TypeError('Agent record is cyclic or exceeds the node limit.');
+      if (input instanceof Uint8Array) {
+        budget.bytes += input.byteLength;
+        if (budget.bytes > 256 * 1024) throw new RangeError('SimpleX Agent record exceeds 256 KiB.');
+        return new Uint8Array(input);
+      }
+      if (input instanceof ArrayBuffer) {
+        budget.bytes += input.byteLength;
+        if (budget.bytes > 256 * 1024) throw new RangeError('SimpleX Agent record exceeds 256 KiB.');
+        return input.slice(0);
+      }
+      if (ArrayBuffer.isView(input)) throw new TypeError('Agent records support only Uint8Array binary data.');
+      const array = Array.isArray(input);
+      if (!array) {
+        const prototype = Object.getPrototypeOf(input);
+        if (prototype !== Object.prototype && prototype !== null) throw new TypeError('Agent records must use plain objects.');
+      }
+      seen.add(input);
+      let copy;
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      if (array) {
+        if (input.length > 256) throw new TypeError('Agent record array exceeds the item limit.');
+        copy = [];
+        for (let index = 0; index < input.length; index += 1) {
+          const descriptor = descriptors[String(index)];
+          if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) throw new TypeError('Agent arrays cannot contain holes or accessors.');
+          copy.push(clone(descriptor.value, depth + 1));
+        }
+        if (Reflect.ownKeys(input).some((key) => key !== 'length' &&
+            !(typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < input.length))) {
+          throw new TypeError('Agent arrays cannot contain extra properties.');
+        }
       } else {
-        throw new TypeError('SimpleX Agent records support only scalar fields and Uint8Array values.');
+        const keys = Reflect.ownKeys(descriptors);
+        if (keys.length > 64 || keys.some((key) => typeof key !== 'string')) throw new TypeError('Agent record exceeds the field limit.');
+        copy = Object.create(null);
+        keys.forEach((key) => {
+          const descriptor = descriptors[key];
+          if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) throw new TypeError('Agent records cannot contain accessors.');
+          budget.bytes += key.length * 2;
+          if (budget.bytes > 256 * 1024) throw new RangeError('SimpleX Agent record exceeds 256 KiB.');
+          copy[key] = clone(descriptor.value, depth + 1);
+        });
       }
-      if (bytes > 256 * 1024) throw new RangeError('SimpleX Agent record exceeds 256 KiB.');
-    });
-    return Object.freeze(copy);
+      seen.delete(input);
+      return Array.isArray(copy) ? Object.freeze(copy) : Object.freeze(copy);
+    }
+    const result = clone(value, 0);
+    if (!result || typeof result !== 'object' || Array.isArray(result)) throw new TypeError('SimpleX Agent records must be plain objects.');
+    return result;
   }
 
   function create(options) {
