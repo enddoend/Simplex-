@@ -57,6 +57,7 @@ test('snapshots single-message bytes and metadata before waiting for the contact
   input.messageId = 'qrstuvwxyzABCDEF';
   input.createdAt = 999;
   input.deliveryState = 'failed';
+  release();
   await pending;
   const stored = records.get('simplex/thread/12/abcdefghijklmnop');
   assert.equal(stored.ciphertext, 'AQIDBA==');
