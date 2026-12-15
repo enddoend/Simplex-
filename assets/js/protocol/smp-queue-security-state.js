@@ -6,18 +6,21 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
+  const STORAGE_PREFIX = 'smp-sender-state-';
+  const STATES = Object.freeze(['unsecured', 'secured', 'deleted']);
+
   function ownData(object, name, fallback) {
     if (!object || typeof object !== 'object' || Array.isArray(object)) {
-      throw new TypeError('Queue security event must be a plain object.');
+      throw new TypeError('Queue security value must be a plain object.');
     }
     const prototype = Object.getPrototypeOf(object);
     if (prototype !== Object.prototype && prototype !== null) {
-      throw new TypeError('Queue security event must be a plain object.');
+      throw new TypeError('Queue security value must be a plain object.');
     }
     const descriptor = Object.getOwnPropertyDescriptor(object, name);
     if (!descriptor) return fallback;
     if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
-      throw new TypeError('Queue security event must not contain accessor properties.');
+      throw new TypeError('Queue security value must not contain accessor properties.');
     }
     return descriptor.value;
   }
@@ -35,22 +38,91 @@
     return key;
   }
 
+  function queueStorageId(key) {
+    return STORAGE_PREFIX + key;
+  }
+
+  function decodeStoredRecord(record) {
+    const id = ownData(record, 'id');
+    const value = ownData(record, 'value');
+    if (typeof id !== 'string' || !id.startsWith(STORAGE_PREFIX)) {
+      throw new TypeError('Persisted sender queue record has an invalid storage ID.');
+    }
+    const key = id.slice(STORAGE_PREFIX.length);
+    if (!/^(?:[0-9a-f]{2}){16,24}$/.test(key)) {
+      throw new TypeError('Persisted sender queue record has an invalid queue key.');
+    }
+    if (ownData(value, 'schemaVersion') !== 1) {
+      throw new TypeError('Unsupported persisted sender queue state schema.');
+    }
+    const queueId = copyQueueId(ownData(value, 'queueId'));
+    if (keyOf(queueId) !== key) {
+      throw new TypeError('Persisted sender queue ID does not match its storage key.');
+    }
+    const state = ownData(value, 'state');
+    const sequence = ownData(value, 'sequence');
+    if (!STATES.includes(state) || !Number.isSafeInteger(sequence) || sequence < 1) {
+      throw new TypeError('Persisted sender queue lifecycle state is invalid.');
+    }
+    return { key, record: Object.freeze({ state, sequence }) };
+  }
+
   function create(options) {
     const verifyEvent = ownData(options, 'verifyEvent');
+    const repository = ownData(options, 'repository', null);
     if (typeof verifyEvent !== 'function') {
       throw new TypeError('A trusted asynchronous queue-event verifier is required.');
     }
+    if (repository !== null && (!repository || typeof repository.scan !== 'function' ||
+        typeof repository.put !== 'function')) {
+      throw new TypeError('Persistent queue state requires an unlocked encrypted protocol repository.');
+    }
 
     const records = new Map();
+    const pendingByQueue = new Map();
+    let readyComplete = repository === null;
+
+    async function restore() {
+      if (!repository) return;
+      const stored = await repository.scan('queue');
+      if (!Array.isArray(stored)) throw new TypeError('Encrypted queue repository returned an invalid scan result.');
+      const restored = new Map();
+      for (const entry of stored) {
+        const id = ownData(entry, 'id');
+        if (typeof id !== 'string' || !id.startsWith(STORAGE_PREFIX)) continue;
+        const decoded = decodeStoredRecord(entry);
+        if (restored.has(decoded.key)) throw new Error('Duplicate persisted sender queue state was detected.');
+        restored.set(decoded.key, decoded.record);
+      }
+      for (const [key, record] of restored) records.set(key, record);
+      readyComplete = true;
+    }
+
+    const ready = restore();
+
+    function assertReady() {
+      if (!readyComplete) throw new Error('Sender queue security state is not ready; await its ready promise first.');
+    }
 
     function getState(queueId) {
+      assertReady();
       const id = copyQueueId(queueId);
       const record = records.get(keyOf(id));
       if (!record || record.state === 'deleted') return null;
       return record.state;
     }
 
+    function serializeQueue(key, operation) {
+      const previous = pendingByQueue.get(key) || Promise.resolve();
+      const current = previous.catch(() => {}).then(operation);
+      pendingByQueue.set(key, current);
+      return current.finally(() => {
+        if (pendingByQueue.get(key) === current) pendingByQueue.delete(key);
+      });
+    }
+
     async function applyEvent(event) {
+      await ready;
       const type = ownData(event, 'type');
       const queueId = copyQueueId(ownData(event, 'queueId'));
       const sequence = ownData(event, 'sequence');
@@ -66,46 +138,52 @@
       }
 
       const key = keyOf(queueId);
-      const previous = records.get(key);
-      if (previous && sequence <= previous.sequence) {
-        throw new Error('Sender queue event sequence must strictly increase; replay rejected.');
-      }
-
-      let nextState;
-      if (type === 'sender_queue_created') {
-        if (previous) throw new Error('Sender queue creation cannot replace an existing queue lifecycle.');
-        nextState = 'unsecured';
-      } else if (type === 'sender_queue_secured') {
-        if (!previous || previous.state !== 'unsecured') {
-          throw new Error('Only an existing unsecured sender queue can become secured.');
+      return serializeQueue(key, async () => {
+        const previous = records.get(key);
+        if (previous && sequence <= previous.sequence) {
+          throw new Error('Sender queue event sequence must strictly increase; replay rejected.');
         }
-        nextState = 'secured';
-      } else {
-        if (!previous || previous.state === 'deleted') {
-          throw new Error('Only an existing sender queue can be deleted.');
-        }
-        nextState = 'deleted';
-      }
 
-      const verificationInput = Object.freeze({
-        type,
-        queueId: queueId.slice(),
-        sequence,
-        proof: proof.slice()
+        let nextState;
+        if (type === 'sender_queue_created') {
+          if (previous) throw new Error('Sender queue creation cannot replace an existing queue lifecycle.');
+          nextState = 'unsecured';
+        } else if (type === 'sender_queue_secured') {
+          if (!previous || previous.state !== 'unsecured') {
+            throw new Error('Only an existing unsecured sender queue can become secured.');
+          }
+          nextState = 'secured';
+        } else {
+          if (!previous || previous.state === 'deleted') {
+            throw new Error('Only an existing sender queue can be deleted.');
+          }
+          nextState = 'deleted';
+        }
+
+        const verificationInput = Object.freeze({
+          type,
+          queueId: queueId.slice(),
+          sequence,
+          proof: proof.slice()
+        });
+        const verified = await verifyEvent(verificationInput);
+        if (verified !== true) throw new Error('Sender queue event was not cryptographically verified.');
+
+        // Persist the authenticated transition before publishing it to synchronous SEND checks.
+        if (repository) {
+          await repository.put('queue', queueStorageId(key), {
+            schemaVersion: 1,
+            queueId: queueId.slice(),
+            state: nextState,
+            sequence
+          });
+        }
+        records.set(key, Object.freeze({ state: nextState, sequence }));
+        return Object.freeze({ state: nextState, sequence });
       });
-      const verified = await verifyEvent(verificationInput);
-      if (verified !== true) throw new Error('Sender queue event was not cryptographically verified.');
-
-      // Re-check after awaiting verification so concurrent events cannot roll state back.
-      const current = records.get(key);
-      if (current !== previous) {
-        throw new Error('Sender queue lifecycle changed during event verification; retry with fresh state.');
-      }
-      records.set(key, Object.freeze({ state: nextState, sequence }));
-      return Object.freeze({ state: nextState, sequence });
     }
 
-    return Object.freeze({ getState, applyEvent });
+    return Object.freeze({ ready, getState, applyEvent });
   }
 
   return Object.freeze({ create });
