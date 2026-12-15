@@ -15,6 +15,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class PFCC_Activation {
 
 	const PAGE_OPTION  = 'pfcc_chat_page_id';
+	const PAGE_SETUP_VERSION_OPTION = 'pfcc_chat_page_setup_version';
+	const PAGE_SETUP_VERSION = '1';
 	const SHORTCODE = 'pf_cc_chat';
 	const NOTICE_OPTION = 'pfcc_activation_page_notice';
 
@@ -100,6 +102,24 @@ final class PFCC_Activation {
 
 		update_option( self::PAGE_OPTION, (int) $page_id, false );
 		delete_option( self::NOTICE_OPTION );
+	}
+
+	/**
+	 * Repair the generated page once after plugin upgrades, without requiring reactivation.
+	 * Failed attempts are retried on the next admin request because the version marker
+	 * is written only after the page setup succeeds.
+	 *
+	 * @return void
+	 */
+	public static function maybe_upgrade_chat_page() {
+		if ( self::PAGE_SETUP_VERSION === get_option( self::PAGE_SETUP_VERSION_OPTION, '' ) ) {
+			return;
+		}
+
+		self::ensure_chat_page();
+		if ( ! get_option( self::NOTICE_OPTION, '' ) ) {
+			update_option( self::PAGE_SETUP_VERSION_OPTION, self::PAGE_SETUP_VERSION, false );
+		}
 	}
 
 	/**
