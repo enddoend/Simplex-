@@ -475,3 +475,30 @@ test('allows AES-GCM to authenticate and decrypt an empty ciphertext', async () 
   );
   assert.equal(plaintext.byteLength, 0);
 });
+
+
+test('rejects accessor-backed key output without invoking getters and wipes data fields', async () => {
+  let getterCalls = 0;
+  const privateKey = new Uint8Array(56).fill(7);
+  const backendPair = { privateKey };
+  Object.defineProperty(backendPair, 'publicKey', { enumerable: true, get() { getterCalls += 1; return new Uint8Array(56); } });
+  const { backend } = makeBackend({ async x448GenerateKeyPair() { return backendPair; } });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(crypto.x448GenerateKeyPair(), /own data property/);
+  assert.equal(getterCalls, 0);
+  assert.equal(privateKey.every((byte) => byte === 0), true);
+});
+
+test('rejects accessor-backed AES-GCM outputs without invoking getters', async () => {
+  let getterCalls = 0;
+  const ciphertext = new Uint8Array([1]);
+  const backendOutput = { ciphertext };
+  Object.defineProperty(backendOutput, 'tag', { enumerable: true, get() { getterCalls += 1; return new Uint8Array(16); } });
+  const { backend } = makeBackend({ async aes256GcmEncrypt() { return backendOutput; } });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  await assert.rejects(crypto.aes256GcmEncrypt(new Uint8Array(32), new Uint8Array(16), new Uint8Array([4]), new Uint8Array(0)), /own data property/);
+  assert.equal(getterCalls, 0);
+  assert.equal(ciphertext.every((byte) => byte === 0), true);
+});
