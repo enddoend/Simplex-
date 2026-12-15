@@ -12,9 +12,9 @@ if (bytes.length < 8 || bytes.subarray(0, 4).toString('hex') !== '0061736d') {
 }
 
 const wasmModule = new WebAssembly.Module(bytes);
-const exports = WebAssembly.Module.exports(wasmModule).map((item) => item.name);
-if (!exports.includes('simplex_smoke_add')) {
-  throw new Error('Expected Haskell function export is missing: ' + exports.join(', '));
+const exportNames = WebAssembly.Module.exports(wasmModule).map((item) => item.name);
+if (!exportNames.includes('simplex_smoke_add')) {
+  throw new Error('Expected Haskell function export is missing: ' + exportNames.join(', '));
 }
 
 const ffiSections = WebAssembly.Module.customSections(wasmModule, 'ghc_wasm_jsffi');
@@ -25,6 +25,6 @@ if (ffiSections.length === 0) {
 const generatedJs = fs.readFileSync(jsPath, 'utf8');
 if (generatedJs.length === 0) throw new Error('Generated JSFFI loader is empty.');
 
-console.log('WASM module exports:', exports.join(', '));
+console.log('WASM module exports:', exportNames.join(', '));
 console.log('GHC JSFFI custom sections:', ffiSections.length);
 console.log('Generated JSFFI loader bytes:', Buffer.byteLength(generatedJs));
