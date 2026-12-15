@@ -254,3 +254,32 @@ test('accepts ACK with one complete length-prefixed message ID', () => {
   assert.equal(fake.sent.length, 1);
   session.close();
 });
+
+
+test('rejects malformed SEND command arguments before transport write', () => {
+  const queueId = new Uint8Array(16).fill(8);
+  for (const command of [
+    bytes('SEND'),
+    bytes('SEND X encrypted'),
+    bytes('SEND T'),
+    bytes('SEND F '),
+    bytes('SEND T\tencrypted')
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([{ entityId: queueId, command }]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    entityId: new Uint8Array(16).fill(9),
+    command: bytes('SEND T encrypted-placeholder')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
