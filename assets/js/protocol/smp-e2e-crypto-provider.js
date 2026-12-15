@@ -115,7 +115,9 @@
         }
         return result;
       } catch (error) {
-        if (error && error.message === 'SimpleX E2EE crypto provider: backend has been destroyed.') throw error;
+        // Destruction takes precedence over backend errors from an operation
+        // that was still pending when the owner locked the provider.
+        if (destroyed) throw providerError('backend has been destroyed.');
         throw providerError(method + ' operation failed.');
       } finally {
         // args contains wrapper-owned copies, never the caller's buffers.
