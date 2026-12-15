@@ -82,6 +82,12 @@ The browser now has a small helper at `assets/js/protocol/ratchet-lock.js`, expo
 
 `ProtocolRepository.commitRatchetStep(contactId, lockManager, createStep)` now composes the lock and storage transaction. It acquires the per-contact lock, reads the current ratchet record, invokes the caller to calculate the next state and already-encrypted outbox packet, rejects a reused pending ID, and writes the new ratchet state plus pending packet in one encrypted IndexedDB transaction. It returns the pending ID only after the durable commit. It intentionally does not send the packet; transport must later claim and deliver the durable outbox. The helper is not yet called by a live SimpleX ratchet implementation. Browser crash/recovery and network handoff semantics still need explicit design and tests.
 
+## Direct SMP command envelope validation
+
+The browser frame session now applies the narrow direct-command envelope policy before encoding any outbound transport block. The policy checks command class against the transmission authorization and queue/entity ID: `PING` is unsigned and has no queue ID; `NEW` is authorized and has no queue ID; recipient commands require recipient authorization and a 16–24-byte queue ID; `SKEY` and `SEND` use sender queue identity, with the initial `SEND` authorization exception kept explicit. Unknown command tags and unsupported envelope classes are rejected before a block is written.
+
+This is structural policy enforcement only. It does not generate or verify Ed25519/Curve25519 signatures, prove possession of private keys, validate command-specific payload grammar, or establish router interoperability. The policy must be checked against the pinned SMP protocol revision before release. The command argument codec remains deliberately incomplete and rejects grammars it does not yet parse.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
