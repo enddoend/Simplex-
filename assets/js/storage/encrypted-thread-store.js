@@ -1,0 +1,123 @@
+(function (root, factory) {
+  'use strict';
+  const api = factory();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  if (root) root.PFCCEncryptedThreadStore = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this, function () {
+  'use strict';
+
+  const MAX_MESSAGES = 500;
+  const MAX_CIPHERTEXT_BYTES = 256 * 1024;
+  const ID_RE = /^[A-Za-z0-9_-]{16,96}$/;
+
+  function validateContactId(value) {
+    if (!Number.isSafeInteger(value) || value < 1) throw new TypeError('A valid contact ID is required.');
+  }
+  function validateMessage(message) {
+    if (!message || typeof message !== 'object' || Array.isArray(message)) throw new TypeError('Encrypted message must be an object.');
+    if (typeof message.messageId !== 'string' || !ID_RE.test(message.messageId)) throw new TypeError('Message ID is invalid.');
+    if (message.direction !== 'inbound' && message.direction !== 'outbound') throw new TypeError('Message direction is invalid.');
+    if (!(message.ciphertext instanceof Uint8Array) || message.ciphertext.length < 1 || message.ciphertext.length > MAX_CIPHERTEXT_BYTES) {
+      throw new TypeError('Ciphertext must be a bounded non-empty Uint8Array.');
+    }
+    if (!Number.isSafeInteger(message.createdAt) || message.createdAt < 0) throw new TypeError('Message timestamp is invalid.');
+    if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(message.deliveryState)) throw new TypeError('Delivery state is invalid.');
+  }
+  function recordId(contactId, messageId) {
+    return 'chat/thread/' + contactId + '/' + messageId;
+  }
+  function toBase64(bytes) {
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 1) binary += String.fromCharCode(bytes[i]);
+    return btoa(binary);
+  }
+  function fromBase64(value) {
+    if (typeof value !== 'string' || value.length > Math.ceil(MAX_CIPHERTEXT_BYTES * 4 / 3) + 4) throw new TypeError('Stored ciphertext encoding is invalid.');
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+    if (!bytes.length || bytes.length > MAX_CIPHERTEXT_BYTES) throw new TypeError('Stored ciphertext size is invalid.');
+    return bytes;
+  }
+
+  class EncryptedThreadStore {
+    constructor(options) {
+      const settings = options || {};
+      if (!settings.sessionStore || typeof settings.sessionStore.get !== 'function' ||
+          typeof settings.sessionStore.put !== 'function' || typeof settings.sessionStore.list !== 'function') {
+        throw new TypeError('An unlocked encrypted vault session is required.');
+      }
+      if (typeof settings.withLock !== 'function') throw new TypeError('A per-contact exclusive lock is required.');
+      this.store = settings.sessionStore;
+      this.withLock = settings.withLock;
+    }
+
+    async append(contactId, message) {
+      validateContactId(contactId);
+      validateMessage(message);
+      const id = recordId(contactId, message.messageId);
+      return this.withLock('chat-contact-' + contactId, async () => {
+        const existing = await this.store.get(id);
+        if (existing) return { duplicate: true, id };
+        const encoded = {
+          schema: 1,
+          contactId,
+          messageId: message.messageId,
+          direction: message.direction,
+          ciphertext: toBase64(message.ciphertext),
+          createdAt: message.createdAt,
+          deliveryState: message.deliveryState
+        };
+        const rows = (await this.store.list()).filter((row) => row.id.startsWith('chat/thread/' + contactId + '/'));
+        if (rows.length >= MAX_MESSAGES) throw new Error('This local thread reached its retention limit. Archive or remove older messages before adding more.');
+        await this.store.put(id, encoded);
+        return { duplicate: false, id };
+      });
+    }
+
+    async list(contactId, limit) {
+      validateContactId(contactId);
+      const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_MESSAGES, limit)) : 100;
+      const prefix = 'chat/thread/' + contactId + '/';
+      const ids = (await this.store.list()).filter((row) => row.id.startsWith(prefix)).map((row) => row.id);
+      const records = await Promise.all(ids.map((id) => this.store.get(id)));
+      return records.filter((record) => record && record.schema === 1 && record.contactId === contactId)
+        .sort((a, b) => a.createdAt - b.createdAt || a.messageId.localeCompare(b.messageId))
+        .slice(-count)
+        .map((record) => ({
+          messageId: record.messageId,
+          direction: record.direction,
+          ciphertext: fromBase64(record.ciphertext),
+          createdAt: record.createdAt,
+          deliveryState: record.deliveryState
+        }));
+    }
+
+    async updateDelivery(contactId, messageId, nextState) {
+      validateContactId(contactId);
+      if (typeof messageId !== 'string' || !ID_RE.test(messageId)) throw new TypeError('Message ID is invalid.');
+      if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(nextState)) throw new TypeError('Delivery state is invalid.');
+      const id = recordId(contactId, messageId);
+      return this.withLock('chat-contact-' + contactId, async () => {
+        const record = await this.store.get(id);
+        if (!record || record.contactId !== contactId) return false;
+        const allowed = {
+          queued: ['sent', 'failed'],
+          sent: ['received', 'acknowledged', 'failed'],
+          received: ['acknowledged'],
+          acknowledged: [],
+          failed: ['queued']
+        };
+        if (record.deliveryState === nextState) return true;
+        if (!allowed[record.deliveryState] || !allowed[record.deliveryState].includes(nextState)) {
+          throw new Error('Invalid message delivery-state transition.');
+        }
+        record.deliveryState = nextState;
+        await this.store.put(id, record);
+        return true;
+      });
+    }
+  }
+
+  return Object.freeze({ EncryptedThreadStore, maxMessages: MAX_MESSAGES, maxCiphertextBytes: MAX_CIPHERTEXT_BYTES });
+});
