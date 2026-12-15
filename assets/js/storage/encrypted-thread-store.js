@@ -34,6 +34,70 @@
     });
   }
 
+  function snapshotReceipt(value) {
+    const seen = new WeakSet();
+    const budget = { nodes: 0, bytes: 0 };
+    function clone(input, depth) {
+      if (input === null || typeof input === 'boolean' || typeof input === 'number') return input;
+      if (typeof input === 'string') {
+        if (input.length > 16384) throw new TypeError('Receipt metadata exceeds the safety limit.');
+        budget.bytes += input.length * 2;
+        return input;
+      }
+      if (typeof input !== 'object' || depth > 12) {
+        throw new TypeError('Receipt metadata contains an unsupported value.');
+      }
+      budget.nodes += 1;
+      if (budget.nodes > 512 || seen.has(input)) {
+        throw new TypeError('Receipt metadata is cyclic or exceeds the safety limit.');
+      }
+      if (input instanceof Uint8Array) {
+        budget.bytes += input.byteLength;
+        return new Uint8Array(input);
+      }
+      if (input instanceof ArrayBuffer) {
+        budget.bytes += input.byteLength;
+        return input.slice(0);
+      }
+      if (ArrayBuffer.isView(input)) {
+        budget.bytes += input.byteLength;
+        const buffer = input.buffer.slice(input.byteOffset, input.byteOffset + input.byteLength);
+        if (input instanceof DataView) return new DataView(buffer);
+        return new input.constructor(buffer);
+      }
+      if (!Array.isArray(input)) {
+        const prototype = Object.getPrototypeOf(input);
+        if (prototype !== Object.prototype && prototype !== null) {
+          throw new TypeError('Receipt metadata must contain only plain objects.');
+        }
+      }
+      seen.add(input);
+      let copy;
+      if (Array.isArray(input)) {
+        if (input.length > 128) throw new TypeError('Receipt metadata array exceeds the safety limit.');
+        copy = input.map((item) => clone(item, depth + 1));
+      } else {
+        const descriptors = Object.getOwnPropertyDescriptors(input);
+        const keys = Object.keys(descriptors);
+        if (keys.length > 128) throw new TypeError('Receipt metadata object exceeds the safety limit.');
+        copy = Object.create(null);
+        keys.forEach((key) => {
+          const descriptor = descriptors[key];
+          if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('Receipt metadata accessors are not supported.');
+          }
+          budget.bytes += key.length * 2;
+          copy[key] = clone(descriptor.value, depth + 1);
+        });
+      }
+      seen.delete(input);
+      if (budget.bytes > 65536) throw new TypeError('Receipt metadata exceeds the 64 KiB safety limit.');
+      return Object.freeze(copy);
+    }
+    if (!value || typeof value !== 'object') throw new TypeError('An authenticated receipt object is required.');
+    return clone(value, 0);
+  }
+
   function recordId(contactId, messageId) {
     return 'simplex/thread/' + contactId + '/' + messageId;
   }
@@ -155,6 +219,9 @@
       if (typeof messageId !== 'string' || !ID_RE.test(messageId)) throw new TypeError('Message ID is invalid.');
       if (!['queued', 'sent', 'received', 'acknowledged', 'failed'].includes(nextState)) throw new TypeError('Delivery state is invalid.');
       const id = recordId(contactId, messageId);
+      const receiptSnapshot = (nextState === 'received' || nextState === 'acknowledged')
+        ? snapshotReceipt(receipt)
+        : null;
       return this.withLock('chat-contact-' + contactId, async () => {
         const record = await this.store.get(id);
         if (!record || record.contactId !== contactId) return false;
@@ -170,7 +237,7 @@
           throw new Error('Invalid message delivery-state transition.');
         }
         if (nextState === 'received' || nextState === 'acknowledged') {
-          if (!this.verifyReceipt || !receipt || await this.verifyReceipt({ contactId, messageId, nextState, receipt, record: Object.freeze({ ...record }) }) !== true) {
+          if (!this.verifyReceipt || !receiptSnapshot || await this.verifyReceipt({ contactId, messageId, nextState, receipt: receiptSnapshot, record: Object.freeze({ ...record }) }) !== true) {
             throw new Error('An authenticated SMP delivery receipt is required for this state transition.');
           }
         }
