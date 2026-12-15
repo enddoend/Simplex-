@@ -502,3 +502,15 @@ test('rejects accessor-backed AES-GCM outputs without invoking getters', async (
   assert.equal(getterCalls, 0);
   assert.equal(ciphertext.every((byte) => byte === 0), true);
 });
+
+
+test('rejects accessor-backed self-test metadata without executing getters', async () => {
+  let getterCalls = 0;
+  const selfTestResult = { algorithm: 'SimpleX-E2E-PQDR' };
+  Object.defineProperty(selfTestResult, 'passed', { enumerable: true, get() { getterCalls += 1; return true; } });
+  const { backend } = makeBackend({ async selfTest() { return selfTestResult; } });
+  const crypto = factory.create(backend);
+  await assert.rejects(crypto.initialize(), /own data properties/);
+  assert.equal(getterCalls, 0);
+  assert.equal(crypto.isReady(), false);
+});
