@@ -135,20 +135,21 @@ test('correlates router responses with registered request IDs and entity IDs', (
     onResponses(batch) { received = batch; }
   });
   const correlationId = new Uint8Array(24).fill(44);
+  const queueId = new Uint8Array(16).fill(8);
   session.registerRequest({
     correlationId,
     expectedTags: ['OK'],
-    entityId: bytes('queue')
+    entityId: queueId
   });
   session.send([{
     authorization: bytes('signed'),
     correlationId,
-    entityId: bytes('queue'),
+    entityId: queueId,
     command: bytes('SUB')
   }]);
   fake.deliver(frameCodec.encodeBlock([{
     correlationId,
-    entityId: bytes('queue'),
+    entityId: queueId,
     command: bytes('OK')
   }]));
   assert.equal(received[0].correlation.kind, 'response');
