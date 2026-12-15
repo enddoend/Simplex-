@@ -163,3 +163,24 @@ test('zeroizes wrapper-owned input copies after crypto operations', async () => 
   assert.equal(backendPrivateKey.every((byte) => byte === 0), true);
   assert.equal(callerPrivateKey.every((byte) => byte === 8), true);
 });
+
+
+test('zeroizes temporary crypto inputs when a backend operation throws', async () => {
+  let backendPrivateKey;
+  const { backend } = makeBackend({
+    async x448DiffieHellman(privateKey) {
+      backendPrivateKey = privateKey;
+      throw new Error('backend internal detail must not escape');
+    }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  const callerPrivateKey = new Uint8Array(56).fill(6);
+  await assert.rejects(
+    crypto.x448DiffieHellman(callerPrivateKey, new Uint8Array(56).fill(2)),
+    /operation failed/
+  );
+  assert.ok(backendPrivateKey instanceof Uint8Array);
+  assert.equal(backendPrivateKey.every((byte) => byte === 0), true);
+  assert.equal(callerPrivateKey.every((byte) => byte === 6), true);
+});
