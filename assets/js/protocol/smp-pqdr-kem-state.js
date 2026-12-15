@@ -13,13 +13,25 @@
 
   function fail(message) { throw new Error('SimpleX PQDR KEM state: ' + message); }
 
+  function ownOption(input, name, fallback) {
+    if (!Object.prototype.hasOwnProperty.call(input, name)) return fallback;
+    const descriptor = Object.getOwnPropertyDescriptor(input, name);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError('PQDR state option "' + name + '" must be an own data property.');
+    }
+    return descriptor.value;
+  }
+
   function createState(options) {
-    const input = options || {};
-    const mode = input.mode || MODE.DISABLED;
+    const input = options == null ? Object.create(null) : options;
+    if (typeof input !== 'object' || Array.isArray(input)) {
+      throw new TypeError('PQDR state options must be a plain object.');
+    }
+    const mode = ownOption(input, 'mode', MODE.DISABLED) || MODE.DISABLED;
     if (!Object.values(MODE).includes(mode)) throw new TypeError('Unsupported local PQDR KEM mode.');
-    const pqEnabled = input.pqEnabled !== false;
-    const allowDowngrade = input.allowDowngrade === true;
-    const hasPendingKemPrivateKey = input.hasPendingKemPrivateKey === true;
+    const pqEnabled = ownOption(input, 'pqEnabled', true) !== false;
+    const allowDowngrade = ownOption(input, 'allowDowngrade', false) === true;
+    const hasPendingKemPrivateKey = ownOption(input, 'hasPendingKemPrivateKey', false) === true;
     if (mode !== MODE.DISABLED && !pqEnabled) {
       throw new TypeError('Negotiating or active PQDR state requires PQ to be enabled by local policy.');
     }
@@ -124,7 +136,7 @@
   }
 
   function markLocalKemKeyRotated(current) {
-    const state = current && Object.isFrozen(current) ? current : createState(current);
+    const state = createState(current);
     if (!state.pqEnabled || state.mode === MODE.DISABLED) fail('cannot rotate a KEM key while PQ mode is disabled.');
     return createState({
       mode: state.mode,
@@ -135,7 +147,7 @@
   }
 
   function disableByPolicy(current) {
-    const state = current && Object.isFrozen(current) ? current : createState(current);
+    const state = createState(current);
     if (!state.allowDowngrade) fail('PQ disable requires an explicit downgrade policy.');
     return createState({
       mode: MODE.DISABLED,
