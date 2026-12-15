@@ -10,13 +10,11 @@
     const settings = options || {};
     const parser = settings.responseParser;
     const deliveryLedger = settings.deliveryLedger;
-    const decodeMessagePayload = settings.decodeMessagePayload;
     const onOtherNotification = typeof settings.onOtherNotification === 'function'
       ? settings.onOtherNotification : function () {};
 
     if (!parser || typeof parser.parse !== 'function') throw new TypeError('An SMP router response parser is required.');
     if (!deliveryLedger || typeof deliveryLedger.process !== 'function') throw new TypeError('A durable inbound delivery ledger is required.');
-    if (typeof decodeMessagePayload !== 'function') throw new TypeError('A protocol-specific SMP message payload decoder is required.');
 
     async function handle(frameBytes, errorParser) {
       const response = parser.parse(frameBytes, errorParser);
@@ -28,14 +26,16 @@
         return Object.freeze({ status: 'delegated', type: response.type });
       }
 
-      // The decoder must implement the exact negotiated SMP version grammar.
-      // This layer intentionally does not guess binary/string/base64 layouts.
-      const message = await decodeMessagePayload(response);
-      if (!message || !(message.messageId instanceof Uint8Array) ||
-          !(message.ciphertext instanceof Uint8Array)) {
-        throw new TypeError('SMP MSG decoder must return a binary messageId and ciphertext.');
+      // The response parser has already decoded the binary SMP v23 MSG
+      // framing. Keep the router ID distinct from any application-level msgId.
+      if (!(response.messageId instanceof Uint8Array) ||
+          !(response.encryptedBody instanceof Uint8Array)) {
+        throw new TypeError('SMP MSG parser did not return a binary router ID and encrypted body.');
       }
-      const delivery = await deliveryLedger.process(message);
+      const delivery = await deliveryLedger.process({
+        messageId: response.messageId,
+        ciphertext: response.encryptedBody
+      });
       return Object.freeze({ status: 'message', type: response.type, delivery });
     }
 
