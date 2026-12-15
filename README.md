@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.47.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.48.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -14,16 +14,16 @@ A standalone WordPress plugin foundation for a future browser-based, SimpleX-pro
 
 1. Download or clone this repository.
 2. Place the repository directory in `wp-content/plugins/`.
-3. Activate **pF CC Encrypted Chat** in WordPress. Activation creates and publishes a page titled **VIP CHAT** containing the real `[pf_cc_encrypted_chat]` shortcode.
-4. Open **Pages → VIP CHAT** (or use the VIP CHAT link on the plugin admin screen). The dashboard shortcode asks visitors to log in before showing the account workspace.
+3. Activate **pF CC Encrypted Chat** in WordPress. Activation creates and publishes a page titled **Chatten** containing the current `[pf_cc_chat]` shortcode.
+4. Open **Pages → VIP CHAT** (or use the VIP CHAT link on the plugin admin screen). The `[pf_cc_encrypted_chat]` shortcode remains available as a backward-compatible alias. The dashboard shortcode asks visitors to log in before showing the account workspace.
 5. Add `[pf_cc_creators]` to a public page for the Creator directory when needed.
 6. Add `[pf_cc_creator_application]` to a logged-in page for Creator applications when needed.
 
 The plugin creates its own `wp_pfcc_*` tables on activation. It does not write message bodies, private keys, identity secrets or invitation strings to WordPress.
 
-## VIP CHAT page created on activation
+## Chatten page created on activation
 
-On plugin activation, `PFCC_Activation::ensure_vip_chat_page()` creates a published WordPress page titled **VIP CHAT**, with the `vip-chat` slug and the actual `[pf_cc_encrypted_chat]` shortcode. The page ID is stored in a WordPress option, so reactivation does not create duplicates. If a page already uses the VIP CHAT slug but contains unrelated content, the plugin leaves it untouched and lets WordPress assign a safe alternate slug to its own page. If a matching VIP CHAT shortcode page already exists, it is reused. On reactivation, the saved page is checked and repaired if needed: the title and published status are restored, and the real dashboard shortcode is appended if it was removed while preserving other page content. If page creation or repair fails, plugin activation and database setup are not rolled back; an administrator sees a notice explaining how to recover. The plugin admin screen links directly to the generated page.
+On plugin activation, `PFCC_Activation::ensure_vip_chat_page()` creates a published WordPress page titled **VIP CHAT**, with the `chatten` slug and the actual `[pf_cc_chat]` shortcode. The page ID is stored in a WordPress option, so reactivation does not create duplicates. If a page already uses the Chatten slug but contains unrelated content, the plugin leaves it untouched and lets WordPress assign a safe alternate slug to its own page. If a matching Chatten shortcode page already exists, it is reused. On reactivation, the saved page is checked and repaired if needed: the title and published status are restored, and the real dashboard shortcode is appended if it was removed while preserving other page content. If page creation or repair fails, plugin activation and database setup are not rolled back; an administrator sees a notice explaining how to recover. The plugin admin screen links directly to the generated page.
 
 ## Browser security preflight
 
