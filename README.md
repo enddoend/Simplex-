@@ -268,3 +268,14 @@ The response handling follows the [SimpleX Messaging Protocol specification](htt
 Added a bounded binary parser for the SMP agent protocol's versioned client-body envelope. It distinguishes confirmation (`C`), encrypted agent message (`M`), invitation (`I`) and ratchet-key (`R`) forms, validates version/type/length fields, parses invitation link lengths as network-order Word16, and preserves encrypted or PQ-dependent payloads as opaque bytes. The `M` encoder only frames already-encrypted ratchet bytes. This module does **not** implement NaCl router-body decryption, PQDR, Double Ratchet, or agent message sequencing and is not connected to the live chat UI.
 
 Protocol basis: [SimpleX SMP agent protocol, version 7](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/agent-protocol.md), especially the decrypted client-body envelope grammar.
+
+
+## Mobile-first and Retina baseline (0.54.0)
+
+The frontend stylesheet now treats responsive layout as the default: fluid widths, small-screen single-column layouts, safe-area insets, 16px form text to avoid mobile browser zoom, 48px touch targets, reduced-motion support, and overflow-safe cards/forms. Vector UI assets are preferred so icons remain crisp on 2x/3x high-density displays. Raster images are constrained responsively and should be supplied at an adequate source resolution (ideally 2x the rendered CSS dimensions). No fixed device viewport or raster upscaling is assumed.
+
+## SimpleX agent message header
+
+Added a binary parser/encoder for the decrypted agent message header: the `M` envelope, 64-bit sequential agent message ID, length-prefixed previous-message hash, and command discriminator. It recognizes the protocol command families and validates `HELLO` and `EREADY` framing. It does not yet verify the previous-message hash chain, parse delivery receipt lists, implement PQDR/Double Ratchet, or connect to live SMP sessions. These functions must be completed and interoperably tested before live messaging is claimed.
+
+Protocol reference: [SimpleX SMP agent protocol v7](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/agent-protocol.md).
