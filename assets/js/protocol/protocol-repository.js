@@ -259,9 +259,16 @@
           if (!step.chainState || typeof step.chainState.nextMessageId !== 'bigint' ||
               step.chainState.nextMessageId < 0n || step.chainState.nextMessageId > 0xffffffffffffffffn ||
               !(step.chainState.previousHash instanceof Uint8Array) ||
-              (step.chainState.previousHash.length !== 0 && step.chainState.previousHash.length !== 32) ||
+              step.chainState.previousHash.length !== 32 ||
               step.chainState.hashAlgorithm !== 'SHA-256') {
             throw new TypeError('Next SimpleX agent chain state is invalid.');
+          }
+          // A successfully processed serialized agent message advances exactly one
+          // sequence position and always produces a 32-byte SHA-256 chain digest.
+          // Never allow an injected decryptor to skip, rewind, or reset the chain.
+          if (chainState.nextMessageId === 0xffffffffffffffffn ||
+              step.chainState.nextMessageId !== chainState.nextMessageId + 1n) {
+            throw new Error('Next SimpleX agent message ID is not the exact successor; refusing to advance the chain.');
           }
           records.push({ type: 'session', id: 'chain-' + contactId, value: step.chainState });
         }
