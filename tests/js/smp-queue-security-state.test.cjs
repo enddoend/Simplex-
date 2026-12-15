@@ -106,3 +106,42 @@ test('concurrent lifecycle events cannot overwrite each other after async verifi
   assert.equal(results.filter(result => result.status === 'rejected').length, 1);
   assert.equal(state.getState(id()), 'unsecured');
 });
+
+
+test('supplies synchronous verified queue state to the SMP frame SEND gate', async () => {
+  const sessionApi = require('../../assets/js/protocol/smp-frame-session.js');
+  let receiver = null;
+  const sent = [];
+  const transport = {
+    sendBlock(block) { sent.push(block.slice()); },
+    setReceiver(callback) { receiver = callback; return () => { receiver = null; }; },
+    close() { receiver = null; }
+  };
+  const queueId = id(0x44);
+  const state = queueStateApi.create({ verifyEvent: async () => true });
+  const session = sessionApi.create({
+    transport,
+    getQueueSecurityState: state.getState
+  });
+  const unsignedConfirmation = {
+    entityId: queueId,
+    command: new TextEncoder().encode('SEND T initial-confirmation')
+  };
+  assert.throws(() => session.send([unsignedConfirmation]), /trusted sender-queue security state/);
+  assert.equal(sent.length, 0);
+
+  await state.applyEvent(event('sender_queue_created', queueId, 1));
+  session.send([unsignedConfirmation]);
+  assert.equal(sent.length, 1);
+
+  await state.applyEvent(event('sender_queue_secured', queueId, 2));
+  assert.throws(() => session.send([unsignedConfirmation]), /requires authorization/);
+  assert.equal(sent.length, 1);
+  session.send([{
+    authorization: new TextEncoder().encode('agent-authorized-envelope'),
+    entityId: queueId,
+    command: new TextEncoder().encode('SEND T secured-message')
+  }]);
+  assert.equal(sent.length, 2);
+  session.close();
+});
