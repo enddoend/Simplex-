@@ -28,6 +28,40 @@
     return { value: bytes.slice(start, end), nextOffset: end };
   }
 
+  function parseDeliveryReceipts(input) {
+    const bytes = bytesOf(input);
+    if (bytes.length < 1) throw new RangeError('A_RCVD receipt count is missing.');
+    const count = bytes[0];
+    if (count < 1) throw new RangeError('A_RCVD must contain at least one receipt.');
+    let offset = 1;
+    const receipts = [];
+    const seen = new Set();
+    for (let index = 0; index < count; index += 1) {
+      if (offset + 9 > bytes.length) throw new RangeError('A_RCVD receipt header is truncated.');
+      let agentMessageId = 0n;
+      for (let i = 0; i < 8; i += 1) agentMessageId = (agentMessageId << 8n) | BigInt(bytes[offset++]);
+      const hash = readShortString(bytes, offset, 'Receipt message hash');
+      offset = hash.nextOffset;
+      if (hash.value.length < 1) throw new RangeError('Receipt message hash must not be empty.');
+      if (offset + 2 > bytes.length) throw new RangeError('A_RCVD receipt-info length is truncated.');
+      const infoLength = (bytes[offset] << 8) | bytes[offset + 1];
+      offset += 2;
+      if (offset + infoLength > bytes.length) throw new RangeError('A_RCVD receipt info is truncated.');
+      const receiptInfo = bytes.slice(offset, offset + infoLength);
+      offset += infoLength;
+      const key = agentMessageId.toString();
+      if (seen.has(key)) throw new SyntaxError('A_RCVD contains a duplicate agent message ID.');
+      seen.add(key);
+      receipts.push(Object.freeze({
+        agentMessageId,
+        messageHash: hash.value.slice(),
+        receiptInfo
+      }));
+    }
+    if (offset !== bytes.length) throw new SyntaxError('A_RCVD contains trailing bytes.');
+    return Object.freeze(receipts);
+  }
+
   function parse(input) {
     const bytes = bytesOf(input).slice();
     // "M" + uint64 agent message ID + length-prefixed previous-message hash + aMessage.
@@ -47,6 +81,10 @@
     if (!type) throw new SyntaxError('Unsupported SimpleX agent message command.');
     if (tag === 'H' && body.length !== 1) throw new SyntaxError('HELLO command must not contain trailing data.');
     if (tag === 'E' && body.length !== 9) throw new RangeError('EREADY must contain exactly one 8-byte agent message ID.');
+    if (tag === 'V') {
+      const receipts = parseDeliveryReceipts(body.slice(1));
+      return Object.freeze({ messageId: id, previousHash: previousHash.value, serializedMessage: bytes.slice(), type, receipts });
+    }
     if (tag === 'E') {
       let readyId = 0n;
       for (let i = 1; i < 9; i += 1) readyId = (readyId << 8n) | BigInt(body[i]);
@@ -83,5 +121,5 @@
     return out;
   }
 
-  return Object.freeze({ parse, encodeHeader, messageTypes: MESSAGE_TYPES });
+  return Object.freeze({ parse, parseDeliveryReceipts, encodeHeader, messageTypes: MESSAGE_TYPES });
 });
