@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.34.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.35.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -187,3 +187,12 @@ The command builder now also supports exact SUB, GET and SEND command framing. S
 `assets/js/protocol/smp-session-supervisor.js` now requires evidence issued by that trust gate before entering the authenticated state. `assets/js/protocol/smp-authenticated-command-gate.js` adds a command facade that checks the session supervisor before forwarding a request to the wire pipeline. Code must use this facade rather than holding a direct reference to the underlying pipeline; JavaScript module boundaries are not a security sandbox.
 
 **0.34.0 verification boundary:** tests cover fingerprint matching, verifier failure, forged-evidence rejection, session authentication gating and command gating. They do not establish actual router trust until real cryptographic verifier implementations are supplied, and do not demonstrate live relay connectivity or E2EE messaging.
+
+
+## Router pinning and handshake coordinator (0.35.0)
+
+`assets/js/protocol/smp-router-pin-store.js` stores an expected SHA-256 router fingerprint in the encrypted browser protocol repository. First-time pinning requires an explicit caller-supplied out-of-band confirmation flag; an existing pin cannot be silently replaced, and a mismatch fails closed. This is a pin-storage and policy helper, not a user confirmation screen and not a fingerprint calculator.
+
+`assets/js/protocol/smp-handshake-coordinator.js` coordinates the ordered lifecycle: open transport, enter handshake state, exchange handshake data, request router identity and service-signature verification from the trust gate, then authenticate the session only with opaque evidence issued by that gate. Failures close the transport and leave the session unauthenticated. The actual transport opener, SMP handshake exchange, certificate parser and cryptographic verifiers are injected dependencies and are not yet implemented by this module.
+
+**0.35.0 verification boundary:** tests cover out-of-band pin policy, pin mismatch, handshake ordering, overlapping connection prevention and fail-closed cleanup. They do not constitute a live SMP handshake or prove that the current plugin can connect to a relay.
