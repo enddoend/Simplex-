@@ -1,33 +1,53 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { create } = require('../../assets/js/protocol/smp-session-supervisor.js');
+const TrustGate = require('../../assets/js/protocol/smp-router-trust-gate.js');
 
-test('requires transport and handshake before authenticated state', () => {
+function trust() {
+  return TrustGate.create({
+    expectedFingerprint: 'ab'.repeat(32),
+    verifyRouterIdentity: async ({ expectedFingerprint }) => ({ valid: true, fingerprint: expectedFingerprint }),
+    verifyServiceSignature: async () => true
+  });
+}
+async function evidence(gate) {
+  return gate.verify({
+    routerHello: new Uint8Array([1]),
+    handshakeResponse: new Uint8Array([2]),
+    transcript: new Uint8Array([3]),
+    serviceSignature: new Uint8Array([4])
+  });
+}
+
+test('requires verified router evidence before authenticated state', async () => {
   const events = [];
-  const session = create({ onState: (event) => events.push(event.state) });
+  const trustGate = trust();
+  const session = create({ trustGate, onState: (event) => events.push(event.state) });
   assert.throws(() => session.assertAuthenticated(), /authentication/);
   session.beginConnect();
   session.transportOpened();
   session.beginHandshake();
-  session.authenticate();
+  assert.throws(() => session.authenticate(), /verified router identity/);
+  session.authenticate(await evidence(trustGate));
   assert.equal(session.assertAuthenticated(), true);
   assert.deepEqual(events, ['connecting', 'transport_open', 'handshaking', 'authenticated']);
   assert.equal(session.generation, 1);
 });
 
-test('rejects invalid state transitions and repeated command access after degradation', () => {
-  const session = create();
-  assert.throws(() => session.authenticate(), /Invalid SMP session transition/);
+test('rejects forged evidence and repeated command access after degradation', async () => {
+  const trustGate = trust();
+  const session = create({ trustGate });
+  assert.throws(() => session.authenticate({ verified: true }), /verified router identity/);
   session.beginConnect();
   session.transportOpened();
   session.beginHandshake();
-  session.authenticate();
+  session.authenticate(await evidence(trustGate));
   session.degrade('socket lost');
   assert.throws(() => session.assertAuthenticated(), /authentication/);
 });
 
 test('failure records cause and allows a new connection generation', () => {
-  const session = create();
+  const session = create({ trustGate: trust() });
   const cause = new Error('handshake failed');
   session.beginConnect();
   assert.equal(session.fail(cause), true);
@@ -37,8 +57,9 @@ test('failure records cause and allows a new connection generation', () => {
   assert.equal(session.failure, null);
 });
 
-test('closes in an explicit two-step lifecycle', () => {
-  const session = create();
+test('closes in an explicit two-step lifecycle and requires trust gate configuration', () => {
+  assert.throws(() => create(), /trust gate/);
+  const session = create({ trustGate: trust() });
   session.beginConnect();
   assert.equal(session.beginClose(), true);
   assert.throws(() => session.assertAuthenticated(), /authentication/);
