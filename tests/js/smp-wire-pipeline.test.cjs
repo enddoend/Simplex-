@@ -200,3 +200,67 @@ test('does not write a gated SEND when the gate rejects before authorization', a
   assert.equal(ctx.manager.pendingCount, 0);
   ctx.pipeline.close();
 });
+
+
+test('does not write SEND if the caller cancels while waiting for the queue lock', async () => {
+  let enterGate;
+  let releaseGate;
+  const entered = new Promise(resolve => { enterGate = resolve; });
+  const released = new Promise(resolve => { releaseGate = resolve; });
+  const ctx = setup({
+    queueSendGate: {
+      async run(id, signed, operation) {
+        enterGate();
+        await released;
+        return operation('secured');
+      }
+    }
+  });
+  const request = ctx.pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(0x55), authorization: new Uint8Array([9]) }
+  );
+  await entered;
+  assert.equal(request.cancel('user cancelled pending send'), true);
+  await assert.rejects(request.promise, /user cancelled pending send/);
+  releaseGate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ctx.sent.length, 0);
+  assert.equal(ctx.manager.pendingCount, 0);
+  ctx.pipeline.close();
+});
+
+test('does not write SEND if the request times out while waiting for the queue lock', async () => {
+  let enterGate;
+  let releaseGate;
+  const entered = new Promise(resolve => { enterGate = resolve; });
+  const released = new Promise(resolve => { releaseGate = resolve; });
+  const manager = Correlation.create({
+    crypto: { getRandomValues(bytes) { bytes.fill(0x22); } },
+    timeoutMs: 10
+  });
+  const sent = [];
+  const transport = { send(frame) { sent.push(frame.slice()); }, close() {} };
+  const pipeline = Pipeline.create({
+    transport, blockCodec: Blocks, transmissionCodec: Transmission,
+    correlationManager: manager, dispatcher: Dispatcher,
+    queueSendGate: {
+      async run(id, signed, operation) {
+        enterGate();
+        await released;
+        return operation('secured');
+      }
+    }
+  });
+  const request = pipeline.sendRequest(
+    new TextEncoder().encode('SEND T ciphertext'),
+    { entityId: new Uint8Array(16).fill(0x66), authorization: new Uint8Array([10]) }
+  );
+  await entered;
+  await assert.rejects(request.promise, /timed out/);
+  releaseGate();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(sent.length, 0);
+  assert.equal(manager.pendingCount, 0);
+  pipeline.close();
+});
