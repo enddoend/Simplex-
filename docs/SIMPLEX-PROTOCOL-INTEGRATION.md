@@ -164,3 +164,14 @@ The codec rejects malformed short-string lengths, truncated fields, invalid corr
 ## Composed SMP frame codec
 
 `assets/js/protocol/smp-frame-codec.js` composes the fixed-size transport-block codec with the transmission-envelope codec. `decodeBlock()` validates the outer 16,384-byte block and then parses every contained transmission; `encodeBlock()` serializes each envelope before assembling the fixed-size block. The composition is all-or-nothing: a malformed transmission rejects the block decode rather than returning a partial list. Service-signature parsing remains an explicit caller-supplied context. The frame codec still treats command bytes as opaque and does not authorize, authenticate, decrypt, correlate, or execute commands. It is not yet wired into WSS transport or a live Agent session.
+
+
+## SMP command and router-response tag dispatch
+
+`assets/js/protocol/smp-command-tag-codec.js` now recognizes the current upstream SMP client command tags and router response tags from `Simplex.Messaging.Protocol`. It returns the tag, upstream party classification, and a defensive copy of the opaque bytes after the first ASCII-space separator. It rejects unknown tags, lowercase/non-ASCII tag bytes, empty tags, and a trailing separator with no payload. Command and response registries are deliberately separate, so a router response cannot be mistaken for a client command.
+
+This is a tag discriminator only. It does not parse or validate the command-specific ABNF arguments, enforce version-dependent command forms, verify cryptographic authorization/signatures, validate party-to-entity binding, correlate response IDs, or implement router state transitions. Those checks must be added before any command is sent or trusted. The tag list is based on the upstream `simplex-chat/simplexmq` `src/Simplex/Messaging/Protocol.hs` command and `BrokerMsgTag` definitions.
+
+## Protocol version and service-auth note
+
+The transmission envelope follows the upstream transport grammar: an authorization shortString, an optional service-signature shortString only in service-auth sessions when authorization is non-empty, then the authorized body. The current transport session identifier is empty on wire; correlation ID, entity ID and command follow within the authorized body. When service-auth context is active, the optional service signature field is still represented as a shortString even when its value is absent (zero length). The codec requires the caller to supply this context; it cannot safely infer it from bytes alone.
