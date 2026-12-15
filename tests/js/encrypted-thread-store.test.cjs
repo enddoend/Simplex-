@@ -89,9 +89,11 @@ test('snapshots every batch message before waiting for the contact lock', async 
   first.messageId = 'tampered-message-id';
   first.createdAt = 777;
   batch.reverse();
+  batch.length = 1;
   release();
   const result = await pending;
   assert.equal(result.inserted, 2);
+  assert.equal(result.duplicates, 0);
   assert.equal(records.get('simplex/thread/12/abcdefghijklmnop').ciphertext, 'AQIDBA==');
   assert.equal(records.get('simplex/thread/12/abcdefghijklmnop').createdAt, 100);
   assert.equal(records.has('simplex/thread/12/tampered-message-id'), false);
