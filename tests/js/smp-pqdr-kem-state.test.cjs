@@ -1,0 +1,63 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const kem = require('../../assets/js/protocol/smp-pqdr-kem-state.js');
+
+const key = new Uint8Array(1158).fill(0x31);
+const ciphertext = new Uint8Array(1039).fill(0x41);
+const none = { kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
+const proposed = { kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
+const accepted = { kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
+
+test('classical sessions remain classical when no KEM is present', () => {
+  const result = kem.applyInbound(kem.createState({ pqEnabled: true }), none);
+  assert.equal(result.action, 'continue_classical_ratchet');
+  assert.equal(result.state.mode, kem.MODE.DISABLED);
+  assert.equal(result.requiresKEM, false);
+});
+
+test('a valid proposal enters awaiting-peer state and requests encapsulation', () => {
+  const result = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed);
+  assert.equal(result.action, 'encapsulate_and_reply_accepted');
+  assert.equal(result.state.mode, kem.MODE.AWAITING_PEER);
+  assert.equal(result.state.hasPendingKemPrivateKey, true);
+  assert.deepEqual(result.peerEncapsulationKey, key);
+  assert.notEqual(result.peerEncapsulationKey, key);
+});
+
+test('accepted KEM requires pending local private key and advances to active state', () => {
+  const initial = kem.createState({ mode: kem.MODE.AWAITING_PEER, hasPendingKemPrivateKey: true });
+  const result = kem.applyInbound(initial, accepted);
+  assert.equal(result.action, 'decapsulate_then_advance_hybrid_ratchet');
+  assert.equal(result.state.mode, kem.MODE.ACTIVE);
+  assert.deepEqual(result.ciphertext, ciphertext);
+});
+
+test('active PQ state rejects an unsolicited classical downgrade', () => {
+  const active = kem.createState({ mode: kem.MODE.ACTIVE, hasPendingKemPrivateKey: true });
+  assert.throws(() => kem.applyInbound(active, none), /downgrade/);
+});
+
+test('explicit downgrade policy is required to disable active PQ mode', () => {
+  const active = kem.createState({ mode: kem.MODE.ACTIVE, hasPendingKemPrivateKey: true, allowDowngrade: true });
+  const result = kem.applyInbound(active, none);
+  assert.equal(result.action, 'explicitly_disable_pq');
+  assert.equal(result.state.mode, kem.MODE.DISABLED);
+  assert.equal(result.state.hasPendingKemPrivateKey, false);
+  assert.throws(() => kem.disableByPolicy(kem.createState({ mode: kem.MODE.ACTIVE, hasPendingKemPrivateKey: true })), /explicit downgrade/);
+});
+
+test('rejects accepted headers without a matching pending private key', () => {
+  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: true }), accepted), /no matching pending/);
+});
+
+test('rejects malformed KEM material and peer KEM when local policy disables PQ', () => {
+  assert.throws(() => kem.applyInbound(kem.createState(), { kem: 'proposed', kemEncapsulationKey: new Uint8Array(1157) }), /valid SNTRUP761/);
+  assert.throws(() => kem.applyInbound(kem.createState({ pqEnabled: false }), proposed), /policy is disabled/);
+  assert.throws(() => kem.createState({ mode: kem.MODE.ACTIVE }), /pending local KEM private key/);
+});
+
+test('local key rotation cannot silently enable PQ on a disabled connection', () => {
+  assert.throws(() => kem.markLocalKemKeyRotated(kem.createState()), /while PQ mode is disabled/);
+  const waiting = kem.applyInbound(kem.createState({ pqEnabled: true }), proposed).state;
+  assert.equal(kem.markLocalKemKeyRotated(waiting).hasPendingKemPrivateKey, true);
+});
