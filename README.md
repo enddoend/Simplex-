@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.55.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.56.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -281,7 +281,7 @@ Added a binary parser/encoder for the decrypted agent message header: the `M` en
 Protocol reference: [SimpleX SMP agent protocol v7](https://github.com/simplex-chat/simplexmq/blob/stable/protocol/agent-protocol.md).
 
 
-## Agent message chain validation (0.55.0)
+## Agent message chain validation (0.56.0)
 
 Added a fail-closed chain validator for parsed agent messages. It checks the exact expected unsigned 64-bit sequential message ID and compares the received previous-message hash against an expected hash supplied by the protocol-state owner. Comparison processes all bytes when lengths match. The validator does not invent or calculate the SimpleX hash algorithm: the caller must derive and persist the expected hash using the protocol-defined authenticated message representation. It does not mutate stored state and rejects sequence exhaustion. The module is registered in the browser asset graph after the agent message codec.
 
@@ -291,3 +291,8 @@ This is a validation boundary only. It is not yet wired into inbound/outbound pr
 ### Exact agent message hash semantics
 
 Upstream `simplexmq` source review confirms that the previous-message chain hash is SHA-256 over the exact serialized plaintext `AgentMessage` bytes (including the `M` envelope, message ID, previous-hash field and command payload), before Double Ratchet encryption. The receiver independently hashes the same decrypted serialized agent message. The browser parser now preserves those exact bytes, and the chain helper exposes Web Crypto SHA-256 plus a validate-and-hash operation. This computes the hash to be supplied as the next message's `previousHash`; it does not itself persist sequence/hash state or connect the inbound pipeline. Upstream implementation references: `simplex-chat/simplexmq/src/Simplex/Messaging/Agent.hs`, `encodeAgentMsgStr`, `storeSentMsg_`, `agentClientMsg`, and `checkMsgIntegrity`.
+
+
+## Exact serialized-message integrity (0.56.0)
+
+The agent-message parser now preserves a copy of the complete serialized `M` message bytes. The chain validator computes SHA-256 using Web Crypto over those exact bytes, verifies that the serialized ID and previous-hash bytes match the parsed header, checks that the previous hash is either empty (initial message) or a 32-byte SHA-256 digest, and returns the digest to be used for the next chain link. State persistence and pipeline integration remain separate tasks; this module does not independently advance or store a live connection's sequence state.
