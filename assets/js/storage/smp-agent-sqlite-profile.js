@@ -103,16 +103,24 @@
 
     const compileOptions = denseArray(own(profile, 'compileOptions', 'SQLite compile options'), 'SQLite compile options');
     const options = new Set();
-    compileOptions.forEach((item) => options.add(string(item, 'SQLite compile option')));
+    compileOptions.forEach((item) => {
+      const option = string(item, 'SQLite compile option');
+      if (options.has(option)) throw new TypeError('Duplicate SQLite compile option: ' + option);
+      options.add(option);
+    });
     if (!options.has('SQLITE_HAS_CODEC')) {
       throw new TypeError('SQLite build does not declare SQLCipher codec support (SQLITE_HAS_CODEC).');
     }
 
     const functions = denseArray(own(profile, 'customFunctions', 'SQLite custom functions'), 'SQLite custom functions');
     let hasXorMd5 = false;
+    const functionNames = new Set();
     functions.forEach((item) => {
       plain(item, 'SQLite custom function descriptor');
+      exactKeys(item, ['name', 'arity'], 'SQLite custom function descriptor');
       const name = string(own(item, 'name', 'SQLite custom function name'), 'SQLite custom function name');
+      if (functionNames.has(name)) throw new TypeError('Duplicate SQLite custom function: ' + name);
+      functionNames.add(name);
       const arity = own(item, 'arity', 'SQLite custom function arity');
       if (!Number.isInteger(arity) || arity < -1 || arity > 127) {
         throw new TypeError('SQLite custom function arity is invalid.');
