@@ -84,3 +84,19 @@ test('fails closed when the cryptographic verifier is missing or returns invalid
   await assert.rejects(bridge.process(7, [envelope('abcdefghijklmnop')]), /timestamp/);
   assert.equal(writes.length, 0);
 });
+
+test('verifier receives a detached envelope and cannot mutate the stored message identity', async () => {
+  let verifierSawFrozenSnapshot = false;
+  const { bridge, writes } = setup(async ({ contactId, messageId, ciphertext, envelope: snapshot }) => {
+    verifierSawFrozenSnapshot = Object.isFrozen(snapshot) && snapshot.messageId === messageId;
+    try { snapshot.messageId = 'tampered-message-id'; } catch (_) {}
+    ciphertext[0] = 99;
+    return { authenticated: true, contactId, messageId, ciphertext: new Uint8Array([1, 2, 3]), createdAt: 1234 };
+  });
+  const incoming = envelope('abcdefghijklmnop');
+  await bridge.process(7, [incoming]);
+  assert.equal(verifierSawFrozenSnapshot, true);
+  assert.equal(incoming.messageId, 'abcdefghijklmnop');
+  assert.equal(writes[0].messages[0].messageId, 'abcdefghijklmnop');
+  assert.deepEqual([...writes[0].messages[0].ciphertext], [1, 2, 3]);
+});
