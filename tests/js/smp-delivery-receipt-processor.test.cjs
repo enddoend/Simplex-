@@ -1,0 +1,102 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Processor = require('../../assets/js/protocol/smp-delivery-receipt-processor.js');
+const Outbox = require('../../assets/js/protocol/smp-outbox-state.js');
+
+function setup(rows) {
+  const records = new Map(rows.map((row) => [row.id, { ...row.value }]));
+  const calls = [];
+  const repository = {
+    async scan(type) {
+      assert.equal(type, 'pending');
+      return Array.from(records, ([id, value]) => ({ id, value }));
+    },
+    async put(type, id, value) {
+      assert.equal(type, 'pending');
+      records.set(id, value);
+      calls.push({ id, value });
+    }
+  };
+  const lockManager = {
+    async run(contactId, callback) {
+      assert.equal(contactId, 'contact-a');
+      return callback();
+    }
+  };
+  return { records, calls, processor: Processor.create({ repository, lockManager, outboxState: Outbox }) };
+}
+const hash = new Uint8Array(32).fill(0x5a);
+const receipt = (id, value = hash) => ({
+  agentMessageId: BigInt(id), messageHash: value, receiptInfo: new Uint8Array([7, 8])
+});
+
+test('acknowledges only the matching contact, agent message ID and exact hash', async () => {
+  const env = setup([
+    { id: 'out-1', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } },
+    { id: 'out-2', value: { contactId: 'contact-b', status: 'awaiting_ack', agentMessageId: 12n, agentMessageHash: hash } }
+  ]);
+  const result = await env.processor.process('contact-a', [receipt(11)]);
+  assert.deepEqual(result.acknowledged, [11n]);
+  assert.equal(env.records.get('out-1').status, 'acknowledged');
+  assert.equal(env.records.get('out-1').receiptVerified, true);
+  assert.deepEqual(env.records.get('out-1').receiptInfo, new Uint8Array([7, 8]));
+  assert.equal(env.records.get('out-2').status, 'awaiting_ack');
+});
+
+test('does not acknowledge when the message hash differs', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const result = await env.processor.process('contact-a', [receipt(11, new Uint8Array(32).fill(0x33))]);
+  assert.deepEqual(result.hashMismatch, [11n]);
+  assert.equal(env.records.get('out-1').status, 'awaiting_ack');
+  assert.equal(env.calls.length, 0);
+});
+
+test('handles a receipt that arrives while the SEND response is still pending', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'sending', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const result = await env.processor.process('contact-a', [receipt(11)]);
+  assert.deepEqual(result.acknowledged, [11n]);
+  assert.equal(env.records.get('out-1').status, 'acknowledged');
+});
+
+test('does not re-acknowledge an already acknowledged record', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'acknowledged', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const result = await env.processor.process('contact-a', [receipt(11)]);
+  assert.deepEqual(result.alreadyAcknowledged, [11n]);
+  assert.equal(env.calls.length, 0);
+});
+
+test('does not match receipts for another contact or unknown IDs', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-b', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  const result = await env.processor.process('contact-a', [receipt(11), receipt(12)]);
+  assert.deepEqual(result.unmatched, [11n, 12n]);
+  assert.equal(env.calls.length, 0);
+});
+
+test('rejects duplicate IDs, malformed receipts and ambiguous outbox claims', async () => {
+  const env = setup([{ id: 'out-1', value: {
+    contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash
+  } }]);
+  await assert.rejects(env.processor.process('contact-a', [receipt(11), receipt(11)]), /Duplicate/);
+  await assert.rejects(env.processor.process('contact-a', [{ agentMessageId: -1n, messageHash: hash, receiptInfo: new Uint8Array(0) }]), /unsigned 64-bit/);
+  const ambiguous = setup([
+    { id: 'out-1', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } },
+    { id: 'out-2', value: { contactId: 'contact-a', status: 'awaiting_ack', agentMessageId: 11n, agentMessageHash: hash } }
+  ]);
+  await assert.rejects(ambiguous.processor.process('contact-a', [receipt(11)]), /Multiple outbox records/);
+});
+
+test('requires authenticated receipt input dependencies and a valid contact', async () => {
+  assert.throws(() => Processor.create({}), /repository/);
+  const env = setup([]);
+  await assert.rejects(env.processor.process('../bad', [receipt(1)]), /contact ID/);
+  await assert.rejects(env.processor.process('contact-a', []), /non-empty/);
+});
