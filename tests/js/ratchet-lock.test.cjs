@@ -22,12 +22,16 @@ test('holds an exclusive contact lock for the full async operation', async () =>
   const locks = makeLocks();
   const manager = new RatchetLock({ locks, crypto: webcrypto });
   let release;
+  let signalStarted;
   const gate = new Promise((resolve) => { release = resolve; });
+  const started = new Promise((resolve) => { signalStarted = resolve; });
   const first = manager.run('contact-private-id', async () => {
+    signalStarted();
     await gate;
     return 'committed';
   });
-  await new Promise((resolve) => setImmediate(resolve));
+  // Wait until the first callback has definitely acquired the browser lock.
+  await started;
   await assert.rejects(manager.run('contact-private-id', async () => 'should-not-run'), /active in another tab/);
   release();
   assert.equal(await first, 'committed');
