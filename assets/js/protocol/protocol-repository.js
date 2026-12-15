@@ -147,6 +147,35 @@
       });
     }
 
+    async initializeAgentChain(contactId, nextMessageId, previousHash, lockManager) {
+      this.assertAvailable();
+      validateId(contactId);
+      if (typeof nextMessageId !== 'bigint' || nextMessageId < 0n || nextMessageId > 0xffffffffffffffffn) {
+        throw new TypeError('Initial SimpleX agent message ID must be an unsigned 64-bit integer.');
+      }
+      if (!(previousHash instanceof Uint8Array) ||
+          (previousHash.length !== 0 && previousHash.length !== 32)) {
+        throw new TypeError('Initial SimpleX agent previous hash must be empty or a 32-byte SHA-256 digest.');
+      }
+      if (!lockManager || typeof lockManager.run !== 'function') {
+        throw new TypeError('A cross-tab ratchet lock manager is required.');
+      }
+      return lockManager.run(contactId, async () => {
+        this.assertAvailable();
+        const id = 'chain-' + contactId;
+        if (await this.get('session', id) !== null) {
+          throw new Error('SimpleX agent chain is already initialized; refusing to reset its integrity state.');
+        }
+        await this.put('session', id, {
+          nextMessageId,
+          previousHash: new Uint8Array(previousHash),
+          hashAlgorithm: 'SHA-256',
+          initializedAt: new Date().toISOString()
+        });
+        return { contactId, nextMessageId };
+      });
+    }
+
     async commitInboundRatchetStep(contactId, lockManager, delivery, createStep) {
       this.assertAvailable();
       validateId(contactId);
