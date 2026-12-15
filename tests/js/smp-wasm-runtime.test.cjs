@@ -29,7 +29,7 @@ function setup(overrides = {}) {
   const runtime = runtimeApi.create({
     artifactGate,
     webAssembly: wasm,
-    async resolveImports() { events.push('resolve'); return { env: { clock() { return 0; } } },
+    async resolveImports() { events.push('resolve'); return { env: { clock() { return 0; } } }; },
     ...overrides
   });
   return { runtime, events, fakeInstance };
