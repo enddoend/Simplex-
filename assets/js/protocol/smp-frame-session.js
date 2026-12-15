@@ -3,15 +3,17 @@
   const api = factory(
     typeof module === 'object' && module.exports ? require('./smp-frame-codec.js') : root.PFCCSmpFrameCodec,
     typeof module === 'object' && module.exports ? require('./smp-command-tag-codec.js') : root.PFCCSmpCommandTagCodec,
-    typeof module === 'object' && module.exports ? require('./smp-response-correlation.js') : root.PFCCSmpResponseCorrelation
+    typeof module === 'object' && module.exports ? require('./smp-response-correlation.js') : root.PFCCSmpResponseCorrelation,
+    typeof module === 'object' && module.exports ? require('./smp-direct-command-policy.js') : root.PFCCSmpDirectCommandPolicy,
+    typeof module === 'object' && module.exports ? require('./smp-command-argument-codec.js') : root.PFCCSmpCommandArgumentCodec
   );
   if (typeof module === 'object' && module.exports) module.exports = api;
   if (root) root.PFCCSmpFrameSession = api;
-})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec, correlationApi) {
+})(typeof globalThis !== 'undefined' ? globalThis : this, function (frameCodec, tagCodec, correlationApi, commandPolicy, argumentCodec) {
   'use strict';
 
-  if (!frameCodec || !tagCodec || !correlationApi) {
-    throw new Error('SMP frame and command-tag codecs must be loaded before the frame session.');
+  if (!frameCodec || !tagCodec || !correlationApi || !commandPolicy || !argumentCodec) {
+    throw new Error('SMP frame, command-tag, correlation, command-policy and argument-codec modules must be loaded before the frame session.');
   }
 
   function ownData(object, name, fallback) {
@@ -123,6 +125,17 @@
       if (state !== 'open') throw new Error('SMP frame session is not open.');
       let block;
       try {
+        if (!Array.isArray(transmissions) || transmissions.length === 0) {
+          throw new TypeError('At least one SMP transmission is required.');
+        }
+        transmissions.forEach((transmission) => {
+          const commandBytes = ownData(transmission, 'command');
+          const decodedCommand = tagCodec.decodeCommand(commandBytes);
+          commandPolicy.validate(decodedCommand, transmission);
+          if (argumentCodec.noArgumentTags.includes(decodedCommand.tag) || decodedCommand.tag === 'ACK' || decodedCommand.tag === 'SEND' || decodedCommand.tag === 'KEY' || decodedCommand.tag === 'SKEY' || decodedCommand.tag === 'RKEY' || decodedCommand.tag === 'NKEY') {
+            argumentCodec.decode({ tag: decodedCommand.tag, payload: decodedCommand.payload });
+          }
+        });
         block = frameCodec.encodeBlock(transmissions, { serviceAuth });
       } catch (error) {
         throw error;

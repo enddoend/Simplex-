@@ -135,19 +135,21 @@ test('correlates router responses with registered request IDs and entity IDs', (
     onResponses(batch) { received = batch; }
   });
   const correlationId = new Uint8Array(24).fill(44);
+  const queueId = new Uint8Array(16).fill(8);
   session.registerRequest({
     correlationId,
     expectedTags: ['OK'],
-    entityId: bytes('queue')
+    entityId: queueId
   });
   session.send([{
+    authorization: bytes('signed'),
     correlationId,
-    entityId: bytes('queue'),
-    command: bytes('PING')
+    entityId: queueId,
+    command: bytes('SUB')
   }]);
   fake.deliver(frameCodec.encodeBlock([{
     correlationId,
-    entityId: bytes('queue'),
+    entityId: queueId,
     command: bytes('OK')
   }]));
   assert.equal(received[0].correlation.kind, 'response');
@@ -171,4 +173,156 @@ test('fails closed when a correlated response has the wrong expected tag', () =>
     correlationId: new Uint8Array(24).fill(46),
     expectedTags: ['OK']
   }), /not open/);
+});
+
+
+test('enforces SMP command authorization and queue identity before writing a block', () => {
+  const cases = [
+    { command: bytes('PING'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('SUB'), authorization: bytes(), entityId: bytes('queue-id-123456') },
+    { command: bytes('GET'), authorization: bytes('sig'), entityId: bytes() },
+    { command: bytes('NEW'), authorization: bytes('sig'), entityId: bytes('queue-id-123456') },
+    { command: bytes('SKEY'), authorization: bytes('sig'), entityId: bytes() }
+  ];
+  for (const transmission of cases) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    assert.equal(session.getState(), 'open');
+    session.close();
+  }
+});
+
+test('accepts PING without authorization or queue ID and rejects unknown outbound commands', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{ command: bytes('PING') }]);
+  assert.equal(fake.sent.length, 1);
+  assert.throws(() => session.send([{ command: bytes('MADEUP') }]), /Unknown SMP command tag/);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+test('accepts an authorized recipient SUB with a bounded queue ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(7),
+    command: bytes('SUB')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('validates supported command argument grammar before transport write', () => {
+  const queueId = new Uint8Array(16).fill(3);
+  const auth = bytes('signature');
+  const invalid = [
+    { authorization: auth, entityId: queueId, command: bytes('SUB extra') },
+    { authorization: auth, entityId: queueId, command: bytes('GET unexpected') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x00') },
+    { authorization: auth, entityId: queueId, command: bytes('ACK\\x05abc') }
+  ];
+  for (const transmission of invalid) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([transmission]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts ACK with one complete length-prefixed message ID', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  const messageId = new Uint8Array(24).fill(5);
+  const payload = new Uint8Array(25);
+  payload[0] = 24;
+  payload.set(messageId, 1);
+  const command = new Uint8Array(4 + payload.length);
+  command.set(bytes('ACK '));
+  command.set(payload, 4);
+  session.send([{
+    authorization: bytes('signature'),
+    entityId: new Uint8Array(16).fill(6),
+    command
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('rejects malformed SEND command arguments before transport write', () => {
+  const queueId = new Uint8Array(16).fill(8);
+  for (const command of [
+    bytes('SEND'),
+    bytes('SEND X encrypted'),
+    bytes('SEND T'),
+    bytes('SEND F '),
+    bytes('SEND T\tencrypted')
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    assert.throws(() => session.send([{ entityId: queueId, command }]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts SEND with a valid SMP notification flag and bounded encrypted body', () => {
+  const fake = fakeTransport();
+  const session = sessionApi.create({ transport: fake.transport });
+  session.send([{
+    entityId: new Uint8Array(16).fill(9),
+    command: bytes('SEND T encrypted-placeholder')
+  }]);
+  assert.equal(fake.sent.length, 1);
+  session.close();
+});
+
+
+test('rejects malformed RKEY and NKEY lists before transport write', () => {
+  const queueId = new Uint8Array(16).fill(6);
+  for (const [tag, suffix] of [
+    ['RKEY', []],
+    ['RKEY', [0]],
+    ['RKEY', [1, 0]],
+    ['RKEY', [1, 2, 0x10]],
+    ['NKEY', []],
+    ['NKEY', [1, 1, 0x10]],
+    ['NKEY', [1, 1, 0x10, 0]]
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    const command = new Uint8Array([...bytes(tag + ' '), ...suffix]);
+    assert.throws(() => session.send([{
+      authorization: bytes('signature'),
+      entityId: queueId,
+      command
+    }]));
+    assert.equal(fake.sent.length, 0);
+    session.close();
+  }
+});
+
+test('accepts RKEY and NKEY with complete public-key shortStrings', () => {
+  for (const [tag, suffix] of [
+    ['RKEY', [2, 1, 0x10, 1, 0x20]],
+    ['NKEY', [1, 0x10, 1, 0x20]]
+  ]) {
+    const fake = fakeTransport();
+    const session = sessionApi.create({ transport: fake.transport });
+    const command = new Uint8Array([...bytes(tag + ' '), ...suffix]);
+    session.send([{
+      authorization: bytes('signature'),
+      entityId: new Uint8Array(16).fill(5),
+      command
+    }]);
+    assert.equal(fake.sent.length, 1);
+    session.close();
+  }
 });

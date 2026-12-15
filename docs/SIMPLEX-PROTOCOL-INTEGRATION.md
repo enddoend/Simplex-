@@ -82,6 +82,16 @@ The browser now has a small helper at `assets/js/protocol/ratchet-lock.js`, expo
 
 `ProtocolRepository.commitRatchetStep(contactId, lockManager, createStep)` now composes the lock and storage transaction. It acquires the per-contact lock, reads the current ratchet record, invokes the caller to calculate the next state and already-encrypted outbox packet, rejects a reused pending ID, and writes the new ratchet state plus pending packet in one encrypted IndexedDB transaction. It returns the pending ID only after the durable commit. It intentionally does not send the packet; transport must later claim and deliver the durable outbox. The helper is not yet called by a live SimpleX ratchet implementation. Browser crash/recovery and network handoff semantics still need explicit design and tests.
 
+## Direct SMP command envelope validation
+
+The browser frame session now applies the narrow direct-command envelope policy before encoding any outbound transport block. The policy checks command class against the transmission authorization and queue/entity ID: `PING` is unsigned and has no queue ID; `NEW` is authorized and has no queue ID; recipient commands require recipient authorization and a 16–24-byte queue ID; `SKEY` and `SEND` use sender queue identity, with the initial `SEND` authorization exception kept explicit. Unknown command tags and unsupported envelope classes are rejected before a block is written.
+
+This is structural policy enforcement only. It does not generate or verify Ed25519/Curve25519 signatures, prove possession of private keys, validate command-specific payload grammar, or establish router interoperability. The policy must be checked against the pinned SMP protocol revision before release. The command argument codec remains deliberately incomplete and rejects grammars it does not yet parse.
+
+## Outbound command argument checks
+
+The frame-session boundary now runs the bounded argument decoder for the command forms it fully understands before a transport block can be written. It enforces exact empty argument bodies for `PING`, `SUB`, `GET`, `OFF`, `DEL`, `QUE`, and `LDEL`, and validates the one-byte length-prefixed message ID form for `ACK`. Unsupported command argument grammars are not interpreted by this decoder; their command-envelope policy remains separate. The session currently invokes this decoder only for the explicitly supported subset, so this is not a complete SMP command parser.
+
 ## Implementation gates
 
 Do not enable the chat UI until all gates are met:
@@ -189,3 +199,30 @@ The adapter contract requires a reliable, ordered transport that preserves one c
 `assets/js/protocol/smp-response-correlation.js` adds a bounded in-memory ledger for request/response correlation. A caller registers a 24-byte transmission correlation ID, the exact allowed router response tag set, and optionally the expected entity ID before sending. The frame session exposes `registerRequest()` and `cancelRequest()`; each inbound response is classified as a matched response, an unsolicited notification (empty correlation ID), or an unmatched response. A matched entry is consumed once. Duplicate IDs, unexpected response tags, and mismatched non-empty entity IDs are rejected; the ledger is capped at 4,096 pending requests by default and is cleared when the session closes or fails.
 
 This ledger does not create or authenticate correlation IDs, infer which response a command should produce, implement command-specific state transitions, or persist pending operations across reloads. The caller must register the correct expected response tag(s) from the SMP command semantics and cancel or rebuild pending state after a disconnect. Unmatched non-empty IDs are surfaced as unmatched rather than treated as authenticated responses. Empty-correlation router notifications remain separate from request responses and must pass their own queue/agent authorization and integrity checks before being acted upon.
+
+
+## Direct SMP command envelope policy
+
+The helper `assets/js/protocol/smp-direct-command-policy.js` checks a deliberately narrow set of direct SMP transmission-envelope rules taken from the SMP command specification:
+
+- `PING` is unsigned and has no queue/entity ID.
+- `NEW` is a creator-side queue-creation command, authorized by the newly supplied recipient key, and has no queue/entity ID.
+- Recipient queue commands (`SUB`, `KEY`, `RKEY`, `LSET`, `LDEL`, `NKEY`, `NDEL`, `GET`, `ACK`, `OFF`, `DEL`, `QUE`) require authorization and a 16–24 byte queue ID.
+- `SKEY` requires authorization and a 16–24 byte sender queue ID.
+- `SEND` requires a 16–24 byte sender queue ID; authorization may be absent only because the protocol permits the initial queue-confirmation message to be unsigned.
+
+The helper rejects unknown command policies rather than guessing. It validates only envelope presence/shape: it does **not** verify signatures, determine whether an unsigned `SEND` is actually the first confirmation, parse command arguments, establish queue ownership, or authenticate a router response. Those checks belong to the trusted Agent implementation and command-specific state machine. The helper is not yet wired into a live SMP transport.
+
+
+## Bounded SMP command argument parsing
+
+The `assets/js/protocol/smp-command-argument-codec.js` parses a bounded subset of command grammars:
+
+- No-argument forms: `PING`, `SUB`, `GET`, `OFF`, `DEL`, `QUE`, `LDEL`, `NDEL`.
+- `ACK`: one non-empty SMP `shortString` message ID, encoded as a one-byte length followed by exactly that many bytes.
+- `KEY` and `SKEY`: one non-empty length-prefixed X.509 public-key byte sequence.
+- `RKEY`: a non-zero one-byte key count followed by exactly that many non-empty public-key `shortString` values.
+- `NKEY`: exactly two non-empty public-key `shortString` values (notifier authorization key and recipient notification DH key).
+- `SEND`: the outer command grammar `notificationFlag SP smpEncMessage`; the flag is exactly `T` or `F`, followed by one ASCII space and a non-empty encrypted-message byte sequence capped at 16,048 bytes.
+
+The `SEND` check validates only the outer flag/separator/body boundary and size. It does not parse the encrypted public header, nonce, confirmation/client-message layout, padding, authenticate the sender, or decrypt the E2E payload. The initial unsigned confirmation exception is still not bound to trusted per-queue state; after a queue is secured, `SEND` must be authorized. Unsupported `NEW`, key-bearing, and variable-length link/notification command grammars remain rejected by this decoder. The parser is a validation layer, not a live SMP Agent or transport.
