@@ -129,7 +129,7 @@
       connectPromise = Promise.resolve().then(function () {
         return methods.connect.call(adapter, normalized);
       }).then(function (result) {
-        state = 'connected';
+        if (state === 'connecting') state = 'connected';
         return result;
       }, function (error) {
         state = 'disconnected';
