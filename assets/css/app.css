@@ -682,3 +682,24 @@
 	.pfcc-conversation-search { min-height: 48px; }
 	.pfcc-conversation-panel { gap: .6rem; }
 }
+
+
+/* Accessible active-contact and filtered-empty states. */
+.pfcc-conversation-contact[aria-pressed="true"] {
+	border-color: var(--pfcc-gold);
+	background: linear-gradient(110deg, rgba(197,166,106,.2), rgba(20,41,74,.72));
+	box-shadow: inset 3px 0 0 var(--pfcc-gold);
+}
+.pfcc-conversation-empty {
+	margin: .5rem 0;
+	padding: .75rem .9rem;
+	border: 1px dashed var(--pfcc-border);
+	border-radius: 10px;
+	color: var(--pfcc-muted);
+	font-size: .9rem;
+}
+.pfcc-conversation-empty[hidden] { display: none; }
+.pfcc-conversation-contact:focus-visible {
+	outline: 2px solid var(--pfcc-gold);
+	outline-offset: 3px;
+}
