@@ -109,8 +109,36 @@
     let closePromise = null;
     const prefix = 'simplex/agent/';
 
+    let activeOperations = 0;
+    let drainResolve = null;
+    let drainPromise = null;
+
     function assertActive() {
       if (!active) throw new Error('SimpleX Agent vault bridge is locked.');
+    }
+
+    function beginOperation() {
+      assertActive();
+      activeOperations += 1;
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        activeOperations -= 1;
+        if (!active && activeOperations === 0 && drainResolve) {
+          drainResolve();
+          drainResolve = null;
+        }
+      };
+    }
+
+    async function withOperation(operation) {
+      const release = beginOperation();
+      try {
+        return await operation();
+      } finally {
+        release();
+      }
     }
     function id(namespace, key) {
       validateNamespace(namespace);
@@ -119,30 +147,32 @@
     }
 
     async function get(namespace, key) {
-      assertActive();
-      const recordId = id(namespace, key);
-      return options.withLock('simplex-agent-vault-' + namespace, async () => {
-        assertActive();
-        const value = await store.get(recordId);
-        assertActive();
-        return value === null || value === undefined ? null : snapshot(value);
+      return withOperation(async () => {
+        const recordId = id(namespace, key);
+        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+          assertActive();
+          const value = await store.get(recordId);
+          assertActive();
+          return value === null || value === undefined ? null : snapshot(value);
+        });
       });
     }
 
     async function put(namespace, key, value) {
-      assertActive();
-      const recordId = id(namespace, key);
-      const safeValue = snapshot(value);
-      return options.withLock('simplex-agent-vault-' + namespace, async () => {
-        assertActive();
-        await store.put(recordId, safeValue);
-        assertActive();
-        return true;
+      return withOperation(async () => {
+        const recordId = id(namespace, key);
+        const safeValue = snapshot(value);
+        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+          assertActive();
+          await store.put(recordId, safeValue);
+          assertActive();
+          return true;
+        });
       });
     }
 
     async function putMany(namespace, records) {
-      assertActive();
+      return withOperation(async () => {
       validateNamespace(namespace);
       if (!Array.isArray(records) || records.length < 1 || records.length > MAX_BATCH ||
           typeof store.putMany !== 'function') {
@@ -177,10 +207,11 @@
         assertActive();
         return safe.length;
       });
+      });
     }
 
     async function list(namespace, limit) {
-      assertActive();
+      return withOperation(async () => {
       validateNamespace(namespace);
       const count = Number.isSafeInteger(limit) ? Math.max(1, Math.min(MAX_LIST, limit)) : 100;
       const namespacePrefix = prefix + namespace + '/';
@@ -201,16 +232,18 @@
         });
         return keys.slice(0, count);
       });
+      });
     }
 
     async function remove(namespace, key) {
-      assertActive();
-      const recordId = id(namespace, key);
-      return options.withLock('simplex-agent-vault-' + namespace, async () => {
-        assertActive();
-        await store.delete(recordId);
-        assertActive();
-        return true;
+      return withOperation(async () => {
+        const recordId = id(namespace, key);
+        return options.withLock('simplex-agent-vault-' + namespace, async () => {
+          assertActive();
+          await store.delete(recordId);
+          assertActive();
+          return true;
+        });
       });
     }
 
@@ -219,6 +252,10 @@
       if (!active) return false;
       active = false;
       closePromise = (async () => {
+        if (activeOperations > 0) {
+          drainPromise = new Promise((resolve) => { drainResolve = resolve; });
+          await drainPromise;
+        }
         if (typeof options.closeSession === 'function') {
           await options.closeSession();
         }
