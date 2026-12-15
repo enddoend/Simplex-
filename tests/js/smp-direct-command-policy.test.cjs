@@ -14,7 +14,7 @@ test('PING is unsigned and has no queue entity', () => {
 });
 
 test('NEW requires a signed transmission without a queue ID', () => {
-  assert.equal(policy.validate(command('NEW'), { authorization: bytes(64) }).party, 'recipient');
+  assert.equal(policy.validate(command('NEW'), { authorization: bytes(64) }).party, 'creator');
   assert.throws(() => policy.validate(command('NEW'), {}), /requires authorization/);
   assert.throws(() => policy.validate(command('NEW'), {
     authorization: bytes(64), entityId: bytes(16)
