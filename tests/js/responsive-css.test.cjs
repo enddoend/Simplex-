@@ -30,3 +30,11 @@ test('uses scalable vector rendering for high-density screens', () => {
   assert.match(css, /shape-rendering:\s*geometricPrecision/);
   assert.match(css, /\.pfcc-app svg/);
 });
+
+test('provides a compact dashboard variant without reducing mobile touch targets', () => {
+  assert.match(css, /\.pfcc-chat-compact\s*\{/);
+  assert.match(css, /\.pfcc-chat-compact \.pfcc-header\s*\{/);
+  assert.match(css, /\.pfcc-chat-compact \.pfcc-card\s*\{/);
+  assert.match(css, /\.pfcc-chat-compact[\s\S]*?max-width:\s*960px/);
+  assert.match(css, /\.pfcc-chat-compact[\s\S]*?@media \(max-width: 782px\)/);
+});
