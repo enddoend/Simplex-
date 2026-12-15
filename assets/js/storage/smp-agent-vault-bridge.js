@@ -149,12 +149,26 @@
       }
       const seen = new Set();
       const safe = records.map((record) => {
-        if (!record || typeof record !== 'object') throw new TypeError('Agent batch record is invalid.');
-        const key = record.key;
+        if (!record || typeof record !== 'object' || Array.isArray(record) ||
+            (Object.getPrototypeOf(record) !== Object.prototype && Object.getPrototypeOf(record) !== null)) {
+          throw new TypeError('Agent batch record must be a plain object.');
+        }
+        const descriptors = Object.getOwnPropertyDescriptors(record);
+        const keys = Reflect.ownKeys(descriptors);
+        if (keys.length !== 2 || !keys.includes('key') || !keys.includes('value')) {
+          throw new TypeError('Agent batch record must contain exactly key and value fields.');
+        }
+        const keyDescriptor = descriptors.key;
+        const valueDescriptor = descriptors.value;
+        if (!Object.prototype.hasOwnProperty.call(keyDescriptor, 'value') ||
+            !Object.prototype.hasOwnProperty.call(valueDescriptor, 'value')) {
+          throw new TypeError('Agent batch fields must be own data properties.');
+        }
+        const key = keyDescriptor.value;
         validateKey(key);
         if (seen.has(key)) throw new TypeError('Agent batch contains duplicate keys.');
         seen.add(key);
-        return Object.freeze({ id: id(namespace, key), value: snapshot(record.value) });
+        return Object.freeze({ id: id(namespace, key), value: snapshot(valueDescriptor.value) });
       });
       return options.withLock('simplex-agent-vault-' + namespace, async () => {
         assertActive();
@@ -173,9 +187,18 @@
         assertActive();
         const rows = await store.list();
         assertActive();
-        return rows.filter((row) => row && typeof row.id === 'string' && row.id.startsWith(namespacePrefix))
-          .slice(0, count)
-          .map((row) => row.id.slice(namespacePrefix.length));
+        if (!Array.isArray(rows)) throw new TypeError('Vault list operation returned an invalid result.');
+        const keys = [];
+        rows.forEach((row) => {
+          if (!row || typeof row !== 'object') return;
+          const descriptor = Object.getOwnPropertyDescriptor(row, 'id');
+          if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
+              typeof descriptor.value !== 'string') return;
+          if (descriptor.value.startsWith(namespacePrefix)) {
+            keys.push(descriptor.value.slice(namespacePrefix.length));
+          }
+        });
+        return keys.slice(0, count);
       });
     }
 
