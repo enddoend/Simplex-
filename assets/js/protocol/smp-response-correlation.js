@@ -60,7 +60,11 @@
       const expectedTags = [];
       for (let i = 0; i < expectedTagsValue.length; i += 1) {
         if (!Object.prototype.hasOwnProperty.call(expectedTagsValue, i)) throw new TypeError('Expected response tags must not be sparse.');
-        const tag = expectedTagsValue[i];
+        const descriptor = Object.getOwnPropertyDescriptor(expectedTagsValue, String(i));
+        if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+          throw new TypeError('Expected response tags must use own data properties.');
+        }
+        const tag = descriptor.value;
         if (typeof tag !== 'string' || !RESPONSE_SET.has(tag) || expectedTags.includes(tag)) {
           throw new TypeError('Expected response tags must be unique known SMP router tags.');
         }
