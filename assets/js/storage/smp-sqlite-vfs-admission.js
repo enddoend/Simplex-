@@ -22,7 +22,8 @@
 
   function ownValue(object, key, label) {
     const descriptor = Object.getOwnPropertyDescriptor(object, key);
-    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+    if (!descriptor) throw new TypeError(label + ' is required.');
+    if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
       throw new TypeError(label + ' must be an own data property.');
     }
     return descriptor.value;
