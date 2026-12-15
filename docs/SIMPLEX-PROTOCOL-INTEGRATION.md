@@ -351,3 +351,13 @@ upstream Agent artifact is currently bundled. Until those exist, the application
 must keep live chat disabled. Registration is single-instance; failed
 verification resets to empty, while failed disconnect retains a faulted state
 and blocks replacement until cleanup is resolved.
+
+
+### Agent operation shutdown ordering
+The browser adapter facade closes its admission gate synchronously when
+`disconnect()` is called, snapshots all previously admitted data-plane
+operations, waits for them to settle (success or failure), and only then calls
+the underlying Agent disconnect method. This prevents transport teardown from
+racing an already admitted send, receive, connection-creation, or receipt
+operation. It does not cancel a hung operation; the reviewed Agent integration
+must enforce bounded operation timeouts and deterministic transport cleanup.
