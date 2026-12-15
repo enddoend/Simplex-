@@ -47,3 +47,29 @@ test('rejects unknown states and events', () => {
   assert.throws(() => sync.transition('unknown', { type: 'start' }), /Unknown/);
   assert.throws(() => sync.transition(S.OK, { type: 'invented' }), /Unsupported/);
 });
+
+
+test('rejects inherited, accessor-backed and non-plain synchronization events', () => {
+  let invoked = false;
+  const accessorEvent = Object.defineProperty({}, 'type', {
+    enumerable: true,
+    get() { invoked = true; return 'start'; }
+  });
+  assert.throws(() => sync.transition(S.ALLOWED, accessorEvent), /own string data property/);
+  assert.equal(invoked, false);
+  assert.throws(() => sync.transition(S.ALLOWED, Object.create({ type: 'start' })), /own string data property/);
+  assert.throws(() => sync.transition(S.ALLOWED, new (class EventRecord { constructor() { this.type = 'start'; } })()), /plain object/);
+  assert.throws(() => sync.transition(S.ALLOWED, ['start']), /event is required/);
+});
+
+test('does not read synchronization event type more than once', () => {
+  let reads = 0;
+  const event = {};
+  Object.defineProperty(event, 'type', {
+    enumerable: true,
+    configurable: false,
+    get() { reads += 1; return 'start'; }
+  });
+  assert.throws(() => sync.transition(S.REQUIRED, event), /own string data property/);
+  assert.equal(reads, 0);
+});
