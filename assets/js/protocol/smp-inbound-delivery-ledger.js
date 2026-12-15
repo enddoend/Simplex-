@@ -88,6 +88,8 @@
         await repository.put('session', ledgerRecordId, {
           version: 1,
           status: 'acknowledged',
+          messageId: key,
+          queueId: queueKey,
           receivedAt: ledger.receivedAt,
           acknowledgedAt: new Date().toISOString()
         });
