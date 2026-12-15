@@ -21,6 +21,10 @@
   function create(options) {
     const settings = options || {};
     const onState = typeof settings.onState === 'function' ? settings.onState : function () {};
+    const trustGate = settings.trustGate;
+    if (!trustGate || typeof trustGate.isEvidence !== 'function') {
+      throw new TypeError('A router trust gate is required before an SMP session can be authenticated.');
+    }
     const onError = typeof settings.onError === 'function' ? settings.onError : function () {};
     let state = 'idle';
     let generation = 0;
@@ -60,7 +64,12 @@
       beginConnect() { return transition('connecting'); },
       transportOpened() { return transition('transport_open'); },
       beginHandshake() { return transition('handshaking'); },
-      authenticate() { return transition('authenticated'); },
+      authenticate(evidence) {
+        if (!trustGate.isEvidence(evidence)) {
+          throw new Error('SMP session authentication requires verified router identity and service-signature evidence.');
+        }
+        return transition('authenticated', evidence);
+      },
       degrade(reason) { return transition('degraded', reason || null); },
       beginClose() {
         if (state === 'closed') return false;
