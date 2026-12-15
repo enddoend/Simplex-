@@ -11,6 +11,7 @@
     const repository = settings.repository;
     const lockManager = settings.lockManager;
     const decryptAndValidate = settings.decryptAndValidate;
+    const agentMessageChain = settings.agentMessageChain;
     if (!repository || typeof repository.commitInboundRatchetStep !== 'function') {
       throw new TypeError('An encrypted protocol repository with inbound ratchet commit support is required.');
     }
@@ -19,6 +20,9 @@
     }
     if (typeof decryptAndValidate !== 'function') {
       throw new TypeError('A reviewed router decryptor, agent validator and E2EE ratchet processor are required.');
+    }
+    if (!agentMessageChain || typeof agentMessageChain.validateAndHash !== 'function') {
+      throw new TypeError('The SimpleX agent message-chain validator is required.');
     }
 
     async function process(input) {
@@ -35,9 +39,13 @@
         contactId,
         lockManager,
         { messageRecordId: 'msg-' + id, ledgerRecordId: 'ack-' + id },
-        async (ratchetState, storedDelivery) => {
+        async (ratchetState, storedDelivery, chainState) => {
           if (storedDelivery.messageId !== id) {
             throw new Error('Inbound delivery ID does not match its persisted router message ID.');
+          }
+          if (!chainState || typeof chainState.nextMessageId !== 'bigint' ||
+              !(chainState.previousHash instanceof Uint8Array)) {
+            throw new Error('Persisted SimpleX agent chain state is missing or invalid; refusing inbound processing.');
           }
           const result = await decryptAndValidate({
             contactId,
@@ -47,10 +55,16 @@
             encryptedRouterBody: new Uint8Array(storedDelivery.ciphertext)
           });
           if (!result || !Object.prototype.hasOwnProperty.call(result, 'nextState') ||
-              !result.message || typeof result.message !== 'object' || Array.isArray(result.message)) {
-            throw new TypeError('Authenticated decryptor must return nextState and a decoded message object.');
+              !result.message || typeof result.message !== 'object' || Array.isArray(result.message) ||
+              !result.agentMessage || typeof result.agentMessage !== 'object') {
+            throw new TypeError('Authenticated decryptor must return nextState, decoded message and parsed agentMessage.');
           }
-          return { nextState: result.nextState, message: result.message };
+          const chain = await agentMessageChain.validateAndHash(result.agentMessage, chainState);
+          return {
+            nextState: result.nextState,
+            message: result.message,
+            chainState: { nextMessageId: chain.nextMessageId, previousHash: chain.previousHash, hashAlgorithm: chain.hashAlgorithm }
+          };
         }
       );
     }
