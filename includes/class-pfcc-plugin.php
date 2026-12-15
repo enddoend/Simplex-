@@ -40,6 +40,7 @@ final class PFCC_Plugin {
 		add_shortcode( 'pf_cc_creator_application', array( $this, 'render_application_form' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'register_assets' ) );
 		add_shortcode( 'pf_cc_encrypted_chat', array( $this, 'render_chat_shell' ) );
+		add_shortcode( 'pf_cc_chat', array( $this, 'render_chat_shell' ) );
 		add_shortcode( 'pf_cc_creators', array( $this, 'render_directory' ) );
 		add_action( 'admin_menu', array( $this, 'register_admin_menu' ) );
 	}
@@ -354,11 +355,11 @@ final class PFCC_Plugin {
 			<h1><?php echo esc_html__( 'pF CC Encrypted Chat', 'pf-cc-encrypted-chat' ); ?></h1>
 			<p><?php echo esc_html__( 'The standalone WordPress foundation is active.', 'pf-cc-encrypted-chat' ); ?></p>
 			<?php
-			$vip_chat_page_id = absint( get_option( PFCC_Activation::PAGE_OPTION, 0 ) );
-			$vip_chat_url     = $vip_chat_page_id ? get_permalink( $vip_chat_page_id ) : '';
-			if ( $vip_chat_url ) :
+			$chat_page_id = absint( get_option( PFCC_Activation::PAGE_OPTION, 0 ) );
+			$chat_page_url = $chat_page_id ? get_permalink( $chat_page_id ) : '';
+			if ( $chat_page_url ) :
 				?>
-				<p><strong><?php echo esc_html__( 'VIP CHAT page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $vip_chat_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $vip_chat_url ); ?></a></p>
+				<p><strong><?php echo esc_html__( 'Chatten page:', 'pf-cc-encrypted-chat' ); ?></strong> <a href="<?php echo esc_url( $chat_page_url ); ?>" target="_blank" rel="noopener noreferrer"><?php echo esc_html( $vip_chat_url ); ?></a></p>
 			<?php endif; ?>
 			<table class="widefat striped" style="max-width:760px">
 				<tbody>
