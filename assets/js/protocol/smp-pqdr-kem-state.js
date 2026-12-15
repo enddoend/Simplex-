@@ -47,6 +47,37 @@
     return Object.freeze({ mode, pqEnabled, allowDowngrade, hasPendingKemPrivateKey });
   }
 
+  function ownDataField(input, name, required) {
+    if (!Object.prototype.hasOwnProperty.call(input, name)) {
+      if (required) throw new TypeError('Authenticated PQDR header is missing "' + name + '".');
+      return undefined;
+    }
+    const descriptor = Object.getOwnPropertyDescriptor(input, name);
+    if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+      throw new TypeError('PQDR header field "' + name + '" must be an own data property.');
+    }
+    return descriptor.value;
+  }
+
+  function snapshotHeader(input) {
+    if (!input || typeof input !== 'object' || Array.isArray(input)) {
+      throw new TypeError('An authenticated decoded PQDR header is required.');
+    }
+    const snapshot = {
+      maxVersion: ownDataField(input, 'maxVersion', true),
+      dhPublicKey: ownDataField(input, 'dhPublicKey', true),
+      kem: ownDataField(input, 'kem', true),
+      prevMsgCount: ownDataField(input, 'prevMsgCount', true),
+      msgCount: ownDataField(input, 'msgCount', true),
+      kemEncapsulationKey: ownDataField(input, 'kemEncapsulationKey', false) ?? null,
+      kemCiphertext: ownDataField(input, 'kemCiphertext', false) ?? null
+    };
+    for (const field of ['dhPublicKey', 'kemEncapsulationKey', 'kemCiphertext']) {
+      if (snapshot[field] instanceof Uint8Array) snapshot[field] = new Uint8Array(snapshot[field]);
+    }
+    return Object.freeze(snapshot);
+  }
+
   function validateHeader(header) {
     if (!header || typeof header !== 'object') throw new TypeError('An authenticated decoded PQDR header is required.');
     if (!Number.isInteger(header.maxVersion) || header.maxVersion < 0 || header.maxVersion > 0xffff) {
@@ -62,7 +93,7 @@
       }
     }
     if (!Object.values(HEADER_KEM).includes(header.kem)) throw new TypeError('Unsupported incoming PQDR KEM header state.');
-    if (header.kem === HEADER_KEM.PROPOSED) {
+    if (authenticatedHeader.kem === HEADER_KEM.PROPOSED) {
       if (!(header.kemEncapsulationKey instanceof Uint8Array) || header.kemEncapsulationKey.length !== 1158 || header.kemCiphertext != null) {
         throw new TypeError('Proposed PQDR header must contain only a valid SNTRUP761 encapsulation key.');
       }
@@ -78,11 +109,18 @@
 
   function applyInbound(current, header, context) {
     const state = createState(current);
-    validateHeader(header);
-    if (!context || typeof context !== 'object' || typeof context.dhRatchet !== 'boolean') {
+    const authenticatedHeader = snapshotHeader(header);
+    validateHeader(authenticatedHeader);
+    if (!context || typeof context !== 'object' ||
+        !Object.prototype.hasOwnProperty.call(context, 'dhRatchet')) {
       throw new TypeError('PQDR KEM processing requires an explicit DH-ratchet decision from the authenticated Double Ratchet layer.');
     }
-    if (!context.dhRatchet) {
+    const ratchetDescriptor = Object.getOwnPropertyDescriptor(context, 'dhRatchet');
+    if (!ratchetDescriptor || !Object.prototype.hasOwnProperty.call(ratchetDescriptor, 'value') ||
+        typeof ratchetDescriptor.value !== 'boolean') {
+      throw new TypeError('PQDR DH-ratchet decision must be an own boolean data property.');
+    }
+    if (!ratchetDescriptor.value) {
       return Object.freeze({
         state,
         action: 'defer_kem_until_dh_ratchet',
@@ -90,7 +128,7 @@
       });
     }
 
-    if (header.kem === HEADER_KEM.NONE) {
+    if (authenticatedHeader.kem === HEADER_KEM.NONE) {
       if (state.mode !== MODE.DISABLED && !state.allowDowngrade) {
         fail('unexpected no-KEM header would downgrade an enabled or negotiating PQ session.');
       }
@@ -112,7 +150,7 @@
           hasPendingKemPrivateKey: true
         }),
         action: 'encapsulate_and_reply_accepted',
-        peerEncapsulationKey: new Uint8Array(header.kemEncapsulationKey),
+        peerEncapsulationKey: new Uint8Array(authenticatedHeader.kemEncapsulationKey),
         requiresKEM: true
       });
     }
@@ -129,7 +167,7 @@
         hasPendingKemPrivateKey: true
       }),
       action: 'decapsulate_then_advance_hybrid_ratchet',
-      ciphertext: new Uint8Array(header.kemCiphertext),
+      ciphertext: new Uint8Array(authenticatedHeader.kemCiphertext),
       peerEncapsulationKey: new Uint8Array(header.kemEncapsulationKey),
       requiresKEM: true
     });
