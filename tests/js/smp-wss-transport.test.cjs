@@ -159,3 +159,60 @@ test('rejects and closes a connection that never opens before its deadline', asy
   assert.deepEqual(socket.closeArgs, [4000, 'connection-timeout']);
   assert.equal(client.getState(), 'closed');
 });
+
+
+test('isolates transport state from exceptions in observability callbacks', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    onState: () => { throw new Error('telemetry failed'); }
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  assert.equal(client.getState(), 'open');
+  client.close();
+  assert.equal(client.getState(), 'closed');
+});
+
+test('closes the socket if the inbound frame consumer throws', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    onFrame: () => { throw new Error('consumer failed'); }
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.emit('message', { data: new Uint8Array([1, 2]).buffer });
+  assert.deepEqual(socket.closeArgs, [1011, 'frame-handler-failed']);
+  assert.equal(client.getState(), 'closed');
+});
+
+test('applies an outbound bufferedAmount limit before sending', async () => {
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    maxBufferedBytes: 1024
+  });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.bufferedAmount = 1025;
+  assert.throws(() => client.send(new Uint8Array([1])), /buffer limit/);
+  assert.equal(socket.sent.length, 0);
+});
+
+test('closes and reports a generic error when the native socket send throws', async () => {
+  const client = transport.create({ endpoint: 'wss://relay.example/', WebSocket: FakeWebSocket });
+  const pending = client.connect();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  await pending;
+  socket.send = () => { throw new Error('native implementation detail'); };
+  assert.throws(() => client.send(new Uint8Array([1])), /could not send/);
+  assert.deepEqual(socket.closeArgs, [1011, 'socket-send-failed']);
+});
