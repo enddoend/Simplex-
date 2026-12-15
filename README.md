@@ -1,6 +1,6 @@
 # pF CC Encrypted Chat
 
-A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.42.0).
+A standalone WordPress plugin foundation for a future browser-based, SimpleX-protocol-based, end-to-end encrypted one-to-one chat product (development version 0.47.0).
 
 > **Development status:** this repository is a work in progress. The current code provides a WordPress plugin entry point, a small database foundation, a public Creator directory, an authenticated account endpoint, a dashboard shell and CI checks. It does **not** yet provide working SimpleX messaging or claim production-grade end-to-end encryption.
 
@@ -236,6 +236,6 @@ If router authentication, agent-envelope validation, E2EE decryption, or ratchet
 ### SMP queue orchestration (0.45.0)
 
 The browser-side queue controller now coordinates the authenticated request path for queue creation (`IDS`) and subscription (`SOK`) with the queue lifecycle state machine. It requires an explicitly supplied, protocol-reviewed CREATE command builder and IDS payload parser; it deliberately does not guess the SimpleX key/identifier encoding. Queue creation/subscription are not enabled by the UI and are not considered interoperable until the official SMP v23 test vectors and a real relay integration test pass.
-### Inbound delivery ledger hardening (0.46.0)
+### Inbound delivery ledger hardening (0.47.0)
 
 The ACK ledger now retains the exact message and recipient queue identity after acknowledgement. This lets duplicate delivery checks validate queue binding even after the ACK transition. The binary `MSG` parser test also asserts rejection of text-shaped MSG frames. These changes are local protocol-boundary hardening; router-layer decryption, agent-envelope authentication and end-to-end ratchet decryption remain unimplemented.
