@@ -21,6 +21,7 @@ function setup(sendRequest) {
       runtime: { state: 'authenticated', sendRequest },
       outboxState: Outbox,
       commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
+      responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
       encodeAndEncrypt: async ({ ratchetState, text }) => ({
         nextState: { counter: ratchetState.counter + 1 }, packet: new Uint8Array([text.length, 2, 3])
       })
@@ -30,7 +31,7 @@ function setup(sendRequest) {
 
 test('persists encrypted packet before transmission and records ACK', async () => {
   let requestCalled = false;
-  const env = setup(() => { requestCalled = true; return { promise: Promise.resolve({ command: 'ACK' }) }; });
+  const env = setup(() => { requestCalled = true; return { promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }; });
   const result = await env.processor.sendText('contact_1', 'hello');
   assert.equal(requestCalled, true);
   assert.equal(result.status, 'acknowledged');
@@ -56,6 +57,7 @@ test('refuses to create or send a message while session is not authenticated', a
     runtime: { state: 'degraded', sendRequest: () => ({ promise: Promise.resolve() }) },
     outboxState: Outbox,
     commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
+    responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
     encodeAndEncrypt: async () => ({ nextState: {}, packet: new Uint8Array([1]) })
   });
   await assert.rejects(processor.sendText('contact_1', 'hello'), /not authenticated/);
