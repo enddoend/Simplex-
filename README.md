@@ -408,3 +408,8 @@ The RCP adapter in `includes/class-pfcc-membership.php` grants access only when 
 ## Encrypted local conversation thread repository
 
 Version work adds `assets/js/storage/encrypted-thread-store.js`, a browser-side repository that requires an already-unlocked encrypted vault session and a caller-supplied exclusive per-contact lock. It stores ciphertext bytes and bounded delivery metadata in the vault, deduplicates message IDs, applies a constrained delivery-state transition graph, and caps each local thread at 500 retained records. The module is registered as an app dependency. It is a storage layer only: it does not encrypt messages itself, decrypt message bodies, connect to an SMP relay, or make the UI send messages yet. The SimpleX crypto/transport engine must supply ciphertext and authenticated delivery events before this repository can be used for live conversations.
+
+
+### Authenticated thread delivery-state gate
+
+The encrypted thread store now refuses to mark a message `received` or `acknowledged` unless its injected `verifyReceipt` callback accepts the supplied receipt for the exact contact, message ID and target state. Local transitions such as `queued` to `sent` remain available to the outbound worker. This callback is a trust boundary: production wiring must connect it only to the reviewed SimpleX Agent Protocol receipt processor, never to UI input or a client-supplied boolean. The unit tests exercise both rejection and acceptance paths with a verifier fixture; they do not constitute live SMP interoperability evidence.
