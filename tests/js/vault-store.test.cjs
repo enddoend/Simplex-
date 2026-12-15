@@ -157,6 +157,95 @@ test('unlocks an in-memory protocol store without retaining the passphrase', asy
 });
 
 
+
+test('snapshots caller-owned vault records before asynchronous encryption', async () => {
+  let releaseSeal;
+  let notifySealStarted;
+  const sealStarted = new Promise((resolve) => { notifySealStarted = resolve; });
+  const sealGate = new Promise((resolve) => { releaseSeal = resolve; });
+  const sealed = [];
+  const testVaultCrypto = {
+    async sealRecord() { return { testEnvelope: true }; },
+    async createSession() {
+      return {
+        checkRecord: { purpose: 'pfcc-vault-check', version: 1 },
+        async seal(id, value) {
+          notifySealStarted();
+          await sealGate;
+          sealed.push({ id, value });
+          return { testEnvelope: true };
+        },
+        async open() { return null; },
+        close() {}
+      };
+    }
+  };
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto: testVaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  const original = {
+    identity: { label: 'before' },
+    bytes: new Uint8Array([1, 2, 3]),
+    list: ['first']
+  };
+  const pendingWrite = session.putMany([{ id: 'identity/snapshot', value: original }]);
+  await sealStarted;
+  original.identity.label = 'after';
+  original.bytes[0] = 99;
+  original.list.push('second');
+  releaseSeal();
+  await pendingWrite;
+  assert.equal(sealed[0].id, 'identity/snapshot');
+  assert.equal(sealed[0].value.identity.label, 'before');
+  assert.deepEqual(Array.from(sealed[0].value.bytes), [1, 2, 3]);
+  assert.deepEqual(sealed[0].value.list, ['first']);
+  await session.close();
+});
+
+test('rejects accessor, cyclic and unsupported vault values before encryption', async () => {
+  let sealCalls = 0;
+  const testVaultCrypto = {
+    async sealRecord() { return { testEnvelope: true }; },
+    async createSession() {
+      return {
+        checkRecord: { purpose: 'pfcc-vault-check', version: 1 },
+        async seal() { sealCalls += 1; return { testEnvelope: true }; },
+        async open() { return null; },
+        close() {}
+      };
+    }
+  };
+  const store = new VaultStore({
+    indexedDB: createFakeIndexedDB(),
+    crypto: webcrypto,
+    vaultCrypto: testVaultCrypto
+  });
+  await store.put('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase);
+  const session = await store.unlockProtocolStore(passphrase);
+  let getterCalls = 0;
+  const accessorValue = {};
+  Object.defineProperty(accessorValue, 'secret', {
+    enumerable: true,
+    get() { getterCalls += 1; return 'must not run'; }
+  });
+  await assert.rejects(session.put('record/accessor', accessorValue), /accessors/);
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(session.put('record/cyclic', cyclic), /cyclic/);
+  await assert.rejects(session.put('record/date', { created: new Date() }), /plain objects/);
+  await assert.rejects(session.put('record/reserved', {
+    __pfccVaultSerializedType: 'BigInt',
+    value: '123'
+  }), /reserved serialization key/);
+  assert.equal(getterCalls, 0);
+  assert.equal(sealCalls, 0);
+  await session.close();
+});
+
 test('does not return plaintext when the vault is locked during asynchronous decryption', async () => {
   let releaseDecrypt;
   let notifyDecryptStarted;
