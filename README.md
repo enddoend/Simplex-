@@ -244,3 +244,8 @@ The ACK ledger now retains the exact message and recipient queue identity after 
 ## Inbound message processing coordinator (0.49.0)
 
 The browser client now includes a fail-closed inbound processing coordinator. It binds a persisted SMP router message ID to its exact encrypted delivery and local contact, then delegates router-layer decryption, authenticated agent-envelope validation and E2EE ratchet decryption to an injected reviewed implementation. The protocol repository atomically commits the next ratchet state, decoded message record and processed delivery ledger. The coordinator deliberately does not implement or claim SimpleX cryptography itself; without the reviewed decryptor/validator it refuses to process messages.
+
+
+## Compact chat workspace (0.50.0)
+
+The authenticated dashboard shortcode now renders with the `pfcc-chat-compact` layout modifier. It reduces the workspace maximum width, outer padding, card spacing, notices and header spacing to make the chat shorter and denser on desktop and mobile. Mobile controls retain touch-friendly sizing and safe-area spacing. The Creator directory and application form keep their existing layout.
