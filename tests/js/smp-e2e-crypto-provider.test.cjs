@@ -514,3 +514,35 @@ test('rejects accessor-backed self-test metadata without executing getters', asy
   assert.equal(getterCalls, 0);
   assert.equal(crypto.isReady(), false);
 });
+
+
+test('rejects accessor-backed backend metadata without executing getters', () => {
+  let getterCalls = 0;
+  const backend = makeBackend().backend;
+  Object.defineProperty(backend, 'algorithm', { enumerable: true, get() { getterCalls += 1; return 'SimpleX-E2E-PQDR'; } });
+  assert.throws(() => factory.create(backend), /own data property/);
+  assert.equal(getterCalls, 0);
+});
+
+test('rejects accessor-backed backend methods without executing getters', () => {
+  let getterCalls = 0;
+  const backend = makeBackend().backend;
+  Object.defineProperty(backend, 'x448GenerateKeyPair', { enumerable: true, get() { getterCalls += 1; return async () => ({ publicKey: new Uint8Array(56), privateKey: new Uint8Array(56) }); } });
+  assert.throws(() => factory.create(backend), /own data property/);
+  assert.equal(getterCalls, 0);
+});
+
+test('uses captured backend methods even if backend properties are later replaced', async () => {
+  let originalCalls = 0;
+  let replacementCalls = 0;
+  const { backend } = makeBackend({
+    async randomBytes(length) { originalCalls += 1; return new Uint8Array(length).fill(41); }
+  });
+  const crypto = factory.create(backend);
+  await crypto.initialize();
+  backend.randomBytes = async (length) => { replacementCalls += 1; return new Uint8Array(length).fill(42); };
+  const result = await crypto.randomBytes(4);
+  assert.deepEqual(Array.from(result), [41, 41, 41, 41]);
+  assert.equal(originalCalls, 1);
+  assert.equal(replacementCalls, 0);
+});
