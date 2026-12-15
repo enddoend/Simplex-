@@ -278,3 +278,12 @@ Persistent queue mode also requires a cross-tab lock manager and a message inval
 
 
 **Important limitation:** BroadcastChannel invalidation is a cache-safety aid, not a transactional guarantee. A tab can terminate after committing IndexedDB state but before its invalidation message is delivered. Therefore this synchronous cache-backed SEND gate is not yet sufficient for multi-tab production use. Before production, outbound SEND must participate in a cross-tab queue lease/lock or use an asynchronous authoritative state check that is atomic with the send decision. Until then, persistent queue-state mode is a tested storage/state primitive, not a complete multi-tab security boundary.
+
+
+## Atomic outbound SEND gate at the frame transport boundary
+
+`assets/js/protocol/smp-queue-send-gate.js` now exposes an asynchronous queue-specific gate. It acquires the same `smp-queue-<queue-key>` cross-tab lock used by persistent queue lifecycle updates, then reads the authoritative encrypted queue record while holding that lock. Missing, malformed, deleted, or unknown records fail closed. The gate checks that unsecured queues use unsigned SEND and secured queues use authorized SEND.
+
+`PFCCSmpFrameSession` accepts this adapter as `queueSendGate` and exposes `sendWithQueueGate()`. A block containing SEND can no longer be written through the legacy synchronous `send()` method. The asynchronous path validates the command and envelope, obtains the gate, confirms the authoritative state, and calls the actual transport `sendBlock()` before releasing the queue lock. Mixed-queue or mixed-authorization SEND blocks are rejected.
+
+This closes the prior time-of-check/time-of-use gap at the frame-session boundary, provided the lifecycle registry and SEND gate share the exact same cross-tab lock manager and encrypted repository instance. It does not yet prove that the browser Agent caller constructs and supplies these dependencies correctly, nor does it authenticate the SMP authorization bytes or queue-state event proofs. The Agent integration must wire the same lock manager/repository into both components and must use `sendWithQueueGate()` for every SEND path. Direct calls to the transport adapter outside the frame session remain outside this guarantee. Live relay interoperability and cryptographic verification remain unimplemented.
