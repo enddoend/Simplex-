@@ -4,7 +4,7 @@ const kem = require('../../assets/js/protocol/smp-pqdr-kem-state.js');
 
 const key = new Uint8Array(1158).fill(0x31);
 const ciphertext = new Uint8Array(1039).fill(0x41);
-const base = { maxVersion: 3, dhPublicKey: new Uint8Array(56).fill(0x44), prevMsgCount: 0, msgCount: 1 };
+const base = { maxVersion: 3, dhPublicKey: new Uint8Array([0x30, 0x42, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x6f, 0x03, 0x39, 0x00, ...new Uint8Array(56).fill(0x44)]), prevMsgCount: 0, msgCount: 1 };
 const none = { ...base, kem: 'none', kemEncapsulationKey: null, kemCiphertext: null };
 const proposed = { ...base, kem: 'proposed', kemEncapsulationKey: key, kemCiphertext: null };
 const accepted = { ...base, kem: 'accepted', kemEncapsulationKey: key, kemCiphertext: ciphertext };
@@ -77,7 +77,8 @@ test('revalidates frozen caller-supplied state instead of trusting its shape', (
 
 test('rejects incomplete or out-of-range decoded PQDR header metadata', () => {
   assert.throws(() => kem.applyInbound(kem.createState(), { ...none, maxVersion: -1 }), /unsigned 16-bit/);
-  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(0) }), /DH public key/);
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(0) }), /68-byte X448 X.509/);
+  assert.throws(() => kem.applyInbound(kem.createState(), { ...none, dhPublicKey: new Uint8Array(56).fill(0x44) }), /68-byte X448 X.509/);
   assert.throws(() => kem.applyInbound(kem.createState(), { ...none, msgCount: 0x100000000 }), /unsigned 32-bit/);
   const { maxVersion, ...missingVersion } = none;
   assert.throws(() => kem.applyInbound(kem.createState(), missingVersion), /maximum E2E version/);
