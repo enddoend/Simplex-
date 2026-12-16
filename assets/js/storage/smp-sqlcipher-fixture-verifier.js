@@ -57,10 +57,15 @@
   // Avoid the astronomically unlikely equality case so the wrong-key probe is meaningful.
   if(hex(correctKey)===hex(wrongKey))wrongKey[0]^=1;
   const filename='/pfcc-simplex-fixtures/fixture-'+hex(idBytes)+'.db';
+  async function withKey(operation,key){
+   const keyBytes=new Uint8Array(key);
+   try{return await operation({filename,keyBytes,keyMustBeAppliedBeforeSql:true});}
+   finally{keyBytes.fill(0);}
+  }
   let created=null,wrongHandle=null,correctHandle=null;
   let createdAndClosed=false,wrongKeyRejected=false,correctKeyReopened=false,ciphertextVerified=false,cleanupVerified=false;
   try{
-   created=await createDatabase({filename,keyBytes:new Uint8Array(correctKey),keyMustBeAppliedBeforeSql:true});
+   created=await withKey(createDatabase,correctKey);
    if(!created||typeof created.exec!=='function'||typeof created.close!=='function')throw new Error('SQLCipher fixture database handle is invalid.');
    created.exec('CREATE TABLE '+TABLE+' (id INTEGER PRIMARY KEY, value TEXT NOT NULL)');
    created.exec("INSERT INTO "+TABLE+" (id, value) VALUES (1, '"+SECRET+"')");
@@ -87,14 +92,14 @@
 
    let wrongOpenError=null;
    try{
-    wrongHandle=await openDatabase({filename,keyBytes:new Uint8Array(wrongKey),keyMustBeAppliedBeforeSql:true});
+    wrongHandle=await withKey(openDatabase,wrongKey);
     wrongHandle.selectValue('SELECT value FROM '+TABLE+' WHERE id = 1');
    }catch(error){wrongOpenError=error;}
    if(wrongHandle){try{wrongHandle.close();}catch(_){}wrongHandle=null;}
    if(!wrongOpenError)throw new Error('SQLCipher accepted a wrong key or returned readable fixture data.');
    wrongKeyRejected=true;
 
-   correctHandle=await openDatabase({filename,keyBytes:new Uint8Array(correctKey),keyMustBeAppliedBeforeSql:true});
+   correctHandle=await withKey(openDatabase,correctKey);
    const recovered=correctHandle.selectValue('SELECT value FROM '+TABLE+' WHERE id = 1');
    if(recovered!==SECRET)throw new Error('SQLCipher did not recover the fixture using the correct key.');
    correctHandle.close();
