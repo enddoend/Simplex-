@@ -139,6 +139,8 @@
    }
   }
   function open(databaseId,keyBytes){
+   if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
+   if(!(keyBytes instanceof Uint8Array)||keyBytes.byteLength!==32)throw new TypeError('SQLCipher key must be exactly 32 raw bytes.');
    mountFunction.call(mount);
    return openDatabase(databaseId,keyBytes);
   }
