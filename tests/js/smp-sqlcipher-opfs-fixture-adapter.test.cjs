@@ -82,6 +82,11 @@ test('reads main database and every present persistent sidecar',async()=>{
  assert.deepEqual([...result[1]],[4,5]);
  assert.deepEqual([...result[2]],[6]);
 });
+test('rejects a WAL-only fixture when the main database file is missing',async()=>{
+ const h=harness(),leaf=filename.split('/').pop();
+ h.files.set(leaf+'-wal',new Uint8Array([1,2,3]));
+ await assert.rejects(h.adapter.readPersistedFiles(filename),/main SQLCipher fixture database is missing/);
+});
 test('cleanup removes main database and WAL, journal and SHM sidecars',async()=>{
  const h=harness(),leaf=filename.split('/').pop();
  for(const suffix of ['','-wal','-journal','-shm'])h.files.set(leaf+suffix,new Uint8Array([1]));
