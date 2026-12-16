@@ -4,7 +4,8 @@ set -Eeuo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 WORK_DIR="${ROOT_DIR}/.build/sqlcipher-wasm"
 OUT_DIR="${ROOT_DIR}/build-artifacts/sqlcipher-wasm"
-SQLCIPHER_REV="c7e811b399379c948b423872ad7ba91d2ce38434"
+SQLCIPHER_REV="9c847bda1c2a24f1fdec634399529253163766fc"
+SQLCIPHER_TAG="v4.22.0"
 OPENSSL_REV="fb7fab9fa6f4869eaa8fbb97e0d593159f03ffe4"
 OPENSSL_TAG="openssl-3.3.2"
 
@@ -66,6 +67,8 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   ./configure --with-emsdk="$EMSDK" --with-tempstore=yes
   make sqlite3.c
   [[ -s sqlite3.c && -s sqlite3.h ]] || fail "SQLCipher amalgamation generation failed."
+  grep -q "#elif defined(__wasm__)" src/sqlcipher.c || fail "Pinned SQLCipher source lacks the WebAssembly finalizer guard."
+  grep -q "WebAssembly objects cannot hold a .fini_array section" sqlite3.c || fail "Generated amalgamation does not include the WebAssembly shutdown fix."
 
   # SQLCipher requires thread safety to remain enabled. The upstream
   # SQLite WASM makefile defaults this target to SQLITE_THREADSAFE=0.
@@ -73,8 +76,10 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
-  replace_exact_count ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \
-    '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\n", zName, zNM);'
+  # Upstream changed its build generator after SQLCipher 4.9.0. Patch both
+  # generated recipe templates so the OpenSSL archive is linked after C input.
+  replace_exact_count ext/wasm/mkwasmbuilds.c '" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in)\n"' \
+    '" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in) $(sqlcipher.extra.libs)\n"' 2
 
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
     "$SQLCIPHER_SRC/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
@@ -122,6 +127,7 @@ cat > "$OUT_DIR/manifest.json" <<EOF
 {
   "engine": "SQLCipher",
   "sqlcipherSourceRevision": "$SQLCIPHER_REV",
+  "sqlcipherReleaseTag": "$SQLCIPHER_TAG",
   "opensslSourceRevision": "$OPENSSL_REV",
   "opensslReleaseTag": "$OPENSSL_TAG",
   "emscripten": "$EMCC_VERSION",
