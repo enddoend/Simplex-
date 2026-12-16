@@ -25,19 +25,52 @@
   const rpc=own(settings,'messagePortModule','MessagePort RPC module');
   const crypto=own(settings,'crypto','Web Crypto provider');
   const timeoutMs=settings.timeoutMs===undefined?20000:settings.timeoutMs;
+  const shutdownTimeoutMs=settings.shutdownTimeoutMs===undefined?3000:settings.shutdownTimeoutMs;
   if(typeof Channel!=='function')throw new TypeError('MessageChannel constructor is required.');
   if(!rpc||typeof rpc.createClient!=='function')throw new TypeError('MessagePort RPC client module is required.');
   if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000)throw new RangeError('Worker startup timeout is outside the permitted range.');
-  let worker=null,port=null,rpcClient=null,closed=false,starting=null;
-  function closeResources(){
+  if(!Number.isInteger(shutdownTimeoutMs)||shutdownTimeoutMs<250||shutdownTimeoutMs>10000)throw new RangeError('Worker shutdown timeout is outside the permitted range.');
+  let worker=null,port=null,rpcClient=null,closed=false,starting=null,closing=null;
+  async function closeResources(){
    if(closed)return false;
    closed=true;
    if(rpcClient){try{rpcClient.close();}catch(_){}rpcClient=null;}
    if(port){try{port.close();}catch(_){}port=null;}
-   if(worker){
-    try{worker.postMessage({contract:CONTRACT,type:'lock'});}catch(_){}
-    try{worker.terminate();}catch(_){}
-    worker=null;
+   const activeWorker=worker;
+   if(activeWorker){
+    let acked=false;
+    let shutdownChannel=null;
+    try{
+     shutdownChannel=new Channel();
+     const replyPort=shutdownChannel.port1;
+     const transferPort=shutdownChannel.port2;
+     if(!replyPort||typeof replyPort.addEventListener!=='function'||typeof replyPort.removeEventListener!=='function'||typeof replyPort.start!=='function'||typeof replyPort.close!=='function')throw new TypeError('Shutdown acknowledgement port is unavailable.');
+     acked=await new Promise(resolve=>{
+      let settled=false;
+      const finish=value=>{
+       if(settled)return;settled=true;clearTimeout(timer);
+       try{replyPort.removeEventListener('message',receive);}catch(_){}
+       resolve(value);
+      };
+      const receive=event=>{
+       const message=event&&event.data;
+       if(message&&message.contract===CONTRACT&&message.type==='locked')finish(true);
+       else if(message&&message.contract===CONTRACT&&message.type==='lock-error')finish(false);
+      };
+      const timer=setTimeout(()=>finish(false),shutdownTimeoutMs);
+      replyPort.addEventListener('message',receive);
+      replyPort.start();
+      try{activeWorker.postMessage({contract:CONTRACT,type:'lock'},[transferPort]);}
+      catch(_){finish(false);}
+     });
+    }catch(_){acked=false;}
+    finally{
+     if(shutdownChannel&&shutdownChannel.port1){try{shutdownChannel.port1.close();}catch(_){}}
+     if(shutdownChannel&&shutdownChannel.port2){try{shutdownChannel.port2.close();}catch(_){}}
+     try{activeWorker.terminate();}catch(_){}
+     if(worker===activeWorker)worker=null;
+    }
+    return acked;
    }
    return true;
   }
@@ -74,8 +107,8 @@
     if(!handshake)throw new Error('Worker handshake failed.');
     rpcClient=rpc.createClient({port,crypto});
     return true;
-   })().catch(error=>{
-    closeResources();
+   })().catch(async error=>{
+    await closeResources();
     throw error;
    }).finally(()=>{starting=null;});
    return starting;
@@ -86,14 +119,16 @@
    return rpcClient;
   }
   function close(){
-   if(starting)return starting.catch(()=>{}).then(()=>closeResources());
-   return Promise.resolve(closeResources());
+   if(closing)return closing;
+   closing=(async()=>{
+    if(starting){try{await starting;}catch(_){}}
+    return closeResources();
+   })();
+   return closing;
   }
   return Object.freeze({
    contract:'pfcc-simplex-worker-client-v1',
    unlock,
-   // Keep the public RPC surface promise-based even while locked. This lets
-   // callers handle the locked state with one consistent async error path.
    append:input=>Promise.resolve().then(()=>requireClient().append(input)),
    appendMany:inputs=>Promise.resolve().then(()=>requireClient().appendMany(inputs)),
    get:(conversationId,messageId)=>Promise.resolve().then(()=>requireClient().get(conversationId,messageId)),
