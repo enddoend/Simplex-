@@ -78,7 +78,8 @@ test('inspects live SQLite values using fixed PRAGMA and function-list queries',
 
 test('requires own data methods on the SQLite connection adapter', () => {
   const db = connection();
-  const adapter = Object.create(db);
+  const adapter = { selectValue: db.selectValue, selectAll: db.selectAll };
+  Object.defineProperty(adapter, 'getVfsName', { get() { throw new Error('getter invoked'); } });
   assert.throws(() => inspectorApi.create(adapter), /own data method/);
 });
 
