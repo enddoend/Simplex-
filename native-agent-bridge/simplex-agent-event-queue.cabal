@@ -1,0 +1,28 @@
+cabal-version: 3.0
+name: simplex-agent-event-queue
+version: 0.1.0.0
+build-type: Simple
+license: AGPL-3.0-only
+
+library
+  exposed-modules: SimplexAgentBridge.EventQueue
+  hs-source-dirs: src
+  build-depends:
+      base >=4.16 && <5
+    , simplexmq ==7.1.1.1
+    , stm >=2.5
+  default-language: GHC2021
+  ghc-options: -Wall
+
+test-suite event-queue-test
+  type: exitcode-stdio-1.0
+  main-is: Main.hs
+  hs-source-dirs: test
+  build-depends:
+      base >=4.16 && <5
+    , bytestring
+    , simplexmq ==7.1.1.1
+    , simplex-agent-event-queue
+    , stm >=2.5
+  default-language: GHC2021
+  ghc-options: -Wall

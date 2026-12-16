@@ -1,0 +1,41 @@
+name: SimpleX Agent typed event queue adapter
+
+on:
+  pull_request:
+    paths:
+      - "native-agent-bridge/**"
+      - "tools/build-simplex-agent-event-queue.sh"
+      - ".github/workflows/simplex-agent-event-queue-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  native-event-queue:
+    name: Compile and test typed Agent event queue adapter
+    runs-on: ubuntu-22.04
+    timeout-minutes: 55
+    steps:
+      - name: Check out plugin source
+        uses: actions/checkout@v4
+      - name: Install native build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libssl-dev zlib1g-dev libgmp-dev
+      - name: Set up GHC and Cabal
+        uses: haskell-actions/setup@v2
+        with:
+          ghc-version: "9.6.7"
+          cabal-version: "3.10.3.0"
+      - name: Cache Cabal package index and build store
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cabal/packages
+            ~/.cabal/store
+          key: ${{ runner.os }}-ghc-9.6.7-cabal-3.10.3.0-${{ hashFiles('native-agent-bridge/simplex-agent-event-queue.cabal', 'tools/build-simplex-agent-event-queue.sh') }}
+          restore-keys: |
+            ${{ runner.os }}-ghc-9.6.7-cabal-3.10.3.0-
+      - name: Build and test against the pinned official SimpleX Agent library
+        run: bash tools/build-simplex-agent-event-queue.sh
