@@ -31,7 +31,9 @@ test('unlocks inside the worker before attaching the narrow RPC server',async()=
 test('lock tears down RPC, runtime, session and IndexedDB store',async()=>{
  const h=harness();
  await h.scope.listener({data:{contract:'pfcc-simplex-worker-bootstrap-v1',type:'unlock',passphrase:'correct horse battery staple'},ports:[h.port]});
- await h.scope.listener({data:{contract:'pfcc-simplex-worker-bootstrap-v1',type:'lock'}});
+ const replyPort={postMessage(message){h.calls.push(['shutdown-ack',message.type]);},close(){h.calls.push('shutdown-reply-close');}};
+ await h.scope.listener({data:{contract:'pfcc-simplex-worker-bootstrap-v1',type:'lock'},ports:[replyPort]});
+ assert.ok(h.calls.some(x=>Array.isArray(x)&&x[0]==='shutdown-ack'&&x[1]==='locked'));
  assert.equal(h.controller.state,'closed');
  assert.ok(h.calls.includes('server-close'));
  assert.ok(h.calls.includes('runtime-close'));
