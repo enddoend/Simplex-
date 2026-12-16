@@ -7,9 +7,12 @@
 module SimplexAgentBridge.EventTag
   ( AgentEventTag (..),
     agentEventTag,
+    agentEventTagSchemaVersion,
+    agentEventTagCode,
   )
 where
 
+import Data.Text (Text)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), SAEntity (..))
 
 -- | One constructor per upstream AEvent constructor at the pinned API
@@ -79,3 +82,60 @@ agentEventTag (AEvt SAESndFile (SFPROG _ _)) = EventSFPROG
 agentEventTag (AEvt SAESndFile (SFDONE _ _ _)) = EventSFDONE
 agentEventTag (AEvt SAESndFile (SFERR _)) = EventSFERR
 agentEventTag (AEvt SAESndFile (SFWARN _)) = EventSFWARN
+
+-- | Version of the explicit tag-code mapping. This is not the SMP Agent wire
+-- protocol version and must be negotiated/checked independently.
+agentEventTagSchemaVersion :: Int
+agentEventTagSchemaVersion = 1
+
+-- | Stable, payload-free textual codes for a separately versioned bridge DTO.
+agentEventTagCode :: AgentEventTag -> Text
+agentEventTagCode = \\case
+  EventINV -> "INV"
+  EventLINK -> "LINK"
+  EventLDATA -> "LDATA"
+  EventCONF -> "CONF"
+  EventREQ -> "REQ"
+  EventSREQ -> "SREQ"
+  EventSSENT -> "SSENT"
+  EventRJCT -> "RJCT"
+  EventINFO -> "INFO"
+  EventCON -> "CON"
+  EventEND -> "END"
+  EventDELD -> "DELD"
+  EventCONNECT -> "CONNECT"
+  EventDISCONNECT -> "DISCONNECT"
+  EventDOWN -> "DOWN"
+  EventUP -> "UP"
+  EventSERVICE_ALL -> "SERVICE_ALL"
+  EventSERVICE_DOWN -> "SERVICE_DOWN"
+  EventSERVICE_UP -> "SERVICE_UP"
+  EventSERVICE_END -> "SERVICE_END"
+  EventSWITCH -> "SWITCH"
+  EventRSYNC -> "RSYNC"
+  EventSENT -> "SENT"
+  EventMWARN -> "MWARN"
+  EventMERR -> "MERR"
+  EventMERRS -> "MERRS"
+  EventMSG -> "MSG"
+  EventMSGNTF -> "MSGNTF"
+  EventRCVD -> "RCVD"
+  EventMSGERR -> "MSGERR"
+  EventQCONT -> "QCONT"
+  EventDEL_RCVQS -> "DEL_RCVQS"
+  EventDEL_CONNS -> "DEL_CONNS"
+  EventDEL_USER -> "DEL_USER"
+  EventSTAT -> "STAT"
+  EventOK -> "OK"
+  EventJOINED -> "JOINED"
+  EventERR -> "ERR"
+  EventERRS -> "ERRS"
+  EventSUSPENDED -> "SUSPENDED"
+  EventRFPROG -> "RFPROG"
+  EventRFDONE -> "RFDONE"
+  EventRFERR -> "RFERR"
+  EventRFWARN -> "RFWARN"
+  EventSFPROG -> "SFPROG"
+  EventSFDONE -> "SFDONE"
+  EventSFERR -> "SFERR"
+  EventSFWARN -> "SFWARN"
