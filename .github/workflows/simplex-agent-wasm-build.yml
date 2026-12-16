@@ -1,0 +1,31 @@
+name: Official SimpleX Agent WASM feasibility build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "tools/build-simplex-agent-wasm.sh"
+      - ".github/workflows/simplex-agent-wasm-build.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  agent-wasm:
+    name: Build pinned official SimpleX Agent for wasm32-wasi
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out plugin source
+        uses: actions/checkout@v4
+
+      - name: Install Nix
+        uses: cachix/install-nix-action@v31
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: Build complete upstream Agent client library
+        shell: bash
+        run: |
+          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340 --command bash tools/build-simplex-agent-wasm.sh
