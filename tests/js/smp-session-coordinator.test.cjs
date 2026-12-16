@@ -168,6 +168,10 @@ test('locking during a pending server authorization prevents the worker operatio
     createWorkerClient: () => ({
       async unlock() {},
       async append() { calls.push('append'); },
+      async appendMany() { return 0; },
+      async get() { return null; },
+      async listConversation() { return []; },
+      async remove() { return true; },
       async close() { calls.push('close'); }
     }),
     createAccessGuard: ({ authorize }) => AccessGuard.create({ authorize }),
