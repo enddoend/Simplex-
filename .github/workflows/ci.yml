@@ -22,6 +22,8 @@ jobs:
           node-version: 22
       - name: Run JavaScript tests
         run: node --test tests/js/*.test.cjs
+      - name: Run SQLCipher fixture lifecycle regression tests
+        run: node --test tests/js/smp-sqlcipher-fixture-verifier.test.cjs tests/js/smp-sqlcipher-worker-runtime.test.cjs
 
   php-lint:
     name: PHP syntax validation
