@@ -57,7 +57,7 @@
     return ptr?utf8ToString(ptr):'Unknown SQLCipher error';
    }catch(_){return 'Unknown SQLCipher error';}
   }
-  function openDatabase(databaseId,keyBytes){
+  function openDatabaseInternal(databaseId,keyBytes){
    if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
    if(!(keyBytes instanceof Uint8Array)||keyBytes.byteLength!==32)throw new TypeError('SQLCipher key must be exactly 32 raw bytes.');
    const keyCopy=new Uint8Array(keyBytes);
@@ -139,11 +139,24 @@
     sqlite.free(sqlPtr);
    }
   }
-  function open(databaseId,keyBytes){
+  function normalizeInput(databaseIdOrOptions,keyBytes){
+   let databaseId=databaseIdOrOptions,rawKey=keyBytes;
+   if(databaseIdOrOptions&&typeof databaseIdOrOptions==='object'){
+    const filename=own(databaseIdOrOptions,'filename','Fixture filename');
+    const match=typeof filename==='string'&&/^\\/pfcc-simplex-fixtures\\/fixture-([a-f0-9]{32})\\.db$/.exec(filename);
+    if(!match)throw new TypeError('Fixture filename is outside the SQLCipher allowlist.');
+    if(own(databaseIdOrOptions,'keyMustBeAppliedBeforeSql','Key-first contract')!==true)throw new Error('SQLCipher key-first contract is required.');
+    databaseId=match[1];
+    rawKey=own(databaseIdOrOptions,'keyBytes','SQLCipher key bytes');
+   }
    if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
-   if(!(keyBytes instanceof Uint8Array)||keyBytes.byteLength!==32)throw new TypeError('SQLCipher key must be exactly 32 raw bytes.');
+   if(!(rawKey instanceof Uint8Array)||rawKey.byteLength!==32)throw new TypeError('SQLCipher key must be exactly 32 raw bytes.');
+   return {databaseId,keyBytes:rawKey};
+  }
+  function open(databaseIdOrOptions,keyBytes){
+   const input=normalizeInput(databaseIdOrOptions,keyBytes);
    mountFunction.call(mount);
-   return openDatabase(databaseId,keyBytes);
+   return openDatabaseInternal(input.databaseId,input.keyBytes);
   }
   return Object.freeze({contract:CONTRACT,openDatabase:open,createDatabase:open,databaseRoot});
  }
