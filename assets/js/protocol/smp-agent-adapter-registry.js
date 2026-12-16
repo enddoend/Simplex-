@@ -20,6 +20,82 @@
 
   const REQUIRED_AGENT_METHODS = Object.freeze(['connect', 'disconnect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge']);
 
+  // Provenance evidence may be inspected asynchronously. Copy it into a bounded,
+  // immutable data-only snapshot before yielding to the verifier so callers cannot
+  // swap a digest, revision, or signature while verification is in flight.
+  function snapshotEvidence(value) {
+    const seen = new WeakSet();
+    const budget = { nodes: 0, bytes: 0 };
+    function clone(input, depth) {
+      if (input === null || typeof input === 'boolean') return input;
+      if (typeof input === 'number') {
+        if (!Number.isFinite(input)) throw new TypeError('Provenance evidence numbers must be finite.');
+        return input;
+      }
+      if (typeof input === 'string') {
+        budget.bytes += input.length * 2;
+        if (budget.bytes > 65536) throw new RangeError('Provenance evidence exceeds 64 KiB.');
+        return input;
+      }
+      if (!input || typeof input !== 'object' || depth > 8) {
+        throw new TypeError('Provenance evidence contains an unsupported value.');
+      }
+      budget.nodes += 1;
+      if (budget.nodes > 512 || seen.has(input)) {
+        throw new TypeError('Provenance evidence is cyclic or exceeds the node limit.');
+      }
+      const array = Array.isArray(input);
+      if (!array) {
+        const prototype = Object.getPrototypeOf(input);
+        if (prototype !== Object.prototype && prototype !== null) {
+          throw new TypeError('Provenance evidence must use plain objects.');
+        }
+      }
+      seen.add(input);
+      const descriptors = Object.getOwnPropertyDescriptors(input);
+      let copy;
+      if (array) {
+        if (input.length > 128) throw new TypeError('Provenance evidence array exceeds the item limit.');
+        copy = [];
+        for (let i = 0; i < input.length; i += 1) {
+          const descriptor = descriptors[String(i)];
+          if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('Provenance evidence arrays cannot contain holes or accessors.');
+          }
+          copy.push(clone(descriptor.value, depth + 1));
+        }
+        if (Reflect.ownKeys(input).some((key) => key !== 'length' &&
+            !(typeof key === 'string' && /^(0|[1-9][0-9]*)$/.test(key) && Number(key) < input.length))) {
+          throw new TypeError('Provenance evidence arrays cannot contain extra properties.');
+        }
+      } else {
+        const keys = Reflect.ownKeys(descriptors);
+        if (keys.length > 64 || keys.some((key) => typeof key !== 'string')) {
+          throw new TypeError('Provenance evidence exceeds the field limit.');
+        }
+        copy = Object.create(null);
+        keys.forEach((key) => {
+          const descriptor = descriptors[key];
+          if (!Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+            throw new TypeError('Provenance evidence cannot contain accessors.');
+          }
+          if (key === '__proto__' || key === 'prototype' || key === 'constructor') {
+            throw new TypeError('Provenance evidence contains a forbidden property.');
+          }
+          budget.bytes += key.length * 2;
+          if (budget.bytes > 65536) throw new RangeError('Provenance evidence exceeds 64 KiB.');
+          copy[key] = clone(descriptor.value, depth + 1);
+        });
+      }
+      seen.delete(input);
+      return Object.freeze(copy);
+    }
+    if (!value || typeof value !== 'object' || Array.isArray(value)) {
+      throw new TypeError('Provenance evidence must be a plain object.');
+    }
+    return clone(value, 0);
+  }
+
   function readAgentIdentity(adapter) {
     const identity = {
       protocolFamily: readOwnData(adapter, 'protocolFamily'),
@@ -58,6 +134,7 @@
       // Read only own data properties before invoking the verifier. This prevents
       // attacker-controlled getters from running during metadata inspection.
       const initialIdentity = readAgentIdentity(adapter);
+      const evidenceSnapshot = snapshotEvidence(evidence);
       const candidate = Object.freeze({
         protocolFamily: initialIdentity.protocolFamily,
         transport: initialIdentity.transport,
@@ -75,7 +152,7 @@
       registrationPromise = Promise.resolve().then(() =>
         options.verifyProvenance(Object.freeze({
           metadata: candidate,
-          evidence
+          evidence: evidenceSnapshot
         }))
       ).then((verified) => {
         if (verified !== true) {
