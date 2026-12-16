@@ -165,10 +165,15 @@
       generation += 1;
       stopPromise = (async () => {
         let disconnectError = null;
+        // If shutdown races startup, let registration/connect cleanup settle
+        // before asking the registry to disconnect a second time.
+        if (startPromise) {
+          try { await startPromise; } catch (error) { disconnectError = error; }
+        }
         try {
           await registry.disconnect();
         } catch (error) {
-          disconnectError = error;
+          if (!disconnectError) disconnectError = error;
         }
         agentMetadata = null;
         endpoint = null;
