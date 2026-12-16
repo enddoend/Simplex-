@@ -132,3 +132,51 @@ test('retains a faulted registration when Agent cleanup fails', async () => {
   assert.equal(value.getAgent(), null);
   await assert.rejects(value.register(adapter(), {}), /not empty/);
 });
+
+test('snapshots provenance evidence before asynchronous verification can observe it', async () => {
+  let release;
+  let received;
+  const wait = new Promise(resolve => { release = resolve; });
+  const evidence = { manifest: { digest: 'sha256:original' }, signatures: ['sig-original'] };
+  const value = registry(async request => {
+    received = request.evidence;
+    await wait;
+    return received.manifest.digest === 'sha256:original' &&
+      received.signatures[0] === 'sig-original' &&
+      Object.isFrozen(received) && Object.isFrozen(received.manifest) &&
+      Object.isFrozen(received.signatures);
+  });
+  const pending = value.register(adapter(), evidence);
+  evidence.manifest.digest = 'sha256:tampered';
+  evidence.signatures[0] = 'sig-tampered';
+  evidence.extra = 'late mutation';
+  release();
+  await pending;
+  assert.equal(received.manifest.digest, 'sha256:original');
+  assert.equal(received.signatures[0], 'sig-original');
+  assert.equal(Object.hasOwn(received, 'extra'), false);
+});
+
+test('rejects accessor-backed provenance evidence without invoking getters', async () => {
+  let invoked = false;
+  const evidence = {};
+  Object.defineProperty(evidence, 'signature', {
+    enumerable: true,
+    get() { invoked = true; throw new Error('evidence getter invoked'); }
+  });
+  const value = registry();
+  await assert.rejects(value.register(adapter(), evidence), /cannot contain accessors/);
+  assert.equal(invoked, false);
+  assert.equal(value.getState(), 'empty');
+});
+
+test('rejects cyclic and oversized provenance evidence before verification', async () => {
+  let called = false;
+  const value = registry(async () => { called = true; return true; });
+  const cyclic = {};
+  cyclic.self = cyclic;
+  await assert.rejects(value.register(adapter(), cyclic), /cyclic/);
+  await assert.rejects(value.register(adapter(), { blob: 'x'.repeat(40000) }), /64 KiB/);
+  assert.equal(called, false);
+  assert.equal(value.getState(), 'empty');
+});
