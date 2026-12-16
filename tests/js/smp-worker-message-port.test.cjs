@@ -29,7 +29,7 @@ test('routes allowlisted message operations through the encrypted repository',as
  assert.equal(h.calls.length,2);
  h.client.close();h.server.close();
 });
-test('client rejects non-allowlisted operations and requests after close',async()=>{
+test('client exposes only the narrow API and rejects requests after close',async()=>{
  const h=setup();
  assert.equal(typeof h.client.withDatabaseKey,'undefined');
  h.client.close();
@@ -42,9 +42,12 @@ test('server rejects unknown methods and duplicate request IDs',async()=>{
  const request={contract:Rpc.contract,type:'request',id:'request_replay_1',method:'append',args:{}};
  p.a.postMessage(request);await new Promise(resolve=>setImmediate(resolve));
  p.a.postMessage(request);await new Promise(resolve=>setImmediate(resolve));
- assert.equal(responses.length,2);
+ p.a.postMessage({contract:Rpc.contract,type:'request',id:'request_unknown_2',method:'dropDatabase',args:{}});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(responses.length,3);
  assert.equal(responses[0].ok,true);
  assert.equal(responses[1].ok,false);
+ assert.equal(responses[2].ok,false);
  server.close();
 });
 test('does not expose key derivation or arbitrary repository methods',()=>{
