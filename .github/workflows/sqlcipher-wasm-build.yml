@@ -18,6 +18,8 @@ on:
       - 'assets/js/storage/smp-sqlcipher-sahpool-admission.js'
       - 'assets/js/storage/smp-web-locks-lifetime-lease.js'
       - 'assets/js/storage/smp-identity-vault-sqlcipher-bridge.js'
+      - 'assets/js/storage/vault-store.js'
+      - 'assets/js/storage/smp-encrypted-message-repository.js'
       - 'tests/js/smp-simplex-worker-bootstrap.test.cjs'
       - 'tests/js/smp-simplex-worker-client.test.cjs'
       - 'tests/js/smp-worker-message-port.test.cjs'
@@ -26,6 +28,8 @@ on:
       - 'tests/js/smp-sqlcipher-fixture-verifier.test.cjs'
       - 'tests/js/smp-sqlcipher-sahpool-admission.test.cjs'
       - 'tests/js/smp-web-locks-lifetime-lease.test.cjs'
+      - 'tests/js/vault-store.test.cjs'
+      - 'tests/js/smp-encrypted-message-repository.test.cjs'
   workflow_dispatch:
 
 permissions:
