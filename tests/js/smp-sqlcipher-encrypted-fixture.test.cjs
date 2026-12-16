@@ -6,6 +6,7 @@ function harness(options){
  const calls=[];
  let storedMarker='';
  const files=[new Uint8Array(4096)];
+ const adapterKeys=[];
  const crypto={getRandomValues(bytes){for(let i=0;i<bytes.length;i++)bytes[i]=(i*17+bytes.length*3)&255;return bytes;}};
  let counter=0;
  const makeDb=(kind,keyBytes)=>{
@@ -17,10 +18,10 @@ function harness(options){
   };
  };
  return {
-  calls,crypto,scope:{crypto,postMessage(){}},
-  createDatabase:async a=>{calls.push(['create',a.filename,a.keyBytes instanceof Uint8Array,a.keyMustBeAppliedBeforeSql]);return makeDb('create',a.keyBytes);},
-  openDatabase:async a=>{counter++;const kind=counter===1?'wrong':'correct';calls.push(['open',kind,a.filename,a.keyBytes instanceof Uint8Array,a.keyMustBeAppliedBeforeSql]);return makeDb(kind,a.keyBytes);},
-  readPersistedFiles:async filename=>{calls.push(['read',filename]);return options&&options.plaintext?[new TextEncoder().encode(storedMarker)]:files;},
+  calls,adapterKeys,crypto,scope:{crypto,postMessage(){}},
+  createDatabase:async a=>{adapterKeys.push(a.keyBytes);calls.push(['create',a.filename,a.keyBytes instanceof Uint8Array,a.keyMustBeAppliedBeforeSql]);return makeDb('create',a.keyBytes);},
+  openDatabase:async a=>{counter++;const kind=counter===1?'wrong':'correct';adapterKeys.push(a.keyBytes);calls.push(['open',kind,a.filename,a.keyBytes instanceof Uint8Array,a.keyMustBeAppliedBeforeSql]);return makeDb(kind,a.keyBytes);},
+  readPersistedFiles:async filename=>{calls.push(['read',filename]);if(options&&options.plaintext){const bytes=new Uint8Array(4096);bytes.set(new TextEncoder().encode(storedMarker));return [bytes];}return files;},
   cleanup:async filename=>{calls.push(['cleanup',filename]);if(options&&options.cleanupFails)throw new Error('sensitive cleanup detail');}
  };
 }
@@ -34,6 +35,8 @@ test('verifies wrong-key rejection, correct-key recovery and absence of plaintex
  assert.equal(result.productionReady,false);
  assert.deepEqual(h.calls.filter(c=>c[1]==='close').map(c=>c[0]),['create','wrong','correct']);
  assert.equal(h.calls.at(-1)[0],'cleanup');
+ assert.equal(h.adapterKeys.length,3);
+ assert.ok(h.adapterKeys.every(key=>key.every(byte=>byte===0)));
 });
 test('rejects a window context before callbacks',async()=>{
  const h=harness();
