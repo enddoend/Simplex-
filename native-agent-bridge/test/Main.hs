@@ -9,7 +9,7 @@ import Control.Exception (SomeException, try)
 import Control.Monad (unless)
 import System.Timeout (timeout)
 import Data.ByteString.Char8 (pack)
-import Data.IORef (modifyIORef', newIORef, readIORef)
+import Data.IORef (IORef, modifyIORef', newIORef, readIORef)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (SAEConn))
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
