@@ -52,7 +52,11 @@ function harness(options) {
     createVaultLifecycle(config) {
       let locked = true;
       const lifecycle = {
-        start() { calls.push(['lifecycle-start']); return lifecycle; },
+        start() {
+          calls.push(['lifecycle-start']);
+          if (settings.failLifecycleStart) throw new Error('fixture lifecycle startup failure');
+          return lifecycle;
+        },
         unlock() { locked = false; calls.push(['lifecycle-unlock']); return lifecycle; },
         lock(reason) {
           if (!locked) {
@@ -145,4 +149,11 @@ test('validates account scope and passphrase before constructing runtime modules
   const h = harness();
   await assert.rejects(h.coordinator.unlock('short'), /12 to 4096/);
   assert.equal(h.clients.length, 0);
+});
+
+test('failed lifecycle startup closes the newly created worker client', async () => {
+  const h = harness({ failLifecycleStart: true });
+  await assert.rejects(h.coordinator.unlock('correct horse battery staple'), /fixture lifecycle startup failure/);
+  assert.equal(h.coordinator.state, 'locked');
+  assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
 });
