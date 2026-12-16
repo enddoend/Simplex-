@@ -1,4 +1,5 @@
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE LambdaCase #-}
 
 -- | Stable constructor tags for dispatching official SimpleX Agent events.
 --
@@ -90,7 +91,7 @@ agentEventTagSchemaVersion = 1
 
 -- | Stable, payload-free textual codes for a separately versioned bridge DTO.
 agentEventTagCode :: AgentEventTag -> Text
-agentEventTagCode = \\case
+agentEventTagCode = \case
   EventINV -> "INV"
   EventLINK -> "LINK"
   EventLDATA -> "LDATA"
