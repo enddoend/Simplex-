@@ -13,11 +13,11 @@ function fixture(options={}){
   setValue(p,v){ints.set(p,v);},
   getValue(p){return ints.get(p)||0;},
   UTF8ToString(p){return strings.get(p)||'4.9.0';},
-  _sqlite3_open(_filename,out){ints.set(out,101);return 0;},
+  _sqlite3_open(_filename,out){ints.set(out,101);return options.openError?1:0;},
   _sqlite3_close(){closed++;return 0;},
   _sqlite3_exec(_db,sqlPtr){const statement=strings.get(sqlPtr);sql.push(statement);return options.keyError&&statement.startsWith('PRAGMA key')?1:0;},
   _sqlite3_prepare_v2(_db,sqlPtr,_length,out){sql.push(strings.get(sqlPtr));ints.set(out,202);return 0;},
-  _sqlite3_step(){return 100;},
+  _sqlite3_step(){return options.cipherMissing?101:100;},
   _sqlite3_column_text(){return 303;},
   _sqlite3_column_bytes(){return 5;},
   _sqlite3_finalize(){return 0;},
@@ -69,4 +69,16 @@ test('database handle rejects use after close and close is idempotent',()=>{
 
 test('requires the low-level SQLCipher C API exports',()=>{
  assert.throws(()=>api.create({scope:{},module:{},mount:{mount(){}}}),/SQLCipher _malloc/);
+});
+
+test('fails closed when cipher_version is absent',()=>{
+ const f=fixture({cipherMissing:true});
+ assert.throws(()=>f.adapter.openDatabase('0123456789abcdef0123456789abcdef',key),/cipher_version/);
+ assert.equal(f.closed,1);
+});
+
+test('closes a partially opened handle when sqlite3_open reports an error',()=>{
+ const f=fixture({openError:true});
+ assert.throws(()=>f.adapter.openDatabase('0123456789abcdef0123456789abcdef',key),/open failed/);
+ assert.equal(f.closed,1);
 });
