@@ -1,14 +1,14 @@
 # SQLCipher OPFS SyncAccessHandle Pool adapter
 
-**Status:** adapter prototype; no compiled SQLCipher/OPFS artifact  \
-**Branch:** `feature/sqlcipher-opfs-sahpool-adapter-20261216`  \
-**Base:** PR #30 head `f573a15e3c123931cb4f82396401a2b20ffcaf23`
+**Status:** adapter prototype; SQLCipher WASM build and browser encryption fixture still unverified  \\
+**Branch:** `feature/sqlcipher-wasm-engine-build-20261216`  \\
+**Build PR:** #37
 
 ## Decision
 
 The default browser persistence candidate is changing from WasmFS/OPFS to SQLCipher's upstream OPFS SyncAccessHandle Pool VFS (`opfs-sahpool`), subject to a real browser build and test.
 
-The exact SQLCipher v4.9.0 source already contains `ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js`. It exposes `sqlite3.installOpfsSAHPoolVfs()`, a VFS backed by a fixed pool of OPFS `FileSystemSyncAccessHandle` objects. It does not require SharedArrayBuffer or COOP/COEP response headers and its source comments describe possible Safari 16.4+ support. The API still requires the SyncAccessHandle API and must be initialized in a worker.
+The pinned SQLCipher v4.22.0 source (`9c847bda1c2a24f1fdec634399529253163766fc`) contains `ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js`. It exposes `sqlite3.installOpfsSAHPoolVfs()`, a VFS backed by a fixed pool of OPFS `FileSystemSyncAccessHandle` objects. It does not require SharedArrayBuffer or COOP/COEP response headers and its source comments describe possible Safari 16.4+ support. The API still requires the SyncAccessHandle API and must be initialized in a worker.
 
 This is a better deployment fit than WasmFS for a WordPress plugin because it avoids requiring site-wide cross-origin isolation headers. It is not a concurrency solution: the VFS keeps a fixed pool of handles open and does not provide library-level multi-tab concurrency. The application must hold a cross-tab exclusive Web Lock for the entire VFS lifetime.
 
@@ -18,8 +18,8 @@ This is a better deployment fit than WasmFS for a WordPress plugin because it av
 - The VFS has no library-level concurrency support. A second tab/engine using the same OPFS directory can fail to acquire the pool handles.
 - The VFS uses opaque OPFS filenames and stores the client path in a metadata header. Database bytes are read through `exportFile()`, not by looking for the SQLite filename at the OPFS root.
 - `removeVfs()` is destructive: it unregisters the VFS and recursively removes its storage directory. It must not be used for ordinary logout/shutdown.
-- SQLCipher v4.9.0's stock SAH Pool implementation has no non-destructive public shutdown method. The patch in `tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs` adds one. It refuses shutdown while SQLite files remain open, unregisters the VFS, closes SyncAccessHandles, and leaves the OPFS files intact.
-- The VFS and patch are based on the exact SQLCipher v4.9.0 source tree. The patch fails closed if its source anchors change.
+- SQLCipher v4.22.0 already exposes `pauseVfs()` / `unpauseVfs()` on its pool utility. The patch in `tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs` adds a small `shutdown()` alias that calls `pauseVfs()` and confirms success. Upstream `pauseVfs()` refuses to pause while SQLite files remain open, unregisters the VFS, releases SyncAccessHandles, and leaves persistent OPFS files intact. The patch does not call `removeVfs()` and does not delete the pool directory.
+- The VFS and patch are based on the pinned SQLCipher v4.22.0 source tree. The patch fails closed if its utility-method anchor changes.
 
 ## Adapter contract
 
@@ -67,8 +67,8 @@ These tests use mocked SQLite/OPFS/lock capabilities. They do not prove SQLCiphe
 
 ## Remaining build and release gates
 
-1. Build the SQLCipher v4.9.0 `ext/wasm` module with SQLCipher codec/OpenSSL flags and the official SQLite WASM JS API.
-2. Include the OPFS SAH Pool source and apply the shutdown patch to the exact pinned source.
+1. Build the SQLCipher v4.22.0 `ext/wasm` module with SQLCipher codec/OpenSSL flags and the official SQLite WASM JS API.
+2. Include the OPFS SAH Pool source and apply the non-destructive `pauseVfs()` alias patch to the exact pinned source.
 3. Verify the emitted module exposes the SQLCipher `cipher_version` pragma and the SAH Pool VFS.
 4. Run the encrypted-fixture verifier in a real dedicated browser worker.
 5. Verify wrong-key rejection, correct-key reopen, persisted bytes without the plaintext marker, and shutdown/reopen after a worker restart.
@@ -79,7 +79,7 @@ These tests use mocked SQLite/OPFS/lock capabilities. They do not prove SQLCiphe
 
 ## Source references
 
-- SQLCipher v4.9.0 SAH Pool VFS: https://github.com/sqlcipher/sqlcipher/blob/v4.9.0/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js
-- SQLCipher v4.9.0 WASM API makefile: https://github.com/sqlcipher/sqlcipher/blob/v4.9.0/ext/wasm/GNUmakefile
+- SQLCipher v4.22.0 SAH Pool VFS: https://github.com/sqlcipher/sqlcipher/blob/9c847bda1c2a24f1fdec634399529253163766fc/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js
+- SQLCipher v4.22.0 WASM API makefile: https://github.com/sqlcipher/sqlcipher/blob/v4.9.0/ext/wasm/GNUmakefile
 - SQLite OPFS persistence options: https://sqlite.org/wasm/doc/tip/persistence.md
 - SQLCipher WASM build recipe (pinned reference): https://github.com/7mind/sqlcipher-wasm/tree/ecb5b2d977b302ba7a94bd0bd0868433a2fdb627
