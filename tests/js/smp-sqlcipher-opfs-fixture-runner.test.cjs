@@ -25,7 +25,6 @@ function harness(){
     events.push(['sql',input]);
     const m=input.match(/^PRAGMA key = "x'([a-f0-9]{64})'";$/);
     if(m)this.key=m[1];
-    else if(input.startsWith('INSERT INTO pfcc_cipher_fixture'))records.set(this.leaf,input.match(/VALUES \('(.*)'\)/)[1]);
     return;
    }
    events.push(['query',input.sql]);
