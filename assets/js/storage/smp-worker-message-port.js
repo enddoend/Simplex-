@@ -96,8 +96,8 @@
   async function dispatch(event){
    const message=validateRequest(event&&event.data);
    if(seen.has(message.id))throw new Error('Worker request replay was rejected.');
+   if(seen.size>=4096)throw new Error('Worker request limit reached; establish a fresh channel.');
    seen.add(message.id);
-   if(seen.size>4096)seen.clear();
    const result=await methods[message.method](message.args);
    if(!closed)port.postMessage({contract:CONTRACT,type:'response',id:message.id,ok:true,value:result});
   }
