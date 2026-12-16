@@ -7,8 +7,8 @@ function setup(options = {}) {
   const scope = { crypto: {} };
   const adapterApi = {
     contract: 'pfcc-sqlcipher-opfs-sahpool-adapter-v1',
-    create(options) {
-      state.adapterOptions = options;
+    create(adapterOptions) {
+      state.adapterOptions = adapterOptions;
       return Object.freeze({
         async createDatabase() {},
         async openDatabase() {},
