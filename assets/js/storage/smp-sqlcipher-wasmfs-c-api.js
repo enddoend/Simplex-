@@ -143,7 +143,7 @@
    let databaseId=databaseIdOrOptions,rawKey=keyBytes;
    if(databaseIdOrOptions&&typeof databaseIdOrOptions==='object'){
     const filename=own(databaseIdOrOptions,'filename','Fixture filename');
-    const match=typeof filename==='string'&&/^\\/pfcc-simplex-fixtures\\/fixture-([a-f0-9]{32})\\.db$/.exec(filename);
+    const match=typeof filename==='string'&&/^\/pfcc-simplex-fixtures\/fixture-([a-f0-9]{32})\.db$/.exec(filename);
     if(!match)throw new TypeError('Fixture filename is outside the SQLCipher allowlist.');
     if(own(databaseIdOrOptions,'keyMustBeAppliedBeforeSql','Key-first contract')!==true)throw new Error('SQLCipher key-first contract is required.');
     databaseId=match[1];
