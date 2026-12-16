@@ -14,6 +14,7 @@
     const agentMessageChain = settings.agentMessageChain;
     const eReadyValidator = settings.eReadyValidator;
     const deliveryReceiptProcessor = settings.deliveryReceiptProcessor;
+    const authorizeContact = settings.authorizeContact;
     if (!repository || typeof repository.commitInboundRatchetStep !== 'function') {
       throw new TypeError('An encrypted protocol repository with inbound ratchet commit support is required.');
     }
@@ -29,6 +30,9 @@
     if (!agentMessageChain || typeof agentMessageChain.validateAndHash !== 'function') {
       throw new TypeError('The SimpleX agent message-chain validator is required.');
     }
+    if (typeof authorizeContact !== 'function') {
+      throw new TypeError('A server-authoritative contact membership authorization callback is required.');
+    }
 
     async function process(input) {
       if (!input || typeof input !== 'object' ||
@@ -39,6 +43,10 @@
       const contactId = input.contactId;
       if (typeof contactId !== 'string' || !contactId.length || contactId.length > 96) {
         throw new TypeError('A known local contact ID is required to process inbound ciphertext.');
+      }
+      const access = await authorizeContact(contactId);
+      if (access !== true && !(access && access.allowed === true)) {
+        throw new Error('Inbound SMP processing is blocked: contact membership is not authorized.');
       }
       return repository.commitInboundRatchetStep(
         contactId,

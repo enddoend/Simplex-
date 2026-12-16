@@ -16,6 +16,7 @@
     const responseParser = settings.responseParser;
     const encodeAndEncrypt = settings.encodeAndEncrypt;
     const ratchetSyncState = settings.ratchetSyncState;
+    const authorizeContact = settings.authorizeContact;
 
     if (!repository || typeof repository.commitRatchetStep !== 'function' ||
         typeof repository.get !== 'function' || typeof repository.put !== 'function') {
@@ -37,6 +38,16 @@
     if (!ratchetSyncState || typeof ratchetSyncState.canSendApplicationMessage !== 'function' ||
         !ratchetSyncState.STATES) {
       throw new TypeError('The SimpleX ratchet synchronization state model is required.');
+    }
+    if (typeof authorizeContact !== 'function') {
+      throw new TypeError('A server-authoritative contact membership authorization callback is required.');
+    }
+
+    async function assertContactAccess(contactId) {
+      const decision = await authorizeContact(contactId);
+      if (decision !== true && !(decision && decision.allowed === true)) {
+        throw new Error('SMP message transmission is blocked: contact membership is not authorized.');
+      }
     }
 
     function readRatchetSyncRecord(record) {
@@ -79,6 +90,8 @@
         throw new TypeError('Message text must contain 1 to 10000 characters.');
       }
       if (runtime.state !== 'authenticated') throw new Error('SMP session is not authenticated.');
+      // Gate before touching the ratchet, then repeat immediately before wire transmission.
+      await assertContactAccess(contactId);
 
       const packetId = 'out-' + createId();
       const committed = await repository.commitRatchetStep(contactId, lockManager, async (ratchetState) => {
@@ -125,6 +138,7 @@
         }
         await repository.put('pending', record.id, { ...pending, status: 'sending', attempts: record.attempts, sendingAt: record.updatedAt });
         const command = commandBuilder.send(pending.packet);
+        await assertContactAccess(contactId);
         transmitted = true;
         const request = runtime.sendRequest(command, context && context.requestFields ? context.requestFields : {});
         const envelope = await request.promise;
