@@ -5,7 +5,7 @@ module Main (main) where
 import Control.Concurrent.STM (atomically, newTBQueueIO, writeTBQueue)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
-import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEEntity (SAEConn))
+import Simplex.Messaging.Agent.Protocol (AEvt (..), ATransmission, SAEntity (SAEConn))
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
     tryReadTransmissionQueueSTM,
