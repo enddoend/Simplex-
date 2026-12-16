@@ -53,7 +53,17 @@
   async function onMessage(event){
    const message=event&&event.data;
    if(!message||message.contract!==CONTRACT)return;
-   if(message.type==='lock'){try{await shutdown();}catch(_){}return;}
+   if(message.type==='lock'){
+    const requestId=typeof message.requestId==='string'&&/^[a-z0-9-]{1,80}$/i.test(message.requestId)?message.requestId:null;
+    try{
+     await shutdown();
+     if(requestId)send(scope,'locked',{requestId});
+    }catch(_){
+     state='failed';
+     if(requestId)send(scope,'lock-error',{requestId,message:'Worker shutdown did not complete cleanly.'});
+    }
+    return;
+   }
    if(message.type!=='unlock')return;
    if(state!=='locked'||unlockPromise){send(event.ports&&event.ports[0],'error',{message:'Worker is not in the locked state.'});return;}
    const port=event.ports&&event.ports[0];
