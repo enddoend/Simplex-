@@ -23,9 +23,9 @@
  function create(options){
   const o=options||{};
   const locks=o.locks;
-  const request=method(locks,'request','Web Locks request API');
   const resource=o.resource===undefined?DEFAULT_RESOURCE:o.resource;
   if(typeof resource!=='string'||!/^[a-z0-9][a-z0-9._:-]{2,127}$/.test(resource))throw new TypeError('Web Locks resource name is invalid.');
+  const request=method(locks,'request','Web Locks request API');
   let disposed=false;
   const active=new Set();
   async function acquire(){
