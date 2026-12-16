@@ -114,7 +114,10 @@
           try {
             const result = onFrame(frame.slice());
             if (result && typeof result.then === 'function') {
-              result.catch(() => close(1011, 'frame-handler-failed'));
+              result.catch(() => {
+                // A late rejection from a retired socket must not tear down a newer connection.
+                if (attempt === generation && state === 'open') close(1011, 'frame-handler-failed');
+              });
             }
           } catch (_) { close(1011, 'frame-handler-failed'); }
         });

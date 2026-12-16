@@ -272,3 +272,34 @@ test('closes when an asynchronous inbound frame consumer rejects', async () => {
   assert.deepEqual(socket.closeArgs, [1011, 'frame-handler-failed']);
   assert.equal(client.getState(), 'closed');
 });
+
+
+test('ignores a late asynchronous frame-handler rejection from a retired socket', async () => {
+  let rejectFrame;
+  const client = transport.create({
+    endpoint: 'wss://relay.example/',
+    WebSocket: FakeWebSocket,
+    onFrame: () => new Promise((resolve, reject) => { rejectFrame = reject; })
+  });
+  const firstConnect = client.connect();
+  const firstSocket = FakeWebSocket.instances[0];
+  firstSocket.open();
+  await firstConnect;
+
+  firstSocket.emit('message', { data: new Uint8Array([1]).buffer });
+  client.close();
+  assert.equal(client.getState(), 'closed');
+
+  const secondConnect = client.connect();
+  const secondSocket = FakeWebSocket.instances[1];
+  secondSocket.open();
+  await secondConnect;
+  assert.equal(client.getState(), 'open');
+
+  rejectFrame(new Error('retired socket handler failed'));
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(client.getState(), 'open');
+  assert.equal(secondSocket.closeArgs, undefined);
+  client.close();
+});
