@@ -52,7 +52,7 @@
   }
   async function onMessage(event){
    const message=event&&event.data;
-   if(!message||message.contract!==CONTRACT||message.type!=='unlock')return;
+   if(!message||message.contract!==CONTRACT)return;\n   if(message.type==='lock'){try{await shutdown();}catch(_){}return;}\n   if(message.type!=='unlock')return;
    if(state!=='locked'||unlockPromise){send(event.ports&&event.ports[0],'error',{message:'Worker is not in the locked state.'});return;}
    const port=event.ports&&event.ports[0];
    if(!port||typeof port.postMessage!=='function'||typeof port.close!=='function'){
