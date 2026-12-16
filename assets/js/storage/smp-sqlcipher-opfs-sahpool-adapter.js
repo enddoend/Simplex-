@@ -61,10 +61,14 @@
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
   if('document' in scope)throw new Error('SQLCipher OPFS SAH Pool adapter requires a dedicated worker.');
   const navigatorObject=data(scope,'navigator','Worker navigator');
-  const storage=data(navigatorObject,'storage','OPFS storage');
+  const navigatorObject=scope.navigator;
+  if(!navigatorObject)throw new TypeError('Worker navigator is unavailable.');
+  const storage=navigatorObject.storage;
+  if(!storage)throw new TypeError('OPFS storage is unavailable.');
   method(storage,'getDirectory','OPFS storage.getDirectory');
-  const fileHandleCtor=data(scope,'FileSystemFileHandle','FileSystemFileHandle constructor');
-  const fileHandlePrototype=data(fileHandleCtor,'prototype','FileSystemFileHandle prototype');
+  const fileHandleCtor=scope.FileSystemFileHandle;
+  if(typeof fileHandleCtor!=='function')throw new TypeError('FileSystemFileHandle constructor is unavailable.');
+  const fileHandlePrototype=fileHandleCtor.prototype;
   method(fileHandlePrototype,'createSyncAccessHandle','OPFS SyncAccessHandle API');
   const sqlite3=data(o,'sqlite3','SQLCipher SQLite WASM API');
   const install= data(sqlite3,'installOpfsSAHPoolVfs','SQLCipher OPFS SAH Pool installer');
@@ -73,6 +77,8 @@
   const acquire=method(lockProvider,'acquire','Web Locks lifetime lease API');
   let state='new';
   let initPromise=null;
+  let closePromise=null;
+  let closeRequested=false;
   let lease=null;
   let pool=null;
   let Db=null;
@@ -99,10 +105,11 @@
      method(installed,'unlink','SQLCipher SAH Pool file unlink');
      method(installed,'shutdown','Non-destructive SQLCipher SAH Pool shutdown');
      pool=installed;
+     if(closeRequested)throw new Error('SQLCipher OPFS SAH Pool adapter was closed during initialization.');
      state='ready';
      return pool;
     }catch(error){
-     state='failed';
+     state=closeRequested?'closed':'failed';
      if(pool){
       try{await method(pool,'shutdown','SQLCipher SAH Pool shutdown').call(pool);}catch(_){}
       pool=null;
@@ -120,13 +127,13 @@
   function openInternal(input,createMode){
    assertReady();
    if(state!=='ready')throw new Error('SQLCipher OPFS SAH Pool adapter is not accepting database opens.');
-   const db=new Db({filename:input.filename,flags:createMode?'c':'w'});
+   let db=null;
    let keyBytes=input.keyBytes;
    let hex='';
    let closed=false;
    let registered=false;
    try{
-    hex=keyHex(keyBytes);
+    db=new Db({filename:input.filename,flags:createMode?'c':'w'});
     // No SQL is executed by the OO1 constructor. This key pragma is the
     // first SQL statement and must precede every other pragma/query.
     method(db,'exec','SQLCipher database exec').call(db,'PRAGMA key = "x\''+hex+'\'"');
@@ -159,7 +166,7 @@
     registered=true;
     return Object.freeze(handle);
    }catch(error){
-    try{method(db,'close','SQLCipher database close').call(db);}catch(_){}
+    if(db){try{method(db,'close','SQLCipher database close').call(db);}catch(_){}}
     throw error;
    }finally{
     if(keyBytes)keyBytes.fill(0);
@@ -171,13 +178,13 @@
 
   async function createDatabase(input){
    const normalized=normalize(input);
-   await initialize();
-   return openInternal(normalized,true);
+   try{await initialize();return openInternal(normalized,true);}
+   catch(error){normalized.keyBytes.fill(0);throw error;}
   }
   async function openDatabase(input){
    const normalized=normalize(input);
-   await initialize();
-   return openInternal(normalized,false);
+   try{await initialize();return openInternal(normalized,false);}
+   catch(error){normalized.keyBytes.fill(0);throw error;}
   }
   async function readPersistedFiles(filename){
    const target=fixtureName(filename);
@@ -222,10 +229,14 @@
    return Object.freeze({removed:Object.freeze(removed)});
   }
   async function close(){
+   if(closePromise)return closePromise;
    if(state==='closed')return false;
-   if(state==='closing')return initPromise;
-   state='closing';
-   for(const handle of Array.from(openHandles)){
+   closeRequested=true;
+   closePromise=(async()=>{
+    if(initPromise){try{await initPromise;}catch(_){}}
+    if(state==='closed')return true;
+    state='closing';
+    for(const handle of Array.from(openHandles)){
     try{handle.close();}catch(_){throw new Error('An SQLCipher database handle could not be closed; OPFS lease remains held.');}
    }
    if(pool){
@@ -237,9 +248,11 @@
     await method(lease,'release','Web Locks lease release').call(lease);
     lease=null;
    }
-   Db=null;
-   state='closed';
-   return true;
+    Db=null;
+    state='closed';
+    return true;
+   })();
+   return closePromise;
   }
 
   return Object.freeze({
