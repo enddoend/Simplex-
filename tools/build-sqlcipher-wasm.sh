@@ -86,7 +86,12 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # The upstream WASM target does not inherit cflags.sqlite3 for its Emscripten
   # compilation. Add the pinned OpenSSL WASM include directory to SQLITE_OPT so
   # sqlite3-wasm.c can resolve OpenSSL headers in the final target.
-  replace_exact_count ext/wasm/GNUmakefile 'SQLITE_OPT.common = \\\n  -DSQLITE_THREADSAFE=0 \\\n' 'SQLITE_OPT.common = \\\n  $(sqlcipher.openssl.include) \\\n  -DSQLITE_THREADSAFE=0 \\\n' 1
+  replace_exact_count ext/wasm/GNUmakefile 'SQLITE_OPT.common = \
+  -DSQLITE_THREADSAFE=0 \
+' 'SQLITE_OPT.common = \
+  $(sqlcipher.openssl.include) \
+  -DSQLITE_THREADSAFE=0 \
+' 1
 
   # SQLCipher requires thread safety to remain enabled. The upstream
   # SQLite WASM makefile defaults this target to SQLITE_THREADSAFE=0.
@@ -118,7 +123,8 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # sqlite3.mjs is a variable value, not a standalone make target.
   make -C ext/wasm jswasm/sqlite3.mjs \
     "cflags.sqlite3=$SQLCIPHER_WASM_CFLAGS" \
-    "sqlcipher.openssl.include=-I$OPENSSL_PREFIX/include" \\\n    "sqlcipher.extra.libs=$OPENSSL_PREFIX/lib/libcrypto.a"
+    "sqlcipher.openssl.include=-I$OPENSSL_PREFIX/include" \
+    "sqlcipher.extra.libs=$OPENSSL_PREFIX/lib/libcrypto.a"
 )
 
 printf '%s\n' '[5/5] Verifying and packaging SQLCipher WASM outputs'
