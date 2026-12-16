@@ -2,7 +2,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const Runtime=require('../../assets/js/storage/smp-sqlcipher-worker-runtime.js');
-function setup(){
+function setup(options={}){
  const calls=[];
  const scope={crypto:{getRandomValues(bytes){bytes.fill(7);return bytes;}},navigator:{locks:{request(){}}}};
  const lockProvider={close:async()=>{calls.push('lock-close');}};
@@ -10,7 +10,7 @@ function setup(){
  const lockModule={create:opts=>{calls.push(['lock-create',opts.resource]);return lockProvider;}};
  const adapterModule={create:opts=>{calls.push(['adapter-create',opts.secureContext]);return adapter;}};
  const admissionModule={contract:'admission',inspect(){}};
- const verifierModule={run:async opts=>{calls.push('fixture-run');assert.equal(typeof opts.createDatabase,'function');return {status:'fixture-verified',productionReady:false};}};
+ const verifierModule={run:async opts=>{calls.push('fixture-run');assert.equal(typeof opts.createDatabase,'function');return options.verifierRun?options.verifierRun(opts):{status:'fixture-verified',productionReady:false};}};
  const identityBridgeModule={create:()=>({withDatabaseKey:async(input,operation)=>operation(new Uint8Array(32))})};
  const vaultSession={withDerivedKey:async(salt,info,operation)=>operation(new Uint8Array(32))};
  const messageRepository={contract:'messages',close:async()=>{calls.push('messages-close');}};
@@ -49,4 +49,45 @@ test('fails closed outside a dedicated secure worker',()=>{
  const scope={document:{},crypto:{},navigator:{}};
  assert.throws(()=>Runtime.create({scope,secureContext:true}),/dedicated worker/);
  assert.throws(()=>Runtime.create({scope:{crypto:{},navigator:{}},secureContext:false}),/secure context/);
+});
+
+test('coalesces concurrent encrypted-storage fixture requests',async()=>{
+ let resolveFixture;
+ let invocations=0;
+ const pending=new Promise(resolve=>{resolveFixture=resolve;});
+ const h=setup({verifierRun:async()=>{invocations++;return pending;}});
+ const first=h.runtime.verifyEncryptedStorage();
+ const second=h.runtime.verifyEncryptedStorage();
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.equal(invocations,1);
+ resolveFixture({passed:true});
+ const results=await Promise.all([first,second]);
+ assert.equal(results[0].passed,true);
+ assert.equal(results[1].passed,true);
+});
+
+test('waits for the encrypted-storage fixture before closing the adapter and releasing OPFS',async()=>{
+ let resolveFixture;
+ const pending=new Promise(resolve=>{resolveFixture=resolve;});
+ const h=setup({verifierRun:async()=>pending});
+ const verification=h.runtime.verifyEncryptedStorage();
+ for(let i=0;i<10&&!h.calls.includes('fixture-run');i++)await Promise.resolve();
+ assert.ok(h.calls.includes('fixture-run'));
+ const closing=h.runtime.close();
+ await Promise.resolve();
+ await Promise.resolve();
+ assert.equal(h.calls.includes('adapter-close'),false);
+ resolveFixture({passed:true});
+ await verification;
+ assert.equal(await closing,true);
+ assert.deepEqual(h.calls.slice(-3),['messages-close','adapter-close','lock-close']);
+});
+
+test('allows a failed encrypted-storage fixture to be retried',async()=>{
+ let attempts=0;
+ const h=setup({verifierRun:async()=>{attempts++;if(attempts===1)throw new Error('fixture failed');return {passed:true};}});
+ await assert.rejects(h.runtime.verifyEncryptedStorage(),/fixture failed/);
+ const result=await h.runtime.verifyEncryptedStorage();
+ assert.equal(result.passed,true);
+ assert.equal(attempts,2);
 });
