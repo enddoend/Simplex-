@@ -76,6 +76,7 @@
      if(state!=='unlocking')throw new Error('Worker was closed during vault unlock.');
      const runtimeConfig=Object.assign({},runtimeOptions,{scope,secureContext:true,vaultSession:session});
      runtime=createRuntime.call(runtimeModule,runtimeConfig);
+     await callable(runtime,'initialize','SQLCipher runtime initialization').call(runtime);
      server=attachServer.call(messagePortModule,{port,repository:data(runtime,'messages','Encrypted message repository')});
      state='unlocked';
      send(port,'ready',{rpcContract:RPC_CONTRACT});
