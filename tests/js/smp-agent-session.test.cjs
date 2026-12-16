@@ -41,6 +41,7 @@ function fixture(options = {}) {
   const contactAccess = {
     async authorize(localId) {
       calls.push(['authorize', localId]);
+      if (options.authorizeWait) await options.authorizeWait();
       if (options.denyMembership) return { allowed: false };
       return { allowed: true, localContactId: localId, wordpressContactId: 71 };
     }
@@ -204,17 +205,19 @@ test('rejects wrong AgentClient arity, sparse argument arrays, accessors and unk
   assert.equal(calls.some(call => call[0] === 'authorize'), false);
 });
 
-test('rechecks session and membership immediately before operation dispatch', async () => {
-  let revoke = false;
-  const { session, calls } = fixture();
+test('blocks an Agent operation if the session stops while membership authorization is pending', async () => {
+  let releaseAuthorization;
+  const authorizationWait = () => new Promise(resolve => { releaseAuthorization = resolve; });
+  const { session, calls } = fixture({ authorizeWait: authorizationWait });
   await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
   const operation = session.invokeAgentOperation('sendMessage', {
     localContactId: 'local-1',
     agentArguments: [1, 2, 3, 4]
   });
-  // Authorization is async; the session's post-authorization guard still
-  // verifies the vault and registered session before touching the adapter.
-  await operation;
-  assert.equal(calls.filter(call => call[0] === 'sendMessage').length, 1);
-  assert.equal(revoke, false);
+  await Promise.resolve();
+  const stopping = session.stop('authorization-race');
+  releaseAuthorization();
+  await assert.rejects(operation, /not connected/);
+  assert.equal(await stopping, true);
+  assert.equal(calls.some(call => call[0] === 'sendMessage'), false);
 });
