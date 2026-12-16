@@ -84,11 +84,11 @@ test('rejects malformed IDs and non-worker contexts',async()=>{
 test('accepts inherited native OPFS methods but rejects accessor-backed methods',()=>{
  class Storage { async getDirectory(){return {};} }
  const storage=new Storage();
- const f=fixture();
- const root=f.adapter;
- assert.equal(typeof root.readPersistedFiles,'function');
+ const adapter=api.create({scope:{},storage});
+ assert.equal(typeof adapter.readPersistedFiles,'function');
+ class AccessorStorage {}
  let invoked=false;
- Object.defineProperty(Storage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});},configurable:true});
- assert.throws(()=>api.create({scope:{},storage}),/data method/);
+ Object.defineProperty(AccessorStorage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});}});
+ assert.throws(()=>api.create({scope:{},storage:new AccessorStorage()}),/data method/);
  assert.equal(invoked,false);
 });
