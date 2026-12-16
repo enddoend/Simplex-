@@ -40,7 +40,7 @@ test('close releases every active lease and rejects later acquisitions',async()=
  await assert.rejects(provider.acquire(),/provider is closed/);
 });
 test('validates resource names and requires the native request method',()=>{
- assert.throws(()=>Provider.create({locks:{},resource:'x'}),/resource name/);
+ assert.throws(()=>Provider.create({locks:{request(){}},resource:'x'}),/resource name/);
  assert.throws(()=>Provider.create({locks:{}}),/request API/);
 });
 test('does not accept an accessor masquerading as the Web Locks method',()=>{
