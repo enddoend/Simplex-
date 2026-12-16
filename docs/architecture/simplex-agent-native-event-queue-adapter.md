@@ -18,13 +18,16 @@ the SimpleX protocol.
 - Blocking read of the next official Agent transmission.
 - STM read for composition with caller-owned state.
 - Non-blocking queue read for controlled drain/shutdown paths.
+- Shutdown-aware blocking read that drains already-queued transmissions in FIFO order, then returns cleanly when the official AgentClient `active` flag becomes false.
 - Preservation of correlation ID, entity ID, and the existential typed event.
 - FIFO and empty-queue tests using real upstream event constructors.
 - Reproducible native build/test against the pinned SimpleXMQ commit.
 
-The bounded upstream queue provides backpressure at this boundary. A caller
-must continue draining it and must not silently discard security-relevant
-events.
+The bounded upstream queue provides backpressure at this boundary. The
+shutdown-aware read observes the official `active` flag via STM: queued
+transmissions are returned before termination, and an empty queue wakes when
+the Agent closes. A caller must continue draining it and must not silently
+discard security-relevant events.
 
 ## Not implemented
 
