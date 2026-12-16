@@ -39,3 +39,10 @@ jobs:
       - name: Lint all PHP files
         run: |
           find . -type f -name "*.php" -print0 | xargs -0 -r -n1 php -l
+      - name: Run standalone WordPress activation, membership and REST security tests
+        run: |
+          set -euo pipefail
+          for test_file in tests/php/*-test.php; do
+            echo "Running ${test_file}"
+            php "${test_file}"
+          done
