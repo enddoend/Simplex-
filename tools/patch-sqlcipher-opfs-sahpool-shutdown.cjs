@@ -3,7 +3,7 @@
 const fs = require('node:fs');
 
 const UTIL_ANCHOR = '    async removeVfs(){ return this.#p.removeVfs() }';
-const UTIL_REPLACEMENT = UTIL_ANCHOR + '\n\n    /* Non-destructive shutdown: pauseVfs() unregisters the VFS and\n       releases SyncAccessHandles while preserving persistent OPFS files. */\n    shutdown(){ this.#p.pauseVfs(); if(!this.#p.isPaused()) throw new Error('SQLCipher SAH Pool did not enter the paused state.'); return true }';
+const UTIL_REPLACEMENT = UTIL_ANCHOR + '\n\n    /* Non-destructive shutdown: pauseVfs() unregisters the VFS and\n       releases SyncAccessHandles while preserving persistent OPFS files. */\n    shutdown(){ this.#p.pauseVfs(); if(!this.#p.isPaused()) throw new Error("SQLCipher SAH Pool did not enter the paused state."); return true }';
 const SENTINEL = 'Non-destructive shutdown: pauseVfs() unregisters the VFS';
 
 function replaceExactlyOnce(source, anchor, replacement, label) {
