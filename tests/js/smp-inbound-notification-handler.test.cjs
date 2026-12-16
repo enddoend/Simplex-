@@ -31,6 +31,8 @@ function setup(overrides = {}) {
   const handler = create({
     responseParser: parser,
     deliveryLedger: ledger,
+    resolveContactForQueue: async () => 'contact_1',
+    authorizeContact: async () => true,
     onOtherNotification: async (response, queueId) => calls.push(['delegate', response.type, queueId]),
     ...overrides
   });
@@ -46,6 +48,19 @@ test('routes binary SMP MSG notification with its queue ID to durable delivery l
   assert.deepEqual(Array.from(f.calls[0][1].messageId), new Array(24).fill(7));
   assert.deepEqual(Array.from(f.calls[0][1].queueId), new Array(16).fill(3));
   assert.deepEqual(Array.from(f.calls[0][1].ciphertext), [1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16]);
+});
+
+
+test('does not persist or ACK an inbound message when contact membership is revoked', async () => {
+  const f = setup({ authorizeContact: async () => ({ allowed: false }) });
+  await assert.rejects(f.handler.handleEnvelope(envelope(msgFrame())), /membership is not authorized/);
+  assert.equal(f.calls.length, 0);
+});
+
+test('fails closed for an inbound queue without a contact binding', async () => {
+  const f = setup({ resolveContactForQueue: async () => null });
+  await assert.rejects(f.handler.handleEnvelope(envelope(msgFrame())), /not bound to a known contact/);
+  assert.equal(f.calls.length, 0);
 });
 
 test('delegates non-message notifications with their queue context', async () => {
