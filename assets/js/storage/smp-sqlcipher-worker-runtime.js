@@ -39,16 +39,20 @@
   const inspect=callable(admissionModule,'inspect','SQLCipher admission inspector');
   const runVerifier=callable(verifierModule,'run','SQLCipher fixture verifier');
   const lockProvider=lockCreate.call(lockModule,{locks,resource:'simplex-sqlcipher-opfs-sahpool-v1'});
-  let adapter=null,closed=false,fixturePromise=null,closePromise=null;
+  let adapter=null,closed=false,initializePromise=null,fixturePromise=null,closePromise=null;
   function assertOpen(){if(closed)throw new Error('SQLCipher worker runtime is closed.');}
   function initialize(){
    assertOpen();
-   if(adapter)return adapter.initialize();
+   if(initializePromise)return initializePromise;
    const admissionApi={contract:admissionModule.contract,inspect};
-   adapter=adapterCreate.call(adapterModule,{
+   if(!adapter)adapter=adapterCreate.call(adapterModule,{
     scope,secureContext,admissionApi,sqlite3,lockProvider
    });
-   return adapter.initialize();
+   initializePromise=Promise.resolve().then(()=>adapter.initialize()).catch(error=>{
+    initializePromise=null;
+    throw error;
+   });
+   return initializePromise;
   }
   async function verifyEncryptedStorage(){
    assertOpen();
@@ -72,6 +76,7 @@
    closed=true;
    closePromise=(async()=>{
     let adapterClosed=true;
+    if(initializePromise){try{await initializePromise;}catch(_error){}}
     if(adapter){
      try{await adapter.close();}
      catch(error){adapterClosed=false;throw error;}
