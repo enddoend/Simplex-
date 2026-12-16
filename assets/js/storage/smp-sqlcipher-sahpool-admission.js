@@ -12,6 +12,24 @@
   if(!d||!Object.prototype.hasOwnProperty.call(d,'value'))throw new TypeError(label+' must be an own data property.');
   return d.value;
  }
+ // Browser Web Crypto capabilities are specified as native prototype
+ // accessors (Crypto.subtle), not own data properties. Resolve this one
+ // platform capability through its descriptor without accepting arbitrary
+ // application-supplied getters.
+ function platformValue(object,key,label){
+  if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
+  let current=object;
+  while(current){
+   const descriptor=Object.getOwnPropertyDescriptor(current,key);
+   if(descriptor){
+    if(Object.prototype.hasOwnProperty.call(descriptor,'value'))return descriptor.value;
+    if(typeof descriptor.get!=='function')throw new TypeError(label+' is unavailable.');
+    return descriptor.get.call(object);
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is unavailable.');
+ }
  function method(object,key,label){
   let current=object;
   while(current){
@@ -36,7 +54,7 @@
   if('document' in scope)failures.push('dedicated-worker-only');
   if(optionalOwn(o,'secureContext')!==true)failures.push('secure-context-required');
   const cryptoProvider=optionalOwn(o,'crypto');
-  try{const subtle=own(cryptoProvider,'subtle','Web Crypto subtle API');method(subtle,'digest','Web Crypto SHA-256 digest');}
+  try{const subtle=platformValue(cryptoProvider,'subtle','Web Crypto subtle API');method(subtle,'digest','Web Crypto SHA-256 digest');}
   catch(_){failures.push('web-crypto-unavailable');}
   const storage=optionalOwn(o,'storage');
   try{method(storage,'getDirectory','OPFS getDirectory');}
