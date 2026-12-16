@@ -32,6 +32,7 @@ function harness(options) {
         async remove(conversation, message) { calls.push(['remove', conversation, message]); return true; },
         async close() { calls.push(['worker-close']); }
       };
+      if (settings.incompleteWorker) delete client.remove;
       clients.push(client);
       return client;
     },
@@ -190,4 +191,11 @@ test('locking during a pending server authorization prevents the worker operatio
   assert.equal(calls.includes('append'), false);
   assert.equal(calls.filter((value) => value === 'close').length, 1);
   await coordinator.close();
+});
+
+test('rejects and closes worker clients that omit a required repository operation', async () => {
+  const h = harness({ incompleteWorker: true });
+  await assert.rejects(h.coordinator.unlock('correct horse battery staple'), /invalid client/);
+  assert.equal(h.coordinator.state, 'locked');
+  assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
 });
