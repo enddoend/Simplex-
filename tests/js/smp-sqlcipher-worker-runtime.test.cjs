@@ -1,0 +1,37 @@
+'use strict';
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const Runtime=require('../../assets/js/storage/smp-sqlcipher-worker-runtime.js');
+function setup(){
+ const calls=[];
+ const scope={crypto:{getRandomValues(bytes){bytes.fill(7);return bytes;}},navigator:{locks:{request(){}}}};
+ const lockProvider={close:async()=>{calls.push('lock-close');}};
+ const adapter={state:'new',initialize:async()=>{calls.push('initialize');adapter.state='ready';},createDatabase:async()=>({}),openDatabase:async()=>({}),readPersistedFiles:async()=>[],cleanup:async()=>{},close:async()=>{calls.push('adapter-close');adapter.state='closed';}};
+ const lockModule={create:opts=>{calls.push(['lock-create',opts.resource]);return lockProvider;}};
+ const adapterModule={create:opts=>{calls.push(['adapter-create',opts.secureContext]);return adapter;}};
+ const admissionModule={contract:'admission',inspect(){}};
+ const verifierModule={run:async opts=>{calls.push('fixture-run');assert.equal(typeof opts.createDatabase,'function');return {status:'fixture-verified',productionReady:false};}};
+ const runtime=Runtime.create({scope,secureContext:true,lockModule,adapterModule,admissionModule,verifierModule,sqlite3:{}});
+ return {runtime,calls};
+}
+test('composes lock, adapter and fixture verifier in one worker runtime',async()=>{
+ const h=setup();
+ assert.equal(h.runtime.contract,'pfcc-simplex-sqlcipher-worker-runtime-v1');
+ assert.equal(await h.runtime.initialize(),undefined);
+ const result=await h.runtime.verifyEncryptedStorage();
+ assert.equal(result.status,'fixture-verified');
+ assert.deepEqual(h.calls.map(x=>Array.isArray(x)?x[0]:x),['lock-create','adapter-create','initialize','fixture-run']);
+});
+test('closes adapter before releasing the Web Locks provider',async()=>{
+ const h=setup();
+ await h.runtime.initialize();
+ assert.equal(await h.runtime.close(),true);
+ assert.deepEqual(h.calls.slice(-2),['adapter-close','lock-close']);
+ assert.equal(h.runtime.state,'closed');
+ await assert.rejects(h.runtime.initialize(),/closed/);
+});
+test('fails closed outside a dedicated secure worker',()=>{
+ const scope={document:{},crypto:{},navigator:{}};
+ assert.throws(()=>Runtime.create({scope,secureContext:true}),/dedicated worker/);
+ assert.throws(()=>Runtime.create({scope:{crypto:{},navigator:{}},secureContext:false}),/secure context/);
+});
