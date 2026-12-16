@@ -1,0 +1,9 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const Regions=require('../../assets/js/storage/smp-sqlite-wal-shm-regions.js');
+test('maps an extended region and returns stable shared view for same worker handles',()=>{const m=Regions.create(),a=m.open('db'),b=m.open('db');const x=a.xShmMap(0,4096,true),y=b.xShmMap(0,4096,false);assert.ok(x instanceof Uint8Array);assert.equal(x,y);x[3]=91;assert.equal(y[3],91);assert.equal(m.stats().bytes,4096);});
+test('does not extend absent region when extend is false',()=>{const m=Regions.create(),a=m.open('db');assert.equal(a.xShmMap(0,4096,false),null);assert.equal(m.stats().regions,0);});
+test('rejects inconsistent region size and invalid indexes',()=>{const m=Regions.create(),a=m.open('db');assert.ok(a.xShmMap(0,4096,true));assert.equal(a.xShmMap(0,8192,true),null);assert.equal(a.xShmMap(8,4096,true),null);});
+test('delete request waits until all worker handles unmap',()=>{const m=Regions.create(),a=m.open('db'),b=m.open('db');const p=a.xShmMap(0,4096,true);assert.equal(b.xShmMap(0,4096,false),p);assert.equal(a.xShmUnmap(true),0);assert.equal(m.stats().regions,1);assert.equal(b.xShmMap(0,4096,false),p);assert.equal(b.xShmUnmap(false),0);assert.equal(m.stats().regions,0);});
+test('close releases handle mappings and resource accounting',()=>{const m=Regions.create(),a=m.open('db'),b=m.open('db');a.xShmMap(0,4096,true);b.xShmMap(0,4096,false);assert.equal(a.xClose(),0);assert.equal(m.stats().regions,1);assert.equal(b.xClose(),0);assert.equal(m.stats().regions,1);});
+test('validates worker confinement and bounded resources',()=>{assert.throws(()=>Regions.create({scope:{document:{}}}),/dedicated worker/);assert.throws(()=>Regions.create({maxBytes:1}),/resource limit/);const m=Regions.create();assert.throws(()=>m.open('../bad'),/identifier/);});
