@@ -137,8 +137,8 @@ _sqlite3_rekey_v2' 1
 )
 
 printf '%s\n' '[5/5] Verifying and packaging SQLCipher WASM outputs'
-JS_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/sqlite3.mjs"
-WASM_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/sqlite3.wasm"
+JS_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/esm/sqlite3.mjs"
+WASM_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/esm/sqlite3.wasm"
 [[ -s "$JS_FILE" ]] || fail "The ESM JavaScript loader was not generated."
 [[ -s "$WASM_FILE" ]] || fail "The WebAssembly binary was not generated."
 
