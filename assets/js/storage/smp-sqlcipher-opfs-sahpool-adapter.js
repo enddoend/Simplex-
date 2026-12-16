@@ -98,26 +98,31 @@
      if(!lease||typeof data(lease,'release','Web Locks lease release')!=='function')throw new Error('A valid SQLCipher OPFS lifetime lock lease is required.');
      const installed=await install.call(sqlite3,POOL_OPTIONS);
      if(!installed)throw new Error('SQLCipher OPFS SAH Pool installation returned no pool.');
+     pool=installed;
      Db=data(installed,'OpfsSAHPoolDb','SQLCipher SAH Pool database constructor');
      if(typeof Db!=='function')throw new TypeError('SQLCipher SAH Pool database constructor must be callable.');
      method(installed,'getFileNames','SQLCipher SAH Pool file listing');
      method(installed,'exportFile','SQLCipher SAH Pool file export');
      method(installed,'unlink','SQLCipher SAH Pool file unlink');
      method(installed,'shutdown','Non-destructive SQLCipher SAH Pool shutdown');
-     pool=installed;
      if(closeRequested)throw new Error('SQLCipher OPFS SAH Pool adapter was closed during initialization.');
      state='ready';
      return pool;
     }catch(error){
-     state=closeRequested?'closed':'failed';
+     state='failed';
+     let safeToRelease=!pool;
      if(pool){
-      try{await method(pool,'shutdown','SQLCipher SAH Pool shutdown').call(pool);}catch(_){}
-      pool=null;
+      try{
+       const shutdownResult=method(pool,'shutdown','SQLCipher SAH Pool shutdown').call(pool);
+       if(shutdownResult!==true)throw new Error('SQLCipher SAH Pool shutdown was not confirmed.');
+       pool=null;
+       safeToRelease=true;
+      }catch(_){safeToRelease=false;}
      }
-     if(lease){
-      try{await method(lease,'release','Web Locks lease release').call(lease);}catch(_){}
-      lease=null;
+     if(lease&&safeToRelease){
+      try{await method(lease,'release','Web Locks lease release').call(lease);lease=null;}catch(_){}
      }
+     state=closeRequested&&safeToRelease?'closed':'failed';
      throw error;
     }
    })();
