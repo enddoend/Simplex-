@@ -46,3 +46,9 @@ test('the build fails closed if upstream GNUmakefile patch anchors drift', () =>
   assert.match(script, /replace_exact_count ext\/wasm\/GNUmakefile/);
   assert.ok(script.includes('Expected {expected} patch anchors'));
 });
+
+test('the final Emscripten target receives the pinned OpenSSL WASM include path', () => {
+  assert.ok(script.includes("replace_exact_count ext/wasm/GNUmakefile 'SQLITE_OPT.common ="));
+  assert.ok(script.includes('$(sqlcipher.openssl.include)'));
+  assert.ok(script.includes('"sqlcipher.openssl.include=-I$OPENSSL_PREFIX/include"'));
+});
