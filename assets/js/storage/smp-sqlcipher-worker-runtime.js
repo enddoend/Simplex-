@@ -32,8 +32,12 @@
   const verifierModule=own(o,'verifierModule','SQLCipher fixture verifier module');
   const sqlite3=own(o,'sqlite3','SQLCipher WASM module');
   const identityBridgeModule=own(o,'identityBridgeModule','Identity vault SQLCipher bridge module');
+  const messageRepositoryModule=own(o,'messageRepositoryModule','Encrypted message repository module');
+  const vaultSession=own(o,'vaultSession','Unlocked worker-local vault session');
   const identityBridgeCreate=callable(identityBridgeModule,'create','Identity vault bridge factory');
   const identityBridge=identityBridgeCreate.call(identityBridgeModule,{crypto});
+  const repositoryCreate=callable(messageRepositoryModule,'create','Encrypted message repository factory');
+  const messageRepository=repositoryCreate.call(messageRepositoryModule,{sessionStore:vaultSession,crypto});
   const lockCreate=callable(lockModule,'create','Web Locks lease factory');
   const adapterCreate=callable(adapterModule,'create','SQLCipher adapter factory');
   const inspect=callable(admissionModule,'inspect','SQLCipher admission inspector');
@@ -76,6 +80,7 @@
    closed=true;
    closePromise=(async()=>{
     let adapterClosed=true;
+    await messageRepository.close();
     if(initializePromise){try{await initializePromise;}catch(_error){}}
     if(adapter){
      try{await adapter.close();}
@@ -89,7 +94,8 @@
   return Object.freeze({
    contract:CONTRACT,
    initialize,
-   withDatabaseKey:(input,operation)=>{assertOpen();return identityBridge.withDatabaseKey(input,operation);},
+   withDatabaseKey:(input,operation)=>{assertOpen();const args=input||{};return identityBridge.withDatabaseKey({sessionStore:vaultSession,databaseId:own(args,'databaseId','Database identity'),salt:own(args,'salt','Database key salt')},operation);},
+   messages:messageRepository,
    verifyEncryptedStorage,
    close,
    get state(){return closed?'closed':adapter?adapter.state:'new';}
