@@ -2,40 +2,9 @@
 
 const fs = require('node:fs');
 
-const CLASS_ANCHOR = `      return true;
-    }
-
-
-    //! Documented elsewhere in this file.
-    exportFile(name){`;
-
-const CLASS_REPLACEMENT = `      return true;
-    }
-
-    /* Releases the OPFS handles and VFS registration without deleting
-       the persistent database files. This is intentionally distinct from
-       removeVfs(), which recursively deletes the pool directory. */
-    shutdown(){
-      if(!this.#cVfs.pointer || !this.#dhOpaque) return false;
-      if(this.#mapS3FileToOFile_.size){
-        toss("Cannot shut down the OPFS SAH Pool while database files remain open.");
-      }
-      capi.sqlite3_vfs_unregister(this.#cVfs.pointer);
-      this.#cVfs.dispose();
-      this.releaseAccessHandles();
-      delete initPromises[this.vfsName];
-      this.#dhOpaque = undefined;
-      this.#dhVfsRoot = this.#dhVfsParent = undefined;
-      return true;
-    }
-
-
-    //! Documented elsewhere in this file.
-    exportFile(name){`;
-
 const UTIL_ANCHOR = '    async removeVfs(){ return this.#p.removeVfs() }';
-const UTIL_REPLACEMENT = UTIL_ANCHOR + '\n\n    shutdown(){ return this.#p.shutdown() }';
-const SENTINEL = 'Cannot shut down the OPFS SAH Pool while database files remain open.';
+const UTIL_REPLACEMENT = UTIL_ANCHOR + '\n\n    /* Non-destructive shutdown: pauseVfs() unregisters the VFS and\n       releases SyncAccessHandles while preserving persistent OPFS files. */\n    shutdown(){ this.#p.pauseVfs(); return true }';
+const SENTINEL = 'Non-destructive shutdown: pauseVfs() unregisters the VFS';
 
 function replaceExactlyOnce(source, anchor, replacement, label) {
   const first = source.indexOf(anchor);
@@ -50,9 +19,7 @@ function patch(source) {
     throw new TypeError('Pinned SQLCipher OPFS SAH Pool source text is required.');
   }
   if (source.includes(SENTINEL)) return source;
-  let result = replaceExactlyOnce(source, CLASS_ANCHOR, CLASS_REPLACEMENT, 'pool shutdown insertion');
-  result = replaceExactlyOnce(result, UTIL_ANCHOR, UTIL_REPLACEMENT, 'utility shutdown insertion');
-  return result;
+  return replaceExactlyOnce(source, UTIL_ANCHOR, UTIL_REPLACEMENT, 'utility shutdown insertion');
 }
 
 if (require.main === module) {
