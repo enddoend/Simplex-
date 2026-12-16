@@ -28,7 +28,12 @@ p.write_text(s.replace(old, new))
 PY
 }
 
-for cmd in git make emcc emar emranlib emmake python3 node sha256sum; do require_command "$cmd"; done
+for cmd in git make cc emcc emar emranlib emmake python3 node sha256sum; do require_command "$cmd"; done
+# SQLite WASM builds a native host-side c-pp helper with SQLCipher enabled.
+# That helper must link against the host OpenSSL libcrypto; the final WASM
+# target separately links the pinned WebAssembly libcrypto archive.
+printf "int main(void){return 0;}\\n" | cc -x c - -o /tmp/pfcc-host-openssl-check -lcrypto || fail "Host OpenSSL libcrypto development files are required for SQLCipher c-pp." 
+rm -f /tmp/pfcc-host-openssl-check
 [[ -n "${EMSDK:-}" && -d "$EMSDK" ]] || fail "EMSDK must point to the activated Emscripten SDK."
 EMCC_VERSION_LINE="$(emcc --version | head -n 1)"
 [[ "$EMCC_VERSION_LINE" == *"$EMSCRIPTEN_VERSION"* ]] || fail "Expected Emscripten $EMSCRIPTEN_VERSION; found: $EMCC_VERSION_LINE"
@@ -84,6 +89,12 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # Supplying cflags.sqlite3 on the make command alone did not reach every generated recipe,
   # leaving the SQLCipher key APIs absent while the upstream export list still requested them.
   replace_exact_count ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1 -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown' 2
+
+  # The c-pp helper is a native host executable, not a WASM binary. Enabling
+  # SQLCIPHER_CRYPTO_OPENSSL makes its amalgamation reference libcrypto symbols;
+  # link the host OpenSSL library here. The final Emscripten recipe below keeps
+  # using the separately compiled pinned OpenSSL WASM archive.
+  replace_exact_count ext/wasm/GNUmakefile '-DCMPP_OMIT_D_PIPE -lm' '-DCMPP_OMIT_D_PIPE -lm -lcrypto' 1
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
