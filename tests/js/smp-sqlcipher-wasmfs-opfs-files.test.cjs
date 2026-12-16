@@ -39,7 +39,7 @@ test('reads main database and all present SQLite sidecars from OPFS root',async(
 
 test('requires the main database file and rejects empty database',async()=>{
  const f=fixture();
- await assert.rejects(f.adapter.readPersistedFiles(id),/main SQLCipher database file is missing/);
+ await assert.rejects(f.adapter.readPersistedFiles(id),/Main SQLCipher database file is missing/);
  const empty=fixture({['fixture-'+id+'.db']:[]});
  await assert.rejects(empty.adapter.readPersistedFiles(id),/empty/);
 });
