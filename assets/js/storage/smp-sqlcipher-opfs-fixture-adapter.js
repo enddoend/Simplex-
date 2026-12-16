@@ -56,7 +56,7 @@
     if(!db||typeof db.exec!=='function'||typeof db.close!=='function')throw new TypeError('SQLite OPFS database handle is invalid.');
     // SQLCipher requires key application before any other SQL operation.
     // The exact-key blob literal avoids passphrase KDF and preserves all 256 key bits.
-    db.exec('PRAGMA key = "x\\''+key+'\\'";');
+    db.exec("PRAGMA key = \"x'"+key+"'\";");
     let cipherVersion;
     let versionRows=0;
     db.exec({sql:'PRAGMA cipher_version',rowMode:'array',callback(row){
