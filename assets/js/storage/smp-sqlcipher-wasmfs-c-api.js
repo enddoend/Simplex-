@@ -21,10 +21,13 @@
  function create(options){
   const o=options||{};
   const scope=own(o,'scope','Worker scope');
+  if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
   if('document' in scope)throw new Error('SQLCipher WasmFS adapter requires a dedicated worker.');
   const moduleObject=own(o,'module','Emscripten module');
   const mount=own(o,'mount','WASMFS mount controller');
-  if(!mount||typeof own(mount,'mount','WASMFS mount method')!=='function')throw new TypeError('WASMFS mount method is required.');
+  if(!mount)throw new TypeError('WASMFS mount controller is required.');
+  const mountFunction=own(mount,'mount','WASMFS mount method');
+  if(typeof mountFunction!=='function')throw new TypeError('WASMFS mount method is required.');
   const sqlite={
    malloc:requireFunction(moduleObject,'_malloc'),
    free:requireFunction(moduleObject,'_free'),
@@ -63,14 +66,14 @@
    const path=databaseRoot+'fixture-'+databaseId+'.db';
    const filenamePtr=cString(path);
    const dbOut=sqlite.malloc(4);
-   if(!Number.isInteger(dbOut)||dbOut<=0){moduleObject._free(filenamePtr);keyCopy.fill(0);throw new Error('Unable to allocate SQLCipher database pointer.');}
+   if(!Number.isInteger(dbOut)||dbOut<=0){sqlite.free(filenamePtr);keyCopy.fill(0);throw new Error('Unable to allocate SQLCipher database pointer.');}
    let dbPtr=0,opened=false,closed=false;
    try{
     setValue(dbOut,0,'i32');
     const openResult=sqlite.open(filenamePtr,dbOut);
     dbPtr=getValue(dbOut,'i32');
+    opened=Boolean(dbPtr);
     if(openResult!==SQLITE_OK||!dbPtr)throw new Error('SQLCipher database open failed ('+openResult+').');
-    opened=true;
     // This must remain the first SQL operation after sqlite3_open.
     const keySql='PRAGMA key = "x\''+keyHex+'\'"';
     const keyPtr=cString(keySql);
@@ -137,7 +140,7 @@
    }
   }
   function open(databaseId,keyBytes){
-   mount.mount();
+   mountFunction.call(mount);
    return openDatabase(databaseId,keyBytes);
   }
   return Object.freeze({contract:CONTRACT,openDatabase:open,createDatabase:open,databaseRoot});
