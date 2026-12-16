@@ -81,20 +81,25 @@
   }
 
   async function deriveKey(passphrase, salt, provider) {
-    const material = await provider.subtle.importKey(
-      'raw',
-      encoder.encode(passphrase),
-      'PBKDF2',
-      false,
-      ['deriveKey']
-    );
-    return provider.subtle.deriveKey(
-      { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
-      material,
-      { name: 'AES-GCM', length: 256 },
-      false,
-      ['encrypt', 'decrypt']
-    );
+    const passwordBytes = encoder.encode(passphrase);
+    try {
+      const material = await provider.subtle.importKey(
+        'raw',
+        passwordBytes,
+        'PBKDF2',
+        false,
+        ['deriveKey']
+      );
+      return await provider.subtle.deriveKey(
+        { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+        material,
+        { name: 'AES-GCM', length: 256 },
+        false,
+        ['encrypt', 'decrypt']
+      );
+    } finally {
+      passwordBytes.fill(0);
+    }
   }
 
   async function deriveHkdfRoot(passphrase, salt, provider) {
