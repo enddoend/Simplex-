@@ -2,12 +2,13 @@
 
 module Main (main) where
 
-import Control.Concurrent.STM (atomically, newTBQueueIO, writeTBQueue)
+import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (SAEConn))
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
+    readTransmissionQueueUntilInactiveSTM,
     tryReadTransmissionQueueSTM,
   )
 
@@ -34,6 +35,24 @@ main = do
 
   remaining <- atomically $ tryReadTransmissionQueueSTM queue
   assert "queue is drained" (remaining == Nothing)
+
+  -- Shutdown does not discard data that was already queued.
+  shutdownQueue <- newTBQueueIO 2
+  inactive <- newTVarIO False
+  atomically $ writeTBQueue shutdownQueue firstTransmission
+  queuedDuringShutdown <- atomically $
+    readTransmissionQueueUntilInactiveSTM inactive shutdownQueue
+  assert "queued transmission wins over inactive flag" (queuedDuringShutdown == Just firstTransmission)
+  drainedAfterShutdown <- atomically $
+    readTransmissionQueueUntilInactiveSTM inactive shutdownQueue
+  assert "inactive empty queue terminates cleanly" (drainedAfterShutdown == Nothing)
+
+  -- An active queue waits for data; after closure, it returns Nothing.
+  activeQueue <- newTBQueueIO 1
+  active <- newTVarIO True
+  atomically $ writeTVar active False
+  closed <- atomically $ readTransmissionQueueUntilInactiveSTM active activeQueue
+  assert "active flag transition releases blocked reader" (closed == Nothing)
 
   putStrLn "Official SimpleX Agent typed event queue adapter: PASS"
 
