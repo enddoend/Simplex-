@@ -61,3 +61,10 @@ test('SQLCipher key and rekey APIs are explicitly exported from the WASM module'
   assert.ok(script.includes('WebAssembly.Module.exports(wasmModule)'));
   assert.ok(script.includes('keyApiExportsPresent'));
 });
+
+test('OpenSSL build omits unrelated command-line applications', () => {
+  const configure = script.match(/\.\/Configure ([^\\\n]+)/);
+  assert.ok(configure, 'OpenSSL Configure invocation must be present');
+  assert.ok(configure[1].split(/\s+/).includes('no-apps'));
+  assert.match(script, /emmake make -j2 build_libs/);
+});

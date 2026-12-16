@@ -59,7 +59,9 @@ mkdir -p "$OPENSSL_PREFIX"
 printf '%s\n' '[3/5] Compiling OpenSSL 3.3.2 for WebAssembly'
 (
   cd "$OPENSSL_SRC"
-  ./Configure linux-generic32 no-asm no-threads no-engine no-hw no-weak-ssl-ciphers no-dtls no-shared no-dso no-tests \
+  # SQLCipher links libcrypto only; omitting OpenSSL command-line apps avoids
+  # compiling unrelated app support while preserving the pinned crypto library.
+  ./Configure linux-generic32 no-asm no-threads no-engine no-hw no-apps no-weak-ssl-ciphers no-dtls no-shared no-dso no-tests \
     --prefix="$OPENSSL_PREFIX" --openssldir="$OPENSSL_PREFIX" \
     CC=emcc AR=emar RANLIB=emranlib CFLAGS="-O2 -fPIC"
   emmake make -j2 build_libs
