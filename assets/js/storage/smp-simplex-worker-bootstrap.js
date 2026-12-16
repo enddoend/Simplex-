@@ -13,6 +13,22 @@
   if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new TypeError(label+' must be an own data property.');
   return descriptor.value;
  }
+ // isSecureContext is a native WorkerGlobalScope accessor in browsers.
+ // Keep injected dependencies strict while allowing that platform getter.
+ function platformValue(object,key,label){
+  if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
+  let current=object;
+  while(current){
+   const descriptor=Object.getOwnPropertyDescriptor(current,key);
+   if(descriptor){
+    if(Object.prototype.hasOwnProperty.call(descriptor,'value'))return descriptor.value;
+    if(typeof descriptor.get!=='function')throw new TypeError(label+' is unavailable.');
+    return descriptor.get.call(object);
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is unavailable.');
+ }
  function callable(object,key,label){
   const fn=data(object,key,label);
   if(typeof fn!=='function')throw new TypeError(label+' must be callable.');
@@ -22,7 +38,7 @@
   const settings=options||{};
   const scope=data(settings,'scope','Dedicated worker scope');
   if(!scope||typeof scope!=='object'||'document' in scope)throw new Error('Vault bootstrap requires a dedicated worker.');
-  if(data(scope,'isSecureContext','Worker secure-context state')!==true)throw new Error('Vault bootstrap requires a secure context.');
+  if(platformValue(scope,'isSecureContext','Worker secure-context state')!==true)throw new Error('Vault bootstrap requires a secure context.');
   const vaultStore=data(settings,'vaultStore','Worker-local VaultStore');
   const runtimeModule=data(settings,'runtimeModule','SQLCipher worker runtime module');
   const runtimeOptions=data(settings,'runtimeOptions','Worker-local runtime dependencies');
