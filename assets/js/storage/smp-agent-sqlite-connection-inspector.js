@@ -72,7 +72,7 @@
 
     function queryRows(sql, label) {
       const value = selectAll.call(connection, sql);
-      if (value && typeof value.then === 'function') {
+      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
         throw new TypeError('SQLite connection queries must be synchronous: ' + label);
       }
       return rows(value, label);
@@ -82,7 +82,7 @@
       const sqliteVersion = queryValue(QUERIES.sqliteVersion, 'sqlite_version');
       const cipherVersion = queryValue(QUERIES.cipherVersion, 'cipher_version');
       const vfsName = getVfsName.call(connection);
-      if (vfsName && typeof vfsName.then === 'function') {
+      if (vfsName !== null && (typeof vfsName === 'object' || typeof vfsName === 'function')) {
         throw new TypeError('SQLite VFS lookup must be synchronous.');
       }
       if (typeof sqliteVersion !== 'string' || typeof cipherVersion !== 'string' || typeof vfsName !== 'string') {
