@@ -74,7 +74,7 @@
     opened=Boolean(dbPtr);
     if(openResult!==SQLITE_OK||!dbPtr)throw new Error('SQLCipher database open failed ('+openResult+').');
     // This must remain the first SQL operation after sqlite3_open.
-    const keySql='PRAGMA key = "x\\''+keyHex+'\\'"';
+    const keySql='PRAGMA key = "x\''+keyHex+'\'';
     const keyPtr=cString(keySql);
     try{
      const keyResult=sqlite.exec(dbPtr,keyPtr,0,0,0);
