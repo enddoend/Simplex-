@@ -92,11 +92,13 @@
   return Object.freeze({
    contract:'pfcc-simplex-worker-client-v1',
    unlock,
-   append:input=>requireClient().append(input),
-   appendMany:inputs=>requireClient().appendMany(inputs),
-   get:(conversationId,messageId)=>requireClient().get(conversationId,messageId),
-   listConversation:(conversationId,options)=>requireClient().listConversation(conversationId,options),
-   remove:(conversationId,messageId)=>requireClient().remove(conversationId,messageId),
+   // Keep the public RPC surface promise-based even while locked. This lets
+   // callers handle the locked state with one consistent async error path.
+   append:input=>Promise.resolve().then(()=>requireClient().append(input)),
+   appendMany:inputs=>Promise.resolve().then(()=>requireClient().appendMany(inputs)),
+   get:(conversationId,messageId)=>Promise.resolve().then(()=>requireClient().get(conversationId,messageId)),
+   listConversation:(conversationId,options)=>Promise.resolve().then(()=>requireClient().listConversation(conversationId,options)),
+   remove:(conversationId,messageId)=>Promise.resolve().then(()=>requireClient().remove(conversationId,messageId)),
    close,
    get state(){return closed?'closed':rpcClient?'unlocked':starting?'unlocking':'locked';}
   });
