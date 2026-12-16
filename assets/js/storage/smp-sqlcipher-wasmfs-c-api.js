@@ -116,10 +116,11 @@
   }
   function selectValueInternal(dbPtr,sql){
    if(typeof sql!=='string'||sql.length<1||sql.length>65536)throw new TypeError('SQL query is invalid or exceeds the size limit.');
-   const sqlPtr=cString(sql),stmtOut=sqlite.malloc(4);
-   if(!Number.isInteger(stmtOut)||stmtOut<=0){sqlite.free(sqlPtr);throw new Error('Unable to allocate SQLCipher statement pointer.');}
-   let stmt=0;
+   const sqlPtr=cString(sql);
+   let stmtOut=0,stmt=0;
    try{
+    stmtOut=sqlite.malloc(4);
+    if(!Number.isInteger(stmtOut)||stmtOut<=0)throw new Error('Unable to allocate SQLCipher statement pointer.');
     setValue(stmtOut,0,'i32');
     const prepareResult=sqlite.prepare(dbPtr,sqlPtr,-1,stmtOut,0);
     stmt=getValue(stmtOut,'i32');
@@ -133,8 +134,8 @@
     if(!Number.isInteger(byteLength)||byteLength<0||byteLength>65536)throw new Error('SQLCipher returned an invalid text length.');
     return utf8ToString(valuePtr,byteLength);
    }finally{
-    if(stmt){const rc=sqlite.finalize(stmt);if(rc!==SQLITE_OK){}}
-    sqlite.free(stmtOut);
+    if(stmt)sqlite.finalize(stmt);
+    if(stmtOut>0)sqlite.free(stmtOut);
     sqlite.free(sqlPtr);
    }
   }
