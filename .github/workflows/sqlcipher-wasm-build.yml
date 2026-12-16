@@ -27,10 +27,9 @@ jobs:
       - name: Check out plugin
         uses: actions/checkout@v4
 
-      - name: Install build dependencies
+      - name: Verify preinstalled build dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential git make perl python3 zip
+          for tool in git make perl python3 zip; do command -v "$tool"; done
 
       - name: Set up pinned Emscripten
         uses: mymindstorm/setup-emsdk@v14
