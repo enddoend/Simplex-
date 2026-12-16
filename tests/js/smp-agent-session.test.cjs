@@ -16,7 +16,15 @@ function fixture(options = {}) {
       agent = {
         metadata: { protocolFamily: 'simplex-agent', transport: 'wss', transportRole: 'agent-bridge', agentApiVersion: 7, smpAgentProtocolVersion: 8, sourceRevision: 'a'.repeat(40), buildId: 'reviewed-build-1' },
         async connect(endpoint) { calls.push(['connect', endpoint]); if (options.connectError) throw options.connectError; },
-        async createConnection(payload) { calls.push(['createConnection', payload]); return { accepted: true }; }
+        async createConnection(...args) { calls.push(['createConnection', ...args]); return { accepted: true }; },
+        async joinConnection(...args) { calls.push(['joinConnection', ...args]); return { accepted: true }; },
+        async allowConnection(...args) { calls.push(['allowConnection', ...args]); return { accepted: true }; },
+        async sendMessage(...args) { calls.push(['sendMessage', ...args]); return { accepted: true }; },
+        async ackMessage(...args) { calls.push(['ackMessage', ...args]); return { accepted: true }; },
+        async subscribeConnection(...args) { calls.push(['subscribeConnection', ...args]); return { accepted: true }; },
+        async synchronizeRatchet(...args) { calls.push(['synchronizeRatchet', ...args]); return { accepted: true }; },
+        async suspendConnection(...args) { calls.push(['suspendConnection', ...args]); return { accepted: true }; },
+        async deleteConnection(...args) { calls.push(['deleteConnection', ...args]); return { accepted: true }; }
       };
       return agent;
     },
@@ -33,6 +41,7 @@ function fixture(options = {}) {
   const contactAccess = {
     async authorize(localId) {
       calls.push(['authorize', localId]);
+      if (options.authorizeWait) await options.authorizeWait();
       if (options.denyMembership) return { allowed: false };
       return { allowed: true, localContactId: localId, wordpressContactId: 71 };
     }
@@ -69,10 +78,11 @@ test('requires a fresh contact membership decision before creating an Agent conn
   await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
   const result = await session.createConnection({
     localContactId: 'simplex-local-abc',
-    agentRequest: { invitation: 'opaque-agent-payload' }
+    agentArguments: Array.from({ length: 10 }, (_, index) => 'arg-' + index)
   });
   assert.equal(result.accepted, true);
   assert.deepEqual(calls.filter(call => ['authorize', 'createConnection'].includes(call[0])).map(call => call[0]), ['authorize', 'createConnection']);
+  assert.deepEqual(calls.find(call => call[0] === 'createConnection').slice(1), Array.from({ length: 10 }, (_, index) => 'arg-' + index));
 });
 
 test('membership denial prevents the trusted Agent from creating a connection', async () => {
@@ -80,7 +90,7 @@ test('membership denial prevents the trusted Agent from creating a connection', 
   await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
   await assert.rejects(session.createConnection({
     localContactId: 'local-1',
-    agentRequest: { invitation: 'opaque' }
+    agentArguments: Array.from({ length: 10 }, () => 'opaque')
   }), /denied/);
   assert.equal(calls.some(call => call[0] === 'createConnection'), false);
 });
@@ -88,7 +98,7 @@ test('membership denial prevents the trusted Agent from creating a connection', 
 test('does not equate WordPress IDs with local SimpleX contact IDs', async () => {
   const { session, calls } = fixture();
   await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
-  await session.createConnection({ localContactId: 'simplex-local-abc', agentRequest: { invitation: 'opaque' } });
+  await session.createConnection({ localContactId: 'simplex-local-abc', agentArguments: Array.from({ length: 10 }, () => 'opaque') });
   assert.deepEqual(calls.find(call => call[0] === 'authorize'), ['authorize', 'simplex-local-abc']);
 });
 
@@ -156,4 +166,58 @@ test('serializes shutdown that races provenance registration', async () => {
   assert.equal(disconnected, 1);
   assert.equal(session.getSnapshot().state, 'stopped');
   assert.equal(writes.at(-1), 'stopped');
+});
+
+test('routes all nine Agent v7 operations through a fresh contact authorization and exact upstream arity', async () => {
+  const { session, calls } = fixture();
+  await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
+  const arities = Session.AGENT_OPERATION_ARITY;
+  for (const [operation, arity] of Object.entries(arities)) {
+    const args = Array.from({ length: arity }, (_, index) => operation + '-arg-' + index);
+    const result = await session.invokeAgentOperation(operation, {
+      localContactId: 'local-contact-1',
+      agentArguments: args
+    });
+    assert.equal(result.accepted, true);
+    assert.deepEqual(calls.findLast(call => call[0] === operation).slice(1), args);
+  }
+  assert.equal(calls.filter(call => call[0] === 'authorize').length, 9);
+});
+
+test('rejects wrong AgentClient arity, sparse argument arrays, accessors and unknown operations before authorization', async () => {
+  const { session, calls } = fixture();
+  await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
+  await assert.rejects(session.invokeAgentOperation('sendMessage', {
+    localContactId: 'local-1', agentArguments: [1, 2, 3]
+  }), /exactly 4/);
+  const sparse = new Array(4);
+  await assert.rejects(session.invokeAgentOperation('sendMessage', {
+    localContactId: 'local-1', agentArguments: sparse
+  }), /dense data-only/);
+  const accessor = [1, 2, 3, 4];
+  Object.defineProperty(accessor, '0', { enumerable: true, get() { throw new Error('must not run'); } });
+  await assert.rejects(session.invokeAgentOperation('sendMessage', {
+    localContactId: 'local-1', agentArguments: accessor
+  }), /dense data-only/);
+  await assert.rejects(session.invokeAgentOperation('inventOperation', {
+    localContactId: 'local-1', agentArguments: []
+  }), /Unsupported/);
+  assert.equal(calls.some(call => call[0] === 'authorize'), false);
+});
+
+test('blocks an Agent operation if the session stops while membership authorization is pending', async () => {
+  let releaseAuthorization;
+  const authorizationWait = () => new Promise(resolve => { releaseAuthorization = resolve; });
+  const { session, calls } = fixture({ authorizeWait: authorizationWait });
+  await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: {} });
+  const operation = session.invokeAgentOperation('sendMessage', {
+    localContactId: 'local-1',
+    agentArguments: [1, 2, 3, 4]
+  });
+  await Promise.resolve();
+  const stopping = session.stop('authorization-race');
+  releaseAuthorization();
+  await assert.rejects(operation, /not connected/);
+  assert.equal(await stopping, true);
+  assert.equal(calls.some(call => call[0] === 'sendMessage'), false);
 });
