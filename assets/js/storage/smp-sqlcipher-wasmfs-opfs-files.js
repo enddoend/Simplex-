@@ -37,9 +37,12 @@
   if('document' in scope)throw new Error('SQLCipher OPFS file access requires a dedicated worker.');
   const storage=ownData(o,'storage','Storage API');
   const getDirectory=methodFromPrototype(storage,'getDirectory','OPFS getDirectory API');
-  function filename(databaseId){
-   if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
-   return PREFIX+databaseId+'.db';
+  function filename(databaseIdOrFilename){
+   if(typeof databaseIdOrFilename!=='string')throw new TypeError('Database ID or fixture filename is required.');
+   if(/^[a-f0-9]{32}$/.test(databaseIdOrFilename))return PREFIX+databaseIdOrFilename+'.db';
+   const match=/^\\/pfcc-simplex-fixtures\\/fixture-([a-f0-9]{32})\\.db$/.exec(databaseIdOrFilename);
+   if(match)return PREFIX+match[1]+'.db';
+   throw new TypeError('Database ID or fixture filename is outside the OPFS allowlist.');
   }
   async function rootDirectory(){
    const rootHandle=await getDirectory.call(storage);
