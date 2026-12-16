@@ -9,6 +9,10 @@ rm -rf "$WORK_DIR"
 git clone --quiet --filter=blob:none --no-checkout "$UPSTREAM_REPOSITORY" "$WORK_DIR"
 git -C "$WORK_DIR" fetch --quiet --depth=1 origin "$UPSTREAM_COMMIT"
 git -C "$WORK_DIR" checkout --quiet --detach FETCH_HEAD
+# The pinned Cabal manifest compiles sources from blst and libbbs submodules.
+# Initialize the exact gitlink revisions recorded by the pinned SimpleXMQ commit.
+git -C "$WORK_DIR" submodule sync --recursive
+git -C "$WORK_DIR" submodule update --init --recursive
 
 actual_commit="$(git -C "$WORK_DIR" rev-parse HEAD)"
 if [[ "$actual_commit" != "$UPSTREAM_COMMIT" ]]; then
