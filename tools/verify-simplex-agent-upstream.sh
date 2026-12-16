@@ -159,6 +159,70 @@ for name in sorted(expected_names):
 print("Complete typed Agent API signature manifest: PASS")
 PY
 
+
+# Pin the complete upstream AEvent GADT constructor set and its entity scopes.
+# The Agent event envelope is a typed Haskell tuple, not a JSON wire format.
+event_manifest="assets/js/protocol/simplex-agent-v7-events.json"
+if [[ ! -s "$event_manifest" ]]; then
+  echo "Missing SimpleX Agent event type manifest: $event_manifest" >&2
+  exit 1
+fi
+python3 - "$agent_protocol_module" "$event_manifest" "$UPSTREAM_COMMIT" <<'PY'
+import json
+import pathlib
+import sys
+
+protocol_path, manifest_path, expected_commit = sys.argv[1:]
+lines = pathlib.Path(protocol_path).read_text(encoding="utf-8").splitlines()
+manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+
+if manifest.get("agentApiVersion") != 7 or manifest.get("smpAgentProtocolVersion") != 8:
+    raise SystemExit("Event manifest has an unexpected protocol version.")
+if manifest.get("upstreamCommit") != expected_commit:
+    raise SystemExit("Event manifest is not pinned to the verified upstream commit.")
+if manifest.get("eventType") != "AEvent" or manifest.get("envelopeType") != "ATransmission":
+    raise SystemExit("Unexpected Agent event type/envelope in manifest.")
+
+expected_envelope = "type ATransmission = (ACorrId, AEntityId, AEvt)"
+if expected_envelope not in lines or manifest.get("envelopeSignature") != "(ACorrId, AEntityId, AEvt)":
+    raise SystemExit("Pinned Agent event transmission envelope changed.")
+
+try:
+    start = next(i for i, line in enumerate(lines) if line.startswith("data AEvent (e :: AEntity) where"))
+    end = next(i for i in range(start + 1, len(lines)) if lines[i].startswith("deriving instance Eq (AEvent e)"))
+except StopIteration:
+    raise SystemExit("Cannot locate the pinned AEvent GADT definition.")
+
+source_constructors = {}
+for line in lines[start + 1:end]:
+    clean = line.split(" --", 1)[0].strip()
+    if " :: " in clean:
+        name, signature = clean.split(" :: ", 1)
+        source_constructors[name] = signature
+
+events = manifest.get("events")
+if not isinstance(events, dict) or set(events) != set(source_constructors):
+    missing = sorted(set(source_constructors) - set(events or {}))
+    extra = sorted(set(events or {}) - set(source_constructors))
+    raise SystemExit(f"AEvent constructor set mismatch; missing={missing}, extra={extra}")
+
+entity_suffixes = {
+    "connection": "AEvent AEConn",
+    "none": "AEvent AENone",
+    "receive-file": "AEvent AERcvFile",
+    "send-file": "AEvent AESndFile",
+}
+for name, entry in sorted(events.items()):
+    if not isinstance(entry, dict) or entry.get("signature") != source_constructors[name]:
+        raise SystemExit(f"AEvent signature mismatch for constructor {name}")
+    entity = entry.get("entity")
+    if entity not in entity_suffixes or not entry["signature"].endswith(entity_suffixes[entity]):
+        raise SystemExit(f"AEvent entity scope mismatch for constructor {name}")
+    print(f"Agent event type: {name} ({entity})")
+
+print(f"Complete AEvent GADT contract: PASS ({len(events)} constructors)")
+PY
+
 echo "SimpleX Agent upstream source contract: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
 echo "Commit: $actual_commit"
