@@ -15,7 +15,7 @@ The JavaScript inspector therefore calls `navigator.storage.getDirectory()` and 
 - `readPersistedFiles(databaseId)` reads the main database and any present `-wal`, `-journal`, and `-shm` files.
 - `cleanup(databaseId)` removes only those four allowlisted filenames.
 
-Database IDs must be 32 lowercase hexadecimal characters. Each file is capped at 64 MiB and the aggregate read at 128 MiB. The main database must exist and be non-empty. Missing optional sidecars are ignored; other OPFS errors fail closed.
+Database IDs must be 32 lowercase hexadecimal characters. Each file is capped at 64 MiB and the aggregate read at 96 MiB. The main database must exist and be non-empty. Missing optional sidecars are ignored; other OPFS errors fail closed.
 
 ## Important integration boundary
 
