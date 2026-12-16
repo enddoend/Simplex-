@@ -55,7 +55,7 @@ function makeEnvironment(options = {}) {
       };
       this.selectValue = (sql) => {
         if (!this.keyApplied) throw new Error('key not applied');
-        if (sql === 'PRAGMA cipher_version') return options.cipherVersion === undefined ? '4.9.0' : options.cipherVersion;
+        if (sql === 'PRAGMA cipher_version') return options.cipherVersion === undefined ? '4.22.0' : options.cipherVersion;
         if (sql.includes('sqlite_master')) {
           if (options.wrongKeyRead) throw new Error('not a database');
           return 1;
