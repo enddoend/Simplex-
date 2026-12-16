@@ -45,6 +45,7 @@ test('rejects non-worker contexts and malformed database IDs',()=>{
  const f=fixture();
  assert.throws(()=>api.create({scope:{document:{}},module:f.module,mount:{mount(){}}}),/dedicated worker/);
  assert.throws(()=>f.adapter.openDatabase('../escape',key),/Database ID/);
+ assert.equal(f.mountCalls,0);
 });
 
 test('requires exactly 32 raw key bytes',()=>{
