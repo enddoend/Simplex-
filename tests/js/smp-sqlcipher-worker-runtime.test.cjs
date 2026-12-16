@@ -58,8 +58,7 @@ test('coalesces concurrent encrypted-storage fixture requests',async()=>{
  const h=setup({verifierRun:async()=>{invocations++;return pending;}});
  const first=h.runtime.verifyEncryptedStorage();
  const second=h.runtime.verifyEncryptedStorage();
- await Promise.resolve();
- await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
  assert.equal(invocations,1);
  resolveFixture({passed:true});
  const results=await Promise.all([first,second]);
