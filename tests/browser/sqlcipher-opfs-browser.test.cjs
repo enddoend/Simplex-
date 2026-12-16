@@ -9,6 +9,7 @@ const { chromium } = require('playwright');
 const ROOT = path.resolve(__dirname, '../..');
 const ENGINE = path.resolve(process.env.SQLCIPHER_ENGINE_DIR || 'build-artifacts/sqlcipher-wasm');
 const MIME = {
+  '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
   '.cjs': 'text/javascript; charset=utf-8',
   '.mjs': 'text/javascript; charset=utf-8',
