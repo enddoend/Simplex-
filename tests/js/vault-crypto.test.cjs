@@ -117,3 +117,43 @@ test('round-trips binary protocol keys, ArrayBuffers and 64-bit BigInt values', 
   assert.deepEqual(restored.nested.previousHash, value.nested.previousHash);
 });
 
+
+test('best-effort clears transient plaintext buffers after seal and open operations', async () => {
+  const sealedInputs = [];
+  const decryptedOutputs = [];
+  const subtle = {
+    importKey: (...args) => webcrypto.subtle.importKey(...args),
+    deriveKey: (...args) => webcrypto.subtle.deriveKey(...args),
+    deriveBits: (...args) => webcrypto.subtle.deriveBits(...args),
+    async encrypt(...args) {
+      sealedInputs.push(args[2]);
+      return webcrypto.subtle.encrypt(...args);
+    },
+    async decrypt(...args) {
+      const plaintext = await webcrypto.subtle.decrypt(...args);
+      decryptedOutputs.push(new Uint8Array(plaintext));
+      return plaintext;
+    }
+  };
+  const provider = {
+    subtle,
+    getRandomValues: (target) => webcrypto.getRandomValues(target)
+  };
+
+  const envelope = await vault.sealRecord('vault/check', { secret: 'temporary plaintext' }, passphrase, provider);
+  assert.equal(sealedInputs.length, 1);
+  assert.equal(sealedInputs[0].every((byte) => byte === 0), true);
+
+  const opened = await vault.openRecord('vault/check', envelope, passphrase, provider);
+  assert.deepEqual(opened, { secret: 'temporary plaintext' });
+  assert.equal(decryptedOutputs.length, 1);
+  assert.equal(decryptedOutputs[0].every((byte) => byte === 0), true);
+
+  const session = await vault.createSession('vault/check', envelope, passphrase, provider);
+  assert.equal(decryptedOutputs[1].every((byte) => byte === 0), true);
+  const record = await session.seal('simplex/pending/one', { payload: 'session plaintext' });
+  assert.equal(sealedInputs[1].every((byte) => byte === 0), true);
+  assert.deepEqual(await session.open('simplex/pending/one', record), { payload: 'session plaintext' });
+  assert.equal(decryptedOutputs[2].every((byte) => byte === 0), true);
+  session.close();
+});

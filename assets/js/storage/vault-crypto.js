@@ -131,23 +131,26 @@
     const serialized = serializeValue(value);
     if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
     const plaintext = encoder.encode(serialized);
-    if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
-
-    const salt = provider.getRandomValues(new Uint8Array(SALT_BYTES));
-    const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
-    const key = await deriveKey(passphrase, salt, provider);
-    const ciphertext = await provider.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
-      key,
-      plaintext
-    );
-
-    return {
-      version: VERSION,
-      kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(salt) },
-      cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
-      ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
-    };
+    try {
+      if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
+      const salt = provider.getRandomValues(new Uint8Array(SALT_BYTES));
+      const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
+      const key = await deriveKey(passphrase, salt, provider);
+      const ciphertext = await provider.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+        key,
+        plaintext
+      );
+      return {
+        version: VERSION,
+        kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(salt) },
+        cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
+        ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
+      };
+    } finally {
+      // Best-effort clearing; JavaScript strings and Web Crypto internal copies cannot be zeroized.
+      plaintext.fill(0);
+    }
   }
 
   async function openRecord(recordId, envelope, passphrase, provider) {
@@ -187,6 +190,8 @@
       return deserializeValue(decoder.decode(plaintext));
     } catch (error) {
       throw new Error('Vault record is not valid UTF-8 JSON.');
+    } finally {
+      new Uint8Array(plaintext).fill(0);
     }
   }
 
@@ -234,6 +239,8 @@
       return deserializeValue(decoder.decode(plaintext));
     } catch (error) {
       throw new Error('Vault record is not valid UTF-8 JSON.');
+    } finally {
+      new Uint8Array(plaintext).fill(0);
     }
   }
 
@@ -242,19 +249,23 @@
     const serialized = serializeValue(value);
     if (typeof serialized !== 'string') throw new TypeError('Vault value must be JSON-serializable.');
     const plaintext = encoder.encode(serialized);
-    if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
-    const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
-    const ciphertext = await provider.subtle.encrypt(
-      { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
-      key,
-      plaintext
-    );
-    return {
-      version: VERSION,
-      kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(sessionSalt) },
-      cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
-      ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
-    };
+    try {
+      if (plaintext.byteLength > MAX_RECORD_BYTES) throw new RangeError('Vault record is too large.');
+      const iv = provider.getRandomValues(new Uint8Array(IV_BYTES));
+      const ciphertext = await provider.subtle.encrypt(
+        { name: 'AES-GCM', iv, additionalData: associatedData(recordId), tagLength: 128 },
+        key,
+        plaintext
+      );
+      return {
+        version: VERSION,
+        kdf: { name: 'PBKDF2', hash: 'SHA-256', iterations: ITERATIONS, salt: bytesToBase64Url(sessionSalt) },
+        cipher: { name: 'AES-GCM', iv: bytesToBase64Url(iv), tagLength: 128 },
+        ciphertext: bytesToBase64Url(new Uint8Array(ciphertext))
+      };
+    } finally {
+      plaintext.fill(0);
+    }
   }
 
   function createKeySession(key, salt, provider, checkRecord, hkdfRoot) {
