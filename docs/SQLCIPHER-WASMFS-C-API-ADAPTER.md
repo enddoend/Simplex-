@@ -68,3 +68,9 @@ const result = await PFCCSimplexSqlCipherFixtureVerifier.run({
 ```
 
 This composition now matches the verifier's callback and filename contract. It is still only an integration path: the verifier's cryptographic assertions have not yet been run against a real WasmFS-enabled SQLCipher module in a browser.
+
+## Pinned Emscripten build-mode requirement
+
+The exact Emscripten 4.0.12 OPFS implementation has two execution modes: pthread builds use synchronous access handles through a proxy worker; non-pthread builds use asynchronous File API operations and mark OPFS imports async. Because this adapter exposes synchronous SQLite C calls, the final module must explicitly select and validate a compatible pthread or JSPI/Asyncify configuration. The pinned upstream 7mind build currently enables neither WasmFS nor JSPI/Asyncify, and its OpenSSL script uses `no-threads`; it cannot be treated as a drop-in OPFS artifact.
+
+See [SQLCipher WasmFS build-port findings](SQLCIPHER-WASMFS-BUILD-PORT.md) for the source-level comparison, candidate runtime modes, and release gates. No build mode has been approved and no real WasmFS browser integration has been run.
