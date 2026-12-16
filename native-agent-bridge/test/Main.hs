@@ -7,6 +7,7 @@ import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
+import Data.List (nub)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (..))
 import SimplexAgentBridge.EventTag (AgentEventTag (..), agentEventTag, agentEventTagCode, agentEventTagSchemaVersion)
 import SimplexAgentBridge.EventQueue
@@ -61,6 +62,8 @@ main = do
 
   assert "all 48 upstream constructors have dispatch tags" (fromEnum (maxBound :: AgentEventTag) + 1 == 48)
   assert "tag schema version is explicit" (agentEventTagSchemaVersion == 1)
+  let eventCodes = map agentEventTagCode [minBound .. maxBound]
+  assert "event tag codes are non-empty and unique" (all (not . null) eventCodes && length (nub eventCodes) == 48)
   assert "stable connection tag code" (agentEventTagCode EventOK == "OK")
   assert "stable file tag code" (agentEventTagCode EventRFPROG == "RFPROG")
   assert "connection event tag" (agentEventTag (AEvt SAEConn OK) == EventOK)
