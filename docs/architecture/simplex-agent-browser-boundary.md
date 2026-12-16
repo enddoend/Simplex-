@@ -3,7 +3,8 @@
 ## Pinned upstream references reviewed
 
 - `simplex-chat/simplexmq`, branch `stable`, reviewed commit `30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2`.
-- `protocol/agent-protocol.md`: Agent protocol version 7 (document header dated 2025-01-24).
+- `protocol/agent-protocol.md`: Agent client API specification version 7 (document header dated 2025-01-24).
+- `src/Simplex/Messaging/Agent/Protocol.hs`: the pinned implementation declares SMP Agent wire protocol version 8 as its current version.
 - `simplex-chat/simplex-chat`, branch `master`, reviewed commit `f596a3cacd06cc4a4dd2e66973d0d368e9fcad65`.
 - `docs/protocol/simplex-chat.md`: application-level SimpleX Chat message protocol, above SMP and the Agent protocol.
 - `simplexmq/xftp-web`: official browser-compatible XFTP file-transfer client. Its README and package metadata describe XFTP file transfer, not the SMP messaging Agent.
@@ -24,7 +25,7 @@ The v7 specification describes client operations including:
 
 It describes events including `INV`, `CONF`, `REQ`, `CON`, `MSG`, `SENT`, `RCVD`, `DOWN`, `UP`, `ERR`, and `OK`. Appendix A states that its API and event lists are informative and non-exhaustive; the reference implementation is authoritative for exact behavior.
 
-A browser WebSocket connection to an SMP router is **not** by itself a SimpleX Agent implementation. Nor is an adapter method-name match sufficient evidence that the v7 Agent API, duplex handshake, queue authentication, double ratchet, PQDR, message integrity, and persistence are implemented.
+A browser WebSocket connection to an SMP router is **not** by itself a SimpleX Agent implementation. Nor is an adapter method-name match sufficient evidence that the v7 client API or v8 SMP Agent wire protocol, duplex handshake, queue authentication, double ratchet, PQDR, message integrity, and persistence are implemented.
 
 ## Browser deployment requirement
 
@@ -39,7 +40,8 @@ A remote bridge must not be described as a direct browser-to-SMP connection. The
 
 The plugin adapter metadata now distinguishes:
 
-- `agentProtocolVersion: 7`: the documented SMP Agent protocol version expected by this integration boundary.
+- `agentApiVersion: 7`: the version of the client-to-Agent API specification in `protocol/agent-protocol.md`.
+- `smpAgentProtocolVersion: 8`: the current SMP Agent wire-protocol version declared by the pinned `Agent.Protocol` implementation.
 - `transport: wss` and `transportRole: agent-bridge`: WSS is explicitly identified as the browser-to-Agent-bridge transport, not the SMP router transport.
 - `sourceRevision` and `buildId`: provenance identity for the reviewed Agent implementation/build.
 
@@ -50,7 +52,7 @@ These metadata checks and provenance-evidence snapshots are admission controls o
 - Select and implement the trusted browser Agent runtime (WASM or hardened bridge).
 - Pin exact upstream source revision, build toolchain, dependencies, and reproducible build output.
 - Verify signed provenance against an independently pinned upstream trust root.
-- Map every v7 operation and event to the exact reference-implementation argument/result types; the current JavaScript adapter only exposes operation names and does not yet implement that mapping.
+- Map every v7 client API operation and event to the exact reference-implementation argument/result types; the current JavaScript adapter only exposes operation names and does not yet implement that mapping.
 - Run interoperability tests against unmodified SimpleX clients and official SMP routers.
 - Verify ratchet persistence, crash recovery, queue rotation, ACK behavior, and membership revocation under real transport conditions.
 - Keep production messaging disabled until those gates pass.
@@ -82,3 +84,20 @@ This is still an interface boundary only. It does not yet encode the precise
 Haskell function signatures, event stream, error algebra, or command payload
 schemas. Those must be taken from the pinned reference implementation and
 verified by integration tests before the adapter can be considered functional.
+
+
+## Version distinction verified against the pinned source
+
+The phrase "Agent protocol version" is overloaded in the upstream project and
+must not be represented by one ambiguous integer:
+
+- The public client-to-Agent API specification file is headed **Version 7**.
+- The pinned Haskell implementation's `Simplex.Messaging.Agent.Protocol`
+  declares `ratchetOnConfSMPAgentVersion = VersionSMPA 7`,
+  `rpcAddressSMPAgentVersion = VersionSMPA 8`, and
+  `currentSMPAgentVersion = VersionSMPA 8`.
+
+The browser adapter therefore records both `agentApiVersion: 7` and
+`smpAgentProtocolVersion: 8`. CI checks both against the pinned source.
+This is a metadata/provenance distinction only; it does not implement either
+protocol or prove runtime interoperability.
