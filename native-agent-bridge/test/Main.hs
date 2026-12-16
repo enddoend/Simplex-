@@ -8,7 +8,7 @@ import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (..))
-import SimplexAgentBridge.EventTag (AgentEventTag (..), agentEventTag)
+import SimplexAgentBridge.EventTag (AgentEventTag (..), agentEventTag, agentEventTagCode, agentEventTagSchemaVersion)
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
     readTransmissionQueueUntilInactiveSTM,
@@ -60,6 +60,9 @@ main = do
   assert "active flag transition releases blocked reader" (closed == Nothing)
 
   assert "all 48 upstream constructors have dispatch tags" (fromEnum (maxBound :: AgentEventTag) + 1 == 48)
+  assert "tag schema version is explicit" (agentEventTagSchemaVersion == 1)
+  assert "stable connection tag code" (agentEventTagCode EventOK == "OK")
+  assert "stable file tag code" (agentEventTagCode EventRFPROG == "RFPROG")
   assert "connection event tag" (agentEventTag (AEvt SAEConn OK) == EventOK)
   assert "agent lifecycle event tag" (agentEventTag (AEvt SAENone SUSPENDED) == EventSUSPENDED)
   assert "receive-file event tag" (agentEventTag (AEvt SAERcvFile (RFPROG 1 2)) == EventRFPROG)
