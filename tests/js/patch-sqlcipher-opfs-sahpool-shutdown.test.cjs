@@ -30,3 +30,8 @@ test('is idempotent when the patch has already been applied', () => {
 test('fails closed when the pinned upstream source layout changes', () => {
   assert.throws(() => patch('unrecognized source '.repeat(100)), /anchor mismatch/);
 });
+
+test('shutdown verifies that upstream pauseVfs actually left the pool paused', () => {
+  const result = patch(source);
+  assert.match(result, /this\\.#p\\.pauseVfs\\(\\); if\\(!this\\.#p\\.isPaused\\(\\)\\)/);
+});
