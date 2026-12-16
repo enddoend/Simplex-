@@ -13,6 +13,7 @@ library
       base >=4.16 && <5
     , simplexmq ==7.1.1.1
     , stm >=2.5
+    , text >=2.0
   default-language: GHC2021
   ghc-options: -Wall -Werror=incomplete-patterns
 
