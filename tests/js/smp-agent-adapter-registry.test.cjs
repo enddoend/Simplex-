@@ -11,7 +11,8 @@ function adapter(overrides = {}) {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
     transportRole: 'agent-bridge',
-    agentProtocolVersion: 7,
+    agentApiVersion: 7,
+    smpAgentProtocolVersion: 8,
     sourceRevision: revision,
     buildId: 'reviewed-agent-build-1',
     async connect() { calls.push('connect'); },
@@ -189,7 +190,7 @@ test('rejects cyclic and oversized provenance evidence before verification', asy
 });
 
 test('rejects protocol version or bridge-role substitution during provenance verification', async () => {
-  for (const [field, replacement] of [['agentProtocolVersion', 6], ['transportRole', 'direct-smp-relay']]) {
+  for (const [field, replacement] of [['agentApiVersion', 6], ['smpAgentProtocolVersion', 7], ['transportRole', 'direct-smp-relay']]) {
     let release;
     const wait = new Promise(resolve => { release = resolve; });
     const implementation = adapter();

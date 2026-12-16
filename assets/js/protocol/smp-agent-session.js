@@ -52,7 +52,8 @@
           protocolFamily: agentMetadata.protocolFamily,
           transport: agentMetadata.transport,
           transportRole: agentMetadata.transportRole,
-          agentProtocolVersion: agentMetadata.agentProtocolVersion,
+          agentApiVersion: agentMetadata.agentApiVersion,
+          smpAgentProtocolVersion: agentMetadata.smpAgentProtocolVersion,
           sourceRevision: agentMetadata.sourceRevision,
           buildId: agentMetadata.buildId
         }) : null
@@ -111,7 +112,8 @@
             protocolFamily: agentMetadata.protocolFamily,
             transport: agentMetadata.transport,
             transportRole: agentMetadata.transportRole,
-            agentProtocolVersion: agentMetadata.agentProtocolVersion,
+            agentApiVersion: agentMetadata.agentApiVersion,
+          smpAgentProtocolVersion: agentMetadata.smpAgentProtocolVersion,
             sourceRevision: agentMetadata.sourceRevision,
             buildId: agentMetadata.buildId
           });

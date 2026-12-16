@@ -101,7 +101,8 @@
       protocolFamily: readOwnData(adapter, 'protocolFamily'),
       transport: readOwnData(adapter, 'transport'),
       transportRole: readOwnData(adapter, 'transportRole'),
-      agentProtocolVersion: readOwnData(adapter, 'agentProtocolVersion'),
+      agentApiVersion: readOwnData(adapter, 'agentApiVersion'),
+      smpAgentProtocolVersion: readOwnData(adapter, 'smpAgentProtocolVersion'),
       sourceRevision: readOwnData(adapter, 'sourceRevision'),
       buildId: readOwnData(adapter, 'buildId'),
       methods: Object.create(null)
@@ -141,12 +142,13 @@
         protocolFamily: initialIdentity.protocolFamily,
         transport: initialIdentity.transport,
         transportRole: initialIdentity.transportRole,
-        agentProtocolVersion: initialIdentity.agentProtocolVersion,
+        agentApiVersion: initialIdentity.agentApiVersion,
+        smpAgentProtocolVersion: initialIdentity.smpAgentProtocolVersion,
         sourceRevision: initialIdentity.sourceRevision,
         buildId: initialIdentity.buildId
       });
       if (candidate.protocolFamily !== 'simplex-agent' || candidate.transport !== 'wss' ||
-          candidate.transportRole !== 'agent-bridge' || candidate.agentProtocolVersion !== 7 ||
+          candidate.transportRole !== 'agent-bridge' || candidate.agentApiVersion !== 7 || candidate.smpAgentProtocolVersion !== 8 ||
           typeof candidate.sourceRevision !== 'string' ||
           !/^[a-f0-9]{40,64}$/i.test(candidate.sourceRevision) ||
           typeof candidate.buildId !== 'string' || !candidate.buildId.trim()) {
