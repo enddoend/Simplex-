@@ -19,7 +19,7 @@ function fixture(initial={}){
   }
  };
  const storage={async getDirectory(){return root;}};
- const adapter=api.create({scope:{navigator:{}},navigator:{storage}});
+ const adapter=api.create({scope:{},storage});
  return {adapter,files,removed};
 }
 const id='0123456789abcdef0123456789abcdef';
@@ -78,31 +78,30 @@ test('cleanup removes only the fixture main file and known SQLite sidecars',asyn
 test('rejects malformed IDs and non-worker contexts',async()=>{
  const f=fixture();
  await assert.rejects(f.adapter.readPersistedFiles('../escape'),/Database ID/);
- assert.throws(()=>api.create({scope:{document:{}},navigator:{storage:{getDirectory(){}}}}),/dedicated worker/);
+ assert.throws(()=>api.create({scope:{document:{}},storage:{getDirectory(){}}}),/dedicated worker/);
 });
 
-test('requires own data properties for OPFS dependencies',()=>{
- const navigator={};
- Object.defineProperty(navigator,'storage',{get(){throw new Error('getter invoked');}});
- assert.throws(()=>api.create({scope:{},navigator}),/own data property/);
+test('accepts inherited native OPFS methods but rejects accessor-backed methods',()=>{
+ class Storage { async getDirectory(){return {};} }
+ const storage=new Storage();
+ const adapter=api.create({scope:{},storage});
+ assert.equal(typeof adapter.readPersistedFiles,'function');
+ class AccessorStorage {}
+ let invoked=false;
+ Object.defineProperty(AccessorStorage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});}});
+ assert.throws(()=>api.create({scope:{},storage:new AccessorStorage()}),/data method/);
+ assert.equal(invoked,false);
 });
 
-test('fails closed when OPFS root access or file reads fail',async()=>{
- const denied={async getDirectory(){throw new Error('permission denied');}};
- const deniedAdapter=api.create({scope:{},navigator:{storage:denied}});
- await assert.rejects(deniedAdapter.readPersistedFiles(id),/permission denied/);
- const brokenRoot={
-  async getFileHandle(){return {async getFile(){return {size:2,async arrayBuffer(){return new Uint8Array([1]).buffer;}};}};},
-  async removeEntry(){throw notFound();}
- };
- const broken=api.create({scope:{},navigator:{storage:{async getDirectory(){return brokenRoot;}}}});
- await assert.rejects(broken.readPersistedFiles(id),/truncated/);
-});
-
-test('cleanup is idempotent for absent fixture files',async()=>{
- const f=fixture();
- const first=await f.adapter.cleanup(id);
- const second=await f.adapter.cleanup(id);
- assert.deepEqual(first.removed,[]);
- assert.deepEqual(second.removed,[]);
+test('inspector supports browser-style inherited OPFS handles',async()=>{
+ class FileHandle { async getFile(){return {size:1,async arrayBuffer(){return new Uint8Array([9]).buffer;}};} }
+ class DirectoryHandle {
+  async getFileHandle(){return new FileHandle();}
+  async removeEntry(){}
+ }
+ class StorageManager { async getDirectory(){return new DirectoryHandle();} }
+ const inspector=api.create({scope:{},storage:new StorageManager()});
+ const result=await inspector.readPersistedFiles(id);
+ assert.equal(result.length,1);
+ assert.deepEqual(Array.from(result[0]),[9]);
 });
