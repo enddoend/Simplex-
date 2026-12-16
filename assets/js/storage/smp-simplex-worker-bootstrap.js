@@ -40,7 +40,7 @@
    port.postMessage(Object.assign({contract:CONTRACT,type},extra||{}));
   }
   async function shutdown(){
-   if(state==='closed')return false;
+   if(state==='closed')return true;
    state='closing';
    if(server){try{server.close();}catch(_){}server=null;}
    if(runtime){try{await runtime.close();}catch(error){state='failed';throw error;}runtime=null;}
@@ -53,7 +53,16 @@
   async function onMessage(event){
    const message=event&&event.data;
    if(!message||message.contract!==CONTRACT)return;
-   if(message.type==='lock'){try{await shutdown();}catch(_){}return;}
+   if(message.type==='lock'){
+    const replyPort=event.ports&&event.ports[0];
+    try{
+     if(unlockPromise){try{await unlockPromise;}catch(_){}}
+     await shutdown();
+     send(replyPort,'locked');
+    }catch(_){send(replyPort,'lock-error');}
+    finally{if(replyPort&&typeof replyPort.close==='function'){try{replyPort.close();}catch(_){}}}
+    return;
+   }
    if(message.type!=='unlock')return;
    if(state!=='locked'||unlockPromise){send(event.ports&&event.ports[0],'error',{message:'Worker is not in the locked state.'});return;}
    const port=event.ports&&event.ports[0];
@@ -62,8 +71,6 @@
    }
    controlPort=port;
    let passphrase=message.passphrase;
-   // Drop the message object's reference immediately; the immutable string itself
-   // remains subject to JavaScript engine garbage collection.
    try{message.passphrase=null;}catch(_){}
    if(typeof passphrase!=='string'||passphrase.length<12||passphrase.length>4096){
     passphrase=null;send(port,'error',{message:'Vault passphrase is invalid.'});try{port.close();}catch(_){}controlPort=null;return;
