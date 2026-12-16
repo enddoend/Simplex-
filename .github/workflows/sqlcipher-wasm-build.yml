@@ -6,6 +6,7 @@ on:
       - 'tools/build-sqlcipher-wasm.sh'
       - 'tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs'
       - 'tests/js/patch-sqlcipher-opfs-sahpool-shutdown.test.cjs'
+      - 'tests/js/sqlcipher-build-flags.test.cjs'
       - '.github/workflows/sqlcipher-wasm-build.yml'
       - '.github/workflows/package-plugin.yml'
   workflow_dispatch:
