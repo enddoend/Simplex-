@@ -47,3 +47,24 @@ Both methods mount WasmFS before opening the database and return a synchronous h
 - It does not prove wrong-key rejection, persistence after worker restart, or native SQLCipher interoperability.
 - The current upstream WASM build uses the ordinary Emscripten filesystem by default. It must be rebuilt with WasmFS and the mount bridge using the exact pinned SDK, then tested in a real dedicated browser worker.
 - No `productionReady` flag is set by this adapter. Production admission remains blocked pending reproducible build provenance and real-browser encryption tests.
+## Encrypted fixture verifier integration
+
+The adapter accepts the existing encrypted-fixture verifier callback shape. It maps the verifier filename `/pfcc-simplex-fixtures/fixture-<id>.db` to the POSIX path `/pfcc-simplex/fixture-<id>.db`; the OPFS file inspector accepts that same verifier filename and resolves the basename at the OPFS root.
+
+Example composition (all modules must be loaded from the plugin's pinned assets):
+
+```js
+const mount = PFCCSimplexSqlCipherWasmfsOpfsMount.create({ scope, storage: scope.navigator.storage, module });
+const sql = PFCCSimplexSqlCipherWasmfsCApi.create({ scope, module, mount });
+const files = PFCCSimplexSqlCipherWasmfsOpfsFiles.create({ scope, storage: scope.navigator.storage });
+const result = await PFCCSimplexSqlCipherFixtureVerifier.run({
+  scope,
+  crypto: scope.crypto,
+  createDatabase: sql.createDatabase,
+  openDatabase: sql.openDatabase,
+  readPersistedFiles: files.readPersistedFiles,
+  cleanup: files.cleanup
+});
+```
+
+This composition now matches the verifier's callback and filename contract. It is still only an integration path: the verifier's cryptographic assertions have not yet been run against a real WasmFS-enabled SQLCipher module in a browser.
