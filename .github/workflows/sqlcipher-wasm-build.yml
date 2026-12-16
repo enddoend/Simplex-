@@ -117,7 +117,7 @@ jobs:
           set -euo pipefail
           node --test tests/browser/sqlcipher-opfs-browser.test.cjs
           mkdir -p build-artifacts/sqlcipher-runtime-verification
-          node -e "require('node:fs').writeFileSync('build-artifacts/sqlcipher-runtime-verification/report.json', JSON.stringify({passed:true, browser:'Chromium', worker:true, opfs:true, checks:{databaseCreatedAndClosed:true,ciphertextHasNoPlaintextMarker:true,wrongKeyRejected:true,correctKeyReopened:true,persistedFixtureCleaned:true}}, null, 2) + '\\n')"
+          node -e "require('node:fs').writeFileSync('build-artifacts/sqlcipher-runtime-verification/report.json', JSON.stringify({passed:true, browser:'Chromium', worker:true, opfs:true, checks:{databaseCreatedAndClosed:true,ciphertextHasNoPlaintextMarker:true,wrongKeyRejected:true,correctKeyReopened:true,persistedFixtureCleaned:true}}, null, 2) + '\n')"
 
       - name: Upload successful runtime verification report
         uses: actions/upload-artifact@v4
@@ -192,7 +192,7 @@ jobs:
             if (digest !== descriptor.sha256) throw new Error(kind + ' SHA-256 does not match manifest.');
             if (kind === 'wasm' && !WebAssembly.validate(bytes)) throw new Error('Invalid WebAssembly binary.');
           }
-          fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\\n');
+          fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n');
           const loader = fs.readFileSync(path.join(dir, manifest.loader.file), 'utf8');
           for (const api of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPoolDb']) {
             if (!loader.includes(api)) throw new Error('Missing SQLCipher loader API: ' + api);
