@@ -23,7 +23,9 @@
    const descriptor=Object.getOwnPropertyDescriptor(current,key);
    if(descriptor){
     if(Object.prototype.hasOwnProperty.call(descriptor,'value'))return descriptor.value;
-    if(typeof descriptor.get!=='function')throw new TypeError(label+' is unavailable.');
+    // Never invoke an accessor installed directly on the supplied object.
+    // Native Web APIs expose Crypto.subtle on the platform prototype.
+    if(current===object||typeof descriptor.get!=='function')throw new TypeError(label+' is unavailable.');
     return descriptor.get.call(object);
    }
    current=Object.getPrototypeOf(current);
