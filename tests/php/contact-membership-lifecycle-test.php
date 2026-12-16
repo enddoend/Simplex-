@@ -6,6 +6,7 @@
  */
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'HOUR_IN_SECONDS', 3600 );
+define( 'ARRAY_A', 'ARRAY_A' );
 
 if ( ! function_exists( 'absint' ) ) {
 	function absint( $value ) { return abs( (int) $value ); }
