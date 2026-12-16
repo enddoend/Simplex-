@@ -6,17 +6,16 @@ on:
       - 'tools/build-sqlcipher-wasm.sh'
       - 'tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs'
       - '.github/workflows/sqlcipher-wasm-build.yml'
-  push:
-    branches:
-      - 'feature/sqlcipher-wasm-engine-build-20261216'
-    paths:
-      - 'tools/build-sqlcipher-wasm.sh'
-      - 'tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs'
-      - '.github/workflows/sqlcipher-wasm-build.yml'
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# Pull-request updates can otherwise start duplicate 90-minute builds via
+# both push and pull_request events. Keep one current build per PR/ref.
+concurrency:
+  group: sqlcipher-wasm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-sqlcipher-wasm:
