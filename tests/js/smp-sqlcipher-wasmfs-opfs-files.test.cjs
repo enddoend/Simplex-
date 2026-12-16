@@ -86,3 +86,23 @@ test('requires own data properties for OPFS dependencies',()=>{
  Object.defineProperty(navigator,'storage',{get(){throw new Error('getter invoked');}});
  assert.throws(()=>api.create({scope:{},navigator}),/own data property/);
 });
+
+test('fails closed when OPFS root access or file reads fail',async()=>{
+ const denied={async getDirectory(){throw new Error('permission denied');}};
+ const deniedAdapter=api.create({scope:{},navigator:{storage:denied}});
+ await assert.rejects(deniedAdapter.readPersistedFiles(id),/permission denied/);
+ const brokenRoot={
+  async getFileHandle(){return {async getFile(){return {size:2,async arrayBuffer(){return new Uint8Array([1]).buffer;}};}};},
+  async removeEntry(){throw notFound();}
+ };
+ const broken=api.create({scope:{},navigator:{storage:{async getDirectory(){return brokenRoot;}}}});
+ await assert.rejects(broken.readPersistedFiles(id),/truncated/);
+});
+
+test('cleanup is idempotent for absent fixture files',async()=>{
+ const f=fixture();
+ const first=await f.adapter.cleanup(id);
+ const second=await f.adapter.cleanup(id);
+ assert.deepEqual(first.removed,[]);
+ assert.deepEqual(second.removed,[]);
+});
