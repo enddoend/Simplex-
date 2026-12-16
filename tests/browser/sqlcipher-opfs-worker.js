@@ -12,6 +12,8 @@
       return new URL('/engine/'+path, self.location.origin).href;
     }
   });
+  const missingApis=['PFCCSimplexWebLocksLeaseProvider','PFCCSimplexSqlCipherSahPoolAdmission','PFCCSimplexSqlCipherOpfsSahPoolAdapter','PFCCSimplexSqlCipherFixtureVerifier'].filter(function(name){return !self[name]||typeof self[name].create!=='function'&&name!=='PFCCSimplexSqlCipherFixtureVerifier';});
+  if(missingApis.length)throw new Error('SQLCipher browser worker dependencies failed to register: '+missingApis.join(', ')+'. Registered PFCC APIs: '+Object.keys(self).filter(function(name){return name.indexOf('PFCCSimplex')===0;}).join(', '));
   const lockProvider=self.PFCCSimplexWebLocksLeaseProvider.create({
     locks:navigator.locks,
     resource:'simplex-sqlcipher-opfs-sahpool-v1'
