@@ -31,6 +31,18 @@
     let cleanupPromise = null;
     let terminal = false;
 
+    function handleLifecycleLock(reason) {
+      const controller = lifecycle;
+      const pending = cleanup(reason);
+      pending.finally(() => {
+        if (controller && lifecycle === controller) {
+          try { controller.destroy(); } catch (_) {}
+          lifecycle = null;
+        }
+      });
+      return pending;
+    }
+
     function cleanup(reason) {
       if (cleanupPromise) return cleanupPromise;
       const client = workerClient;
@@ -90,7 +102,7 @@
           document: settings.document,
           window: settings.window,
           channelFactory: settings.channelFactory,
-          onLock: (reason) => cleanup(reason)
+          onLock: (reason) => handleLifecycleLock(reason)
         });
       } catch (error) {
         await cleanup('vault-lifecycle-factory-failed');
@@ -143,6 +155,10 @@
       const wasActive = state !== 'locked';
       if (lifecycle && wasActive) lifecycle.lock(reason || 'manual');
       await cleanup(reason || 'manual');
+      if (lifecycle) {
+        try { lifecycle.destroy(); } catch (_) {}
+        lifecycle = null;
+      }
       return wasActive;
     }
 
