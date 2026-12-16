@@ -15,9 +15,16 @@
   return d.value;
  }
  function callable(object,key,label){
-  const fn=own(object,key,label);
-  if(typeof fn!=='function')throw new TypeError(label+' must be callable.');
-  return fn;
+  let current=object;
+  while(current){
+   const d=Object.getOwnPropertyDescriptor(current,key);
+   if(d){
+    if(!Object.prototype.hasOwnProperty.call(d,'value')||typeof d.value!=='function')throw new TypeError(label+' must be a callable data method.');
+    return d.value;
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is required.');
  }
  function hex(bytes){
   let out='';
@@ -34,9 +41,9 @@
  }
  async function run(options){
   const o=options||{};
-  const scope=own(o,'scope','Dedicated worker scope');
+  own(o,'scope','Dedicated worker scope');
   const crypto=own(o,'crypto','Worker Web Crypto');
-  if(!crypto||typeof own(crypto,'getRandomValues','Web Crypto random generator')!=='function')throw new TypeError('Web Crypto getRandomValues is required.');
+  const getRandomValues=callable(crypto,'getRandomValues','Web Crypto random generator');
   const createDatabase=callable(o,'createDatabase','SQLCipher database creator');
   const openDatabase=callable(o,'openDatabase','SQLCipher database opener');
   const readPersistedFiles=callable(o,'readPersistedFiles','SQLCipher persisted-file reader');
@@ -44,9 +51,9 @@
   const idBytes=new Uint8Array(16);
   const correctKey=new Uint8Array(32);
   const wrongKey=new Uint8Array(32);
-  crypto.getRandomValues(idBytes);
-  crypto.getRandomValues(correctKey);
-  crypto.getRandomValues(wrongKey);
+  getRandomValues.call(crypto,idBytes);
+  getRandomValues.call(crypto,correctKey);
+  getRandomValues.call(crypto,wrongKey);
   // Avoid the astronomically unlikely equality case so the wrong-key probe is meaningful.
   if(hex(correctKey)===hex(wrongKey))wrongKey[0]^=1;
   const filename='/pfcc-simplex-fixtures/fixture-'+hex(idBytes)+'.db';
