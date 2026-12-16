@@ -1,0 +1,37 @@
+name: Build UI module test packages
+
+on:
+  push:
+    branches:
+      - feature/ui-security-modules-20261216
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build WordPress plugin test ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist/plugin/pf-cc-encrypted-chat
+          cp pf-cc-encrypted-chat.php uninstall.php dist/plugin/pf-cc-encrypted-chat/
+          cp -R includes assets dist/plugin/pf-cc-encrypted-chat/
+          cd dist/plugin
+          zip -qr ../../pf-cc-encrypted-chat-test.zip pf-cc-encrypted-chat
+          cd ../..
+      - name: Build complete source ZIP
+        run: git archive --format=zip --prefix=pf-cc-encrypted-chat-source/ HEAD > pf-cc-encrypted-chat-source.zip
+      - name: Upload packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf-cc-encrypted-chat-test-packages
+          path: |
+            pf-cc-encrypted-chat-test.zip
+            pf-cc-encrypted-chat-source.zip
+          if-no-files-found: error
+          retention-days: 30
