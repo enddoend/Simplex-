@@ -182,3 +182,18 @@ test('rejects cyclic and oversized provenance evidence before verification', asy
   assert.equal(called, false);
   assert.equal(value.getState(), 'empty');
 });
+
+test('rejects protocol version or bridge-role substitution during provenance verification', async () => {
+  for (const [field, replacement] of [['agentProtocolVersion', 6], ['transportRole', 'direct-smp-relay']]) {
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    const implementation = adapter();
+    const value = registry(() => wait);
+    const pending = value.register(implementation, {});
+    implementation[field] = replacement;
+    release(true);
+    await assert.rejects(pending, /identity changed during provenance verification/);
+    assert.equal(value.getState(), 'empty');
+    assert.equal(value.getAgent(), null);
+  }
+});
