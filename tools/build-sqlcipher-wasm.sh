@@ -69,7 +69,11 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 (
   cd "$SQLCIPHER_SRC"
   ./configure --with-emsdk="$EMSDK" --with-tempstore=yes
-  make sqlite3.c
+  # SQLCipher's amalgamation preprocessor (c-pp) enforces these lifecycle
+  # hooks independently of the final Emscripten compile. Pass them to this
+  # first make invocation as well as to the later sqlite3.mjs link.
+  SQLCIPHER_WASM_CFLAGS="-D__wasm__ -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_THREADSAFE=1 -I$OPENSSL_PREFIX/include"
+  make sqlite3.c "cflags.sqlite3=$SQLCIPHER_WASM_CFLAGS"
   [[ -s sqlite3.c && -s sqlite3.h ]] || fail "SQLCipher amalgamation generation failed."
   grep -q "#elif defined(__wasm__)" src/sqlcipher.c || fail "Pinned SQLCipher source lacks the WebAssembly finalizer guard."
   grep -q "WebAssembly objects cannot hold a .fini_array section" sqlite3.c || fail "Generated amalgamation does not include the WebAssembly shutdown fix."
@@ -94,7 +98,6 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # SQLCipher's source selects its WebAssembly-safe atexit lifecycle only
   # when __wasm__ is defined. Emscripten does not define that project macro
   # automatically; without it sqlcipher.c emits an unsupported .fini_array.
-  SQLCIPHER_WASM_CFLAGS="-D__wasm__ -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_THREADSAFE=1 -I$OPENSSL_PREFIX/include"
   # GNUmakefile exposes the generated file as jswasm/sqlite3.mjs;
   # sqlite3.mjs is a variable value, not a standalone make target.
   make -C ext/wasm jswasm/sqlite3.mjs \
