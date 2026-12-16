@@ -36,6 +36,10 @@ of the pinned upstream `AEvent` GADT to an explicit `AgentEventTag`. The
 mapping is tag-only: the original existential event remains available to
 trusted native code, while the tag does not include event payloads.
 
+The tag DTO has an explicit schema version (`1`) and a stable, payload-free
+text code for each constructor. This schema version is independent of Agent
+API v7 and SMP Agent wire protocol v8. Tests assert representative stable codes.
+
 The native library is compiled with `-Werror=incomplete-patterns` so an
 upstream event constructor added or changed without updating this projection
 fails the build rather than silently falling through. This mapping is tied to
