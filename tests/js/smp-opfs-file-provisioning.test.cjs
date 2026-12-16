@@ -63,5 +63,5 @@ test('provisioning session is single-use and closable', async () => {
   await manager.provision('once');
   await assert.rejects(manager.provision('twice'), /already completed/);
   manager.close();
-  assert.throws(() => manager.provision('after-close'), /closed/);
+  await assert.rejects(manager.provision('after-close'), /closed/);
 });
