@@ -28,6 +28,7 @@ function setup(sendRequest, syncRecord) {
       ratchetSyncState: RatchetSync,
       commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
       responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+      authorizeContact: async () => true,
       encodeAndEncrypt: async ({ ratchetState, text }) => {
         encryptCalls += 1;
         return { nextState: { counter: ratchetState.counter + 1 }, packet: new Uint8Array([text.length, 2, 3]) };
@@ -102,9 +103,61 @@ test('refuses to create or send a message while session is not authenticated', a
     ratchetSyncState: RatchetSync,
     commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
     responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+    authorizeContact: async () => true,
     encodeAndEncrypt: async () => ({ nextState: {}, packet: new Uint8Array([1]) })
   });
   await assert.rejects(processor.sendText('contact_1', 'hello'), /not authenticated/);
+});
+
+
+test('blocks before ratchet mutation when server membership authorization is denied', async () => {
+  let requestCalled = false;
+  const env = setup(() => { requestCalled = true; throw new Error('must not transmit'); });
+  const denied = Processor.create({
+    repository: {
+      commitRatchetStep: async () => { throw new Error('ratchet must not mutate'); },
+      get: async () => null, put: async () => {}
+    },
+    lockManager: { run: async (_id, fn) => fn() },
+    runtime: { state: 'authenticated', sendRequest: () => { requestCalled = true; } },
+    outboxState: Outbox,
+    ratchetSyncState: RatchetSync,
+    commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
+    responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+    authorizeContact: async () => ({ allowed: false }),
+    encodeAndEncrypt: async () => { throw new Error('encrypt must not run'); }
+  });
+  await assert.rejects(denied.sendText('contact_1', 'hello'), /membership is not authorized/);
+  assert.equal(requestCalled, false);
+  assert.equal(env.getEncryptCalls(), 0);
+});
+
+test('rechecks membership immediately before transmission and blocks if it was revoked mid-send', async () => {
+  let checks = 0;
+  let requestCalled = false;
+  const env = setup(() => { requestCalled = true; return { promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }; });
+  const guarded = Processor.create({
+    repository: {
+      commitRatchetStep: async (contactId, lock, createStep) => {
+        const step = await lock.run(contactId, () => createStep({ counter: 0 }));
+        env.records.set('simplex/pending/' + step.pending.id, { packet: step.pending.packet, status: 'pending', createdAt: new Date().toISOString() });
+        return { pendingId: step.pending.id };
+      },
+      get: async (type, id) => env.records.get('simplex/' + type + '/' + id) || null,
+      put: async (type, id, value) => env.records.set('simplex/' + type + '/' + id, value)
+    },
+    lockManager: { run: async (_id, fn) => fn() },
+    runtime: { state: 'authenticated', sendRequest: (...args) => { requestCalled = true; return { promise: Promise.resolve({ command: new TextEncoder().encode('OK') }) }; } },
+    outboxState: Outbox,
+    ratchetSyncState: RatchetSync,
+    commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
+    responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+    authorizeContact: async () => (++checks === 1 ? { allowed: true } : { allowed: false }),
+    encodeAndEncrypt: async ({ ratchetState }) => ({ nextState: { counter: ratchetState.counter + 1 }, packet: new Uint8Array([1, 2]) })
+  });
+  await assert.rejects(guarded.sendText('contact_1', 'hello'), /membership is not authorized/);
+  assert.equal(checks, 2);
+  assert.equal(requestCalled, false);
 });
 
 test('requires the ratchet synchronization state model', () => {
@@ -152,6 +205,7 @@ test('does not overwrite an authenticated delivery receipt that arrives before t
     ratchetSyncState: RatchetSync,
     commandBuilder: { maxEncryptedMessageBytes: 16048, send: packet => packet },
     responseParser: { parse: bytes => ({ category: 'response', type: String.fromCharCode(...bytes) }) },
+    authorizeContact: async () => true,
     encodeAndEncrypt: async ({ ratchetState }) => ({
       nextState: { counter: ratchetState.counter + 1 },
       packet: new Uint8Array([1, 2]),
