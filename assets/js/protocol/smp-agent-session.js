@@ -171,7 +171,9 @@
         // If shutdown races startup, let registration/connect cleanup settle
         // before asking the registry to disconnect a second time.
         if (startPromise) {
-          try { await startPromise; } catch (error) { disconnectError = error; }
+          try { await startPromise; } catch (error) {
+            if (state !== 'stopping') disconnectError = error;
+          }
         }
         try {
           await registry.disconnect();
