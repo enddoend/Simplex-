@@ -1,0 +1,206 @@
+{
+  "contract": "simplex-agent-event-api",
+  "agentApiVersion": 7,
+  "smpAgentProtocolVersion": 8,
+  "upstreamRepository": "https://github.com/simplex-chat/simplexmq",
+  "upstreamCommit": "30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2",
+  "upstreamModule": "src/Simplex/Messaging/Agent/Protocol.hs",
+  "eventType": "AEvent",
+  "envelopeType": "ATransmission",
+  "envelopeSignature": "(ACorrId, AEntityId, AEvt)",
+  "note": "Exact AEvent GADT constructor type provenance. These signatures are not JSON encodings or a client bridge event wire format.",
+  "events": {
+    "INV": {
+      "entity": "connection",
+      "signature": "AConnectionRequestUri -> AEvent AEConn"
+    },
+    "LINK": {
+      "entity": "connection",
+      "signature": "ConnShortLink 'CMContact -> UserConnLinkData 'CMContact -> AEvent AEConn"
+    },
+    "LDATA": {
+      "entity": "connection",
+      "signature": "FixedLinkData 'CMContact -> ConnLinkData 'CMContact -> ConnectionRequestUri 'CMContact -> AEvent AEConn"
+    },
+    "CONF": {
+      "entity": "connection",
+      "signature": "ConfirmationId -> PQSupport -> [SMPServer] -> ConnInfo -> AEvent AEConn"
+    },
+    "REQ": {
+      "entity": "connection",
+      "signature": "InvitationId -> PQSupport -> NonEmpty SMPServer -> ConnInfo -> ContactRequestBinding -> Bool -> AEvent AEConn"
+    },
+    "SREQ": {
+      "entity": "connection",
+      "signature": "InvitationId -> Maybe C.PublicKeyEd25519 -> MsgBody -> AEvent AEConn"
+    },
+    "SSENT": {
+      "entity": "connection",
+      "signature": "AgentMsgId -> Maybe SMPServer -> AEvent AEConn"
+    },
+    "RJCT": {
+      "entity": "connection",
+      "signature": "ConnInfo -> AEvent AEConn"
+    },
+    "INFO": {
+      "entity": "connection",
+      "signature": "PQSupport -> ConnInfo -> AEvent AEConn"
+    },
+    "CON": {
+      "entity": "connection",
+      "signature": "PQEncryption -> AEvent AEConn"
+    },
+    "END": {
+      "entity": "connection",
+      "signature": "AEvent AEConn"
+    },
+    "DELD": {
+      "entity": "connection",
+      "signature": "AEvent AEConn"
+    },
+    "CONNECT": {
+      "entity": "none",
+      "signature": "AProtocolType -> TransportHost -> AEvent AENone"
+    },
+    "DISCONNECT": {
+      "entity": "none",
+      "signature": "AProtocolType -> TransportHost -> AEvent AENone"
+    },
+    "DOWN": {
+      "entity": "none",
+      "signature": "SMPServer -> [ConnId] -> AEvent AENone"
+    },
+    "UP": {
+      "entity": "none",
+      "signature": "SMPServer -> [ConnId] -> AEvent AENone"
+    },
+    "SERVICE_ALL": {
+      "entity": "none",
+      "signature": "SMPServer -> AEvent AENone"
+    },
+    "SERVICE_DOWN": {
+      "entity": "none",
+      "signature": "SMPServer -> ServiceSub -> AEvent AENone"
+    },
+    "SERVICE_UP": {
+      "entity": "none",
+      "signature": "SMPServer -> ServiceSubResult -> AEvent AENone"
+    },
+    "SERVICE_END": {
+      "entity": "none",
+      "signature": "SMPServer -> ServiceSub -> AEvent AENone"
+    },
+    "SWITCH": {
+      "entity": "connection",
+      "signature": "QueueDirection -> SwitchPhase -> ConnectionStats -> AEvent AEConn"
+    },
+    "RSYNC": {
+      "entity": "connection",
+      "signature": "RatchetSyncState -> Maybe AgentCryptoError -> ConnectionStats -> AEvent AEConn"
+    },
+    "SENT": {
+      "entity": "connection",
+      "signature": "AgentMsgId -> Maybe SMPServer -> AEvent AEConn"
+    },
+    "MWARN": {
+      "entity": "connection",
+      "signature": "AgentMsgId -> AgentErrorType -> AEvent AEConn"
+    },
+    "MERR": {
+      "entity": "connection",
+      "signature": "AgentMsgId -> AgentErrorType -> AEvent AEConn"
+    },
+    "MERRS": {
+      "entity": "connection",
+      "signature": "NonEmpty AgentMsgId -> AgentErrorType -> AEvent AEConn"
+    },
+    "MSG": {
+      "entity": "connection",
+      "signature": "MsgMeta -> MsgFlags -> MsgBody -> AEvent AEConn"
+    },
+    "MSGNTF": {
+      "entity": "connection",
+      "signature": "MsgId -> Maybe UTCTime -> AEvent AEConn"
+    },
+    "RCVD": {
+      "entity": "connection",
+      "signature": "MsgMeta -> NonEmpty MsgReceipt -> AEvent AEConn"
+    },
+    "MSGERR": {
+      "entity": "connection",
+      "signature": "MsgMeta -> AEvent AEConn"
+    },
+    "QCONT": {
+      "entity": "connection",
+      "signature": "AEvent AEConn"
+    },
+    "DEL_RCVQS": {
+      "entity": "connection",
+      "signature": "NonEmpty (ConnId, SMPServer, SMP.RecipientId, Maybe AgentErrorType) -> AEvent AEConn"
+    },
+    "DEL_CONNS": {
+      "entity": "connection",
+      "signature": "NonEmpty ConnId -> AEvent AEConn"
+    },
+    "DEL_USER": {
+      "entity": "none",
+      "signature": "Int64 -> AEvent AENone"
+    },
+    "STAT": {
+      "entity": "connection",
+      "signature": "ConnectionStats -> AEvent AEConn"
+    },
+    "OK": {
+      "entity": "connection",
+      "signature": "AEvent AEConn"
+    },
+    "JOINED": {
+      "entity": "connection",
+      "signature": "SndQueueSecured -> AEvent AEConn"
+    },
+    "ERR": {
+      "entity": "connection",
+      "signature": "AgentErrorType -> AEvent AEConn"
+    },
+    "ERRS": {
+      "entity": "none",
+      "signature": "NonEmpty (ConnId, AgentErrorType) -> AEvent AENone"
+    },
+    "SUSPENDED": {
+      "entity": "none",
+      "signature": "AEvent AENone"
+    },
+    "RFPROG": {
+      "entity": "receive-file",
+      "signature": "Int64 -> Int64 -> AEvent AERcvFile"
+    },
+    "RFDONE": {
+      "entity": "receive-file",
+      "signature": "FilePath -> AEvent AERcvFile"
+    },
+    "RFERR": {
+      "entity": "receive-file",
+      "signature": "AgentErrorType -> AEvent AERcvFile"
+    },
+    "RFWARN": {
+      "entity": "receive-file",
+      "signature": "AgentErrorType -> AEvent AERcvFile"
+    },
+    "SFPROG": {
+      "entity": "send-file",
+      "signature": "Int64 -> Int64 -> AEvent AESndFile"
+    },
+    "SFDONE": {
+      "entity": "send-file",
+      "signature": "ValidFileDescription 'FSender -> [ValidFileDescription 'FRecipient] -> Maybe GrantedStorageTime -> AEvent AESndFile"
+    },
+    "SFERR": {
+      "entity": "send-file",
+      "signature": "AgentErrorType -> AEvent AESndFile"
+    },
+    "SFWARN": {
+      "entity": "send-file",
+      "signature": "AgentErrorType -> AEvent AESndFile"
+    }
+  }
+}
