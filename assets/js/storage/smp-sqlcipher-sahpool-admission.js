@@ -25,50 +25,36 @@
   }
   throw new TypeError(label+' is required.');
  }
+ function optionalOwn(options,key){
+  try{return own(options,key,key+' capability');}catch(_){return undefined;}
+ }
  function inspect(options){
   const o=options||{};
   const scope=own(o,'scope','Dedicated worker scope');
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Dedicated worker scope must be an object.');
   const failures=[];
   if('document' in scope)failures.push('dedicated-worker-only');
-  if(own(o,'secureContext','Secure-context assertion')!==true)failures.push('secure-context-required');
-  const cryptoProvider=own(o,'crypto','Web Crypto provider');
-  try{
-   const subtle=own(cryptoProvider,'subtle','Web Crypto subtle API');
-   method(subtle,'digest','Web Crypto SHA-256 digest');
-  }catch(_){failures.push('web-crypto-unavailable');}
-  const storage=own(o,'storage','OPFS storage provider');
+  if(optionalOwn(o,'secureContext')!==true)failures.push('secure-context-required');
+  const cryptoProvider=optionalOwn(o,'crypto');
+  try{const subtle=own(cryptoProvider,'subtle','Web Crypto subtle API');method(subtle,'digest','Web Crypto SHA-256 digest');}
+  catch(_){failures.push('web-crypto-unavailable');}
+  const storage=optionalOwn(o,'storage');
   try{method(storage,'getDirectory','OPFS getDirectory');}
   catch(_){failures.push('opfs-unavailable');}
-  const fileHandleCtor=own(o,'FileSystemFileHandle','FileSystemFileHandle constructor');
-  try{
-   const prototype=own(fileHandleCtor,'prototype','FileSystemFileHandle prototype');
-   method(prototype,'createSyncAccessHandle','OPFS SyncAccessHandle API');
-  }catch(_){failures.push('opfs-sync-access-handle-unavailable');}
-  const lockProvider=own(o,'lockProvider','Web Locks provider');
+  const fileHandleCtor=optionalOwn(o,'FileSystemFileHandle');
+  try{const prototype=own(fileHandleCtor,'prototype','FileSystemFileHandle prototype');method(prototype,'createSyncAccessHandle','OPFS SyncAccessHandle API');}
+  catch(_){failures.push('opfs-sync-access-handle-unavailable');}
+  const lockProvider=optionalOwn(o,'lockProvider');
   try{method(lockProvider,'acquire','Web Locks lifetime lease API');}
   catch(_){failures.push('web-locks-lifetime-lease-unavailable');}
-  const sqlite3=own(o,'sqlite3','SQLCipher SQLite WASM API');
-  try{
-   const installer=own(sqlite3,'installOpfsSAHPoolVfs','SQLCipher SAH Pool installer');
-   if(typeof installer!=='function')throw new TypeError('Installer is not callable.');
-  }catch(_){failures.push('sqlcipher-sahpool-installer-unavailable');}
+  const sqlite3=optionalOwn(o,'sqlite3');
+  try{const installer=own(sqlite3,'installOpfsSAHPoolVfs','SQLCipher SAH Pool installer');if(typeof installer!=='function')throw new TypeError('Installer is not callable.');}
+  catch(_){failures.push('sqlcipher-sahpool-installer-unavailable');}
   const unique=Object.freeze(Array.from(new Set(failures)));
   return Object.freeze({
-   contract:CONTRACT,
-   admitted:unique.length===0,
-   failures:unique,
-   requirements:Object.freeze({
-    dedicatedWorker:true,
-    secureContext:true,
-    webCrypto:true,
-    opfs:true,
-    syncAccessHandles:true,
-    webLocksLifetimeLease:true,
-    sqlcipherSahPoolInstaller:true
-   }),
-   assurance:'capability-presence-only-not-runtime-or-cryptographic-verification',
-   productionReady:false
+   contract:CONTRACT,admitted:unique.length===0,failures:unique,
+   requirements:Object.freeze({dedicatedWorker:true,secureContext:true,webCrypto:true,opfs:true,syncAccessHandles:true,webLocksLifetimeLease:true,sqlcipherSahPoolInstaller:true}),
+   assurance:'capability-presence-only-not-runtime-or-cryptographic-verification',productionReady:false
   });
  }
  return Object.freeze({contract:CONTRACT,inspect});
