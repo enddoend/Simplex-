@@ -28,7 +28,7 @@
           return !descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value') ||
             typeof descriptor.value !== 'function';
         })) {
-      throw new TypeError('A prepared OPFS file facade is required.');
+      throw new TypeError('A prepared OPFS file facade with own data-valued methods is required.');
     }
     const methods = Object.create(null);
     ['read', 'write', 'truncate', 'sync', 'size', 'close'].forEach((name) => {
