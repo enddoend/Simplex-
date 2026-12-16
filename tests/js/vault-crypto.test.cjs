@@ -25,6 +25,27 @@ test('creates a non-exportable key session from the vault check record', async (
   await assert.rejects(session.open('simplex/ratchet/contact-a', record), /locked/);
 });
 
+test('derives scoped non-exportable-session SQLCipher keys and wipes callback bytes', async () => {
+  const envelope = await vault.sealRecord('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase, webcrypto);
+  const session = await vault.createSession('vault/check', envelope, passphrase, webcrypto);
+  const salt = new Uint8Array(32).fill(7);
+  let first;
+  const value = await session.withDerivedKey(salt, 'pfcc-simplex/sqlcipher/database-key/v1/creator_a', async (key) => {
+    assert.equal(key.byteLength, 32);
+    first = key;
+    return Array.from(key);
+  });
+  assert.ok(value.some((byte) => byte !== 0));
+  assert.equal(first.every((byte) => byte === 0), true);
+  let second;
+  await session.withDerivedKey(salt, 'pfcc-simplex/sqlcipher/database-key/v1/creator_b', async (key) => {
+    second = Array.from(key);
+  });
+  assert.notDeepEqual(value, second);
+  session.close();
+  await assert.rejects(session.withDerivedKey(salt, 'pfcc-simplex/sqlcipher/database-key/v1/creator_a', async () => true), /locked/);
+});
+
 test('session records are bound to their record ID and session salt', async () => {
   const envelope = await vault.sealRecord('vault/check', { purpose: 'pfcc-vault-check', version: 1 }, passphrase, webcrypto);
   const session = await vault.createSession('vault/check', envelope, passphrase, webcrypto);

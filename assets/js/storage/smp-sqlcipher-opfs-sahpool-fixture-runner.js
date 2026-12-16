@@ -25,9 +25,11 @@
   if('document' in scope)throw new Error('SQLCipher SAH Pool fixture runner requires a dedicated worker.');
   const sqlite3=own(o,'sqlite3','SQLCipher SQLite WASM API');
   const lockProvider=own(o,'lockProvider','Web Locks provider');
+  const admissionApi=own(o,'admissionApi','SQLCipher SAH Pool admission API');
+  const secureContext=own(o,'secureContext','Secure-context assertion');
   const adapterApi=createApi(own(o,'adapterApi','SAH Pool adapter API'),ADAPTER,'SQLCipher SAH Pool adapter API');
   const verifierApi=createApi(own(o,'verifierApi','Encrypted fixture verifier API'),VERIFIER,'SQLCipher fixture verifier API');
-  const adapter=methodCreate(adapterApi,scope,sqlite3,lockProvider);
+  const adapter=methodCreate(adapterApi,scope,sqlite3,lockProvider,admissionApi,secureContext);
   let result;
   let failure=null;
   try{
@@ -61,12 +63,12 @@
    productionReady:false
   });
  }
- function methodCreate(api,scope,sqlite3,lockProvider){
+ function methodCreate(api,scope,sqlite3,lockProvider,admissionApi,secureContext){
   const descriptor=Object.getOwnPropertyDescriptor(api,'create');
   if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value')||typeof descriptor.value!=='function'){
    throw new TypeError('SQLCipher SAH Pool adapter create method must be an own data function.');
   }
-  const adapter=descriptor.value.call(api,{scope,sqlite3,lockProvider});
+  const adapter=descriptor.value.call(api,{scope,sqlite3,lockProvider,admissionApi,secureContext});
   if(!adapter||typeof adapter!=='object')throw new Error('SQLCipher SAH Pool adapter initialization failed.');
   for(const name of ['createDatabase','openDatabase','readPersistedFiles','cleanup','close']){
    const methodDescriptor=Object.getOwnPropertyDescriptor(adapter,name);

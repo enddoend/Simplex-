@@ -1,0 +1,139 @@
+name: SQLCipher WebAssembly engine build
+
+on:
+  pull_request:
+    paths:
+      - 'tools/build-sqlcipher-wasm.sh'
+      - 'tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs'
+      - 'tests/js/patch-sqlcipher-opfs-sahpool-shutdown.test.cjs'
+      - 'tests/js/sqlcipher-build-flags.test.cjs'
+      - '.github/workflows/sqlcipher-wasm-build.yml'
+      - '.github/workflows/package-plugin.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Pull-request updates can otherwise start duplicate 90-minute builds via
+# both push and pull_request events. Keep one current build per PR/ref and cancel superseded work.
+concurrency:
+  group: sqlcipher-wasm-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-sqlcipher-wasm:
+    name: Compile pinned SQLCipher + OpenSSL + OPFS SAH Pool
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out plugin
+        uses: actions/checkout@v4
+
+      - name: Install native OpenSSL headers and library for c-pp
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libssl-dev
+
+      - name: Verify preinstalled build dependencies
+        run: |
+          for tool in git make perl python3 zip; do command -v "$tool"; done
+
+      - name: Set up pinned Emscripten
+        uses: mymindstorm/setup-emsdk@v14
+        with:
+          version: 4.0.12
+          actions-cache-folder: 'emsdk-cache'
+
+      - name: Build official SQLCipher WebAssembly engine
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x tools/build-sqlcipher-wasm.sh
+          tools/build-sqlcipher-wasm.sh
+
+      - name: Upload SQLCipher engine artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlcipher-wasm-engine-${{ github.sha }}
+          path: build-artifacts/sqlcipher-wasm/
+          if-no-files-found: error
+          retention-days: 30
+
+  package-wordpress-plugin:
+    name: Package installable WordPress plugin with verified SQLCipher engine
+    needs: build-sqlcipher-wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - name: Check out exact tested source
+        uses: actions/checkout@v4
+
+      - name: Download SQLCipher engine from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: sqlcipher-wasm-engine-${{ github.sha }}
+          path: dist/sqlcipher-engine
+
+      - name: Verify engine manifest and binary hashes
+        shell: bash
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const path = require('node:path');
+          const dir = 'dist/sqlcipher-engine';
+          const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'), 'utf8'));
+          if (manifest.engine !== 'SQLCipher' || manifest.vfs !== 'opfs-sahpool') {
+            throw new Error('Unexpected SQLCipher engine identity or VFS.');
+          }
+          if (manifest.verification?.wasmValidate !== true ||
+              manifest.verification?.loaderExportsSahPoolApi !== true ||
+              manifest.verification?.cipherVersionMarkerPresent !== true ||
+              manifest.verification?.keyApiExportsPresent !== true) {
+            throw new Error('SQLCipher engine manifest does not satisfy build-time verification.');
+          }
+          if (manifest.verification?.runtimeEncryptionFixture !== false) {
+            throw new Error('Build artifact must not overstate runtime fixture verification.');
+          }
+          for (const [kind, descriptor] of [['wasm', manifest.wasm], ['loader', manifest.loader]]) {
+            if (!descriptor || typeof descriptor.file !== 'string' || !/^[a-z0-9.]+$/i.test(descriptor.file)) {
+              throw new Error('Invalid ' + kind + ' artifact descriptor.');
+            }
+            const bytes = fs.readFileSync(path.join(dir, descriptor.file));
+            const digest = crypto.createHash('sha256').update(bytes).digest('hex');
+            if (digest !== descriptor.sha256) throw new Error(kind + ' SHA-256 does not match manifest.');
+            if (kind === 'wasm' && !WebAssembly.validate(bytes)) throw new Error('Invalid WebAssembly binary.');
+          }
+          const loader = fs.readFileSync(path.join(dir, manifest.loader.file), 'utf8');
+          for (const api of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPoolDb']) {
+            if (!loader.includes(api)) throw new Error('Missing SQLCipher loader API: ' + api);
+          }
+          NODE
+
+      - name: Assemble WordPress install package
+        shell: bash
+        run: |
+          set -euo pipefail
+          plugin="dist/plugin/pf-cc-encrypted-chat"
+          mkdir -p "$plugin/assets/wasm/sqlcipher"
+          cp pf-cc-encrypted-chat.php uninstall.php "$plugin/"
+          cp -R includes "$plugin/"
+          cp -R assets/. "$plugin/assets/"
+          cp dist/sqlcipher-engine/sqlite3.mjs dist/sqlcipher-engine/sqlite3.wasm dist/sqlcipher-engine/manifest.json "$plugin/assets/wasm/sqlcipher/"
+          (cd dist/plugin && zip -qr ../../pf-cc-encrypted-chat-plugin.zip pf-cc-encrypted-chat)
+          git archive --format=zip --prefix=pf-cc-encrypted-chat-source/ HEAD > pf-cc-encrypted-chat-source.zip
+          unzip -l pf-cc-encrypted-chat-plugin.zip | grep -q 'pf-cc-encrypted-chat/assets/wasm/sqlcipher/sqlite3.wasm'
+          unzip -l pf-cc-encrypted-chat-plugin.zip | grep -q 'pf-cc-encrypted-chat/assets/wasm/sqlcipher/manifest.json'
+
+      - name: Upload installable plugin and complete source packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: pf-cc-encrypted-chat-packages-${{ github.sha }}
+          path: |
+            pf-cc-encrypted-chat-plugin.zip
+            pf-cc-encrypted-chat-source.zip
+          if-no-files-found: error
+          retention-days: 30

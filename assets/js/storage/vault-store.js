@@ -319,6 +319,12 @@
           await done;
           assertActive();
         },
+        async withDerivedKey(derivationSalt, info, operation) {
+          assertActive();
+          const result = await keySession.withDerivedKey(derivationSalt, info, operation);
+          assertActive();
+          return result;
+        },
         async close() {
           await closeSession();
         }
