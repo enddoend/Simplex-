@@ -18,7 +18,7 @@
     return descriptor.value;
   }
 
-  const REQUIRED_AGENT_METHODS = Object.freeze(['connect', 'disconnect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge']);
+  const REQUIRED_AGENT_METHODS = Object.freeze(['connect', 'disconnect', 'createConnection', 'joinConnection', 'allowConnection', 'sendMessage', 'ackMessage', 'subscribeConnection', 'synchronizeRatchet', 'suspendConnection', 'deleteConnection']);
 
   // Provenance evidence may be inspected asynchronously. Copy it into a bounded,
   // immutable data-only snapshot before yielding to the verifier so callers cannot
