@@ -17,22 +17,35 @@
   return descriptor.value;
  }
  function isNotFound(error){return !!error&&error.name==='NotFoundError';}
+ function methodFromPrototype(object,key,label){
+  let current=object;
+  while(current){
+   const descriptor=Object.getOwnPropertyDescriptor(current,key);
+   if(descriptor){
+    if(!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new TypeError(label+' must be a data method.');
+    if(typeof descriptor.value!=='function')throw new TypeError(label+' must be callable.');
+    return descriptor.value;
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is required.');
+ }
  function create(options){
   const o=options||{};
   const scope=ownData(o,'scope','Worker scope');
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
   if('document' in scope)throw new Error('SQLCipher OPFS file access requires a dedicated worker.');
-  const navigatorObject=ownData(o,'navigator','Navigator');
-  const storage=ownData(navigatorObject,'storage','Storage API');
-  const getDirectory=ownData(storage,'getDirectory','OPFS getDirectory API');
-  if(typeof getDirectory!=='function')throw new TypeError('OPFS getDirectory must be callable.');
+  const storage=ownData(o,'storage','Storage API');
+  const getDirectory=methodFromPrototype(storage,'getDirectory','OPFS getDirectory API');
   function filename(databaseId){
    if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
    return PREFIX+databaseId+'.db';
   }
   async function rootDirectory(){
    const rootHandle=await getDirectory.call(storage);
-   if(!rootHandle||typeof rootHandle.getFileHandle!=='function'||typeof rootHandle.removeEntry!=='function')throw new Error('OPFS root directory handle is invalid.');
+   if(!rootHandle)throw new Error('OPFS root directory handle is invalid.');
+   methodFromPrototype(rootHandle,'getFileHandle','OPFS getFileHandle API');
+   methodFromPrototype(rootHandle,'removeEntry','OPFS removeEntry API');
    return rootHandle;
   }
   async function readPersistedFiles(databaseId){
@@ -42,9 +55,11 @@
    let total=0,mainFound=false;
    for(const suffix of SUFFIXES){
     try{
-     const fileHandle=await directory.getFileHandle(base+suffix);
-     if(!fileHandle||typeof fileHandle.getFile!=='function')throw new Error('OPFS file handle is invalid.');
-     const file=await fileHandle.getFile();
+     const getFileHandle=methodFromPrototype(directory,'getFileHandle','OPFS getFileHandle API');
+     const fileHandle=await getFileHandle.call(directory,base+suffix);
+     if(!fileHandle)throw new Error('OPFS file handle is invalid.');
+     const getFile=methodFromPrototype(fileHandle,'getFile','OPFS getFile API');
+     const file=await getFile.call(fileHandle);
      if(!file||!Number.isSafeInteger(file.size)||file.size<0||file.size>MAX_FILE_BYTES)throw new Error('Persisted SQLCipher file exceeds the inspection limit.');
      if(suffix===''){
       mainFound=true;
@@ -53,7 +68,8 @@
      if(file.size){
       total+=file.size;
       if(total>MAX_TOTAL_BYTES)throw new Error('Persisted SQLCipher fixture exceeds the aggregate inspection limit.');
-      const bytes=new Uint8Array(await file.arrayBuffer());
+      const arrayBuffer=methodFromPrototype(file,'arrayBuffer','OPFS File arrayBuffer API');
+      const bytes=new Uint8Array(await arrayBuffer.call(file));
       if(bytes.byteLength!==file.size)throw new Error('OPFS returned a truncated SQLCipher file.');
       files.push(bytes);
      }
@@ -70,7 +86,8 @@
    const removed=[];
    for(const suffix of SUFFIXES){
     try{
-     await directory.removeEntry(base+suffix);
+     const removeEntry=methodFromPrototype(directory,'removeEntry','OPFS removeEntry API');
+     await removeEntry.call(directory,base+suffix);
      removed.push(base+suffix);
     }catch(error){
      if(!isNotFound(error))throw new Error('Could not remove SQLCipher fixture file: '+base+suffix);
