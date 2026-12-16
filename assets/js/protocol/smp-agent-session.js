@@ -114,17 +114,20 @@
           state = 'connected';
           return snapshot();
         } catch (error) {
-          if (registered || registry.getState() !== 'empty') {
+          const supersededByStop = state === 'stopping' && currentGeneration !== generation;
+          if (!supersededByStop && (registered || registry.getState() !== 'empty')) {
             await registry.disconnect().catch(() => {});
           }
           agentMetadata = null;
           endpoint = null;
-          state = 'failed';
-          try {
-            await vaultBridge.put('agent', SESSION_RECORD_KEY, {
-              version: 1, state: 'failed', failureCode: 'agent-session-start-failed'
-            });
-          } catch (ignored) { /* preserve original failure; vault remains fail-closed */ }
+          if (!supersededByStop) {
+            state = 'failed';
+            try {
+              await vaultBridge.put('agent', SESSION_RECORD_KEY, {
+                version: 1, state: 'failed', failureCode: 'agent-session-start-failed'
+              });
+            } catch (ignored) { /* preserve original failure; vault remains fail-closed */ }
+          }
           throw error;
         } finally {
           startPromise = null;
