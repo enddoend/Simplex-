@@ -10,18 +10,19 @@ OPENSSL_TAG="openssl-3.3.2"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 require_command() { command -v "$1" >/dev/null 2>&1 || fail "Missing build tool: $1"; }
-replace_once() {
-  local file="$1" old="$2" new="$3" count
-  OLD_TEXT="$old" NEW_TEXT="$new" python3 - "$file" <<'PY'
+replace_exact_count() {
+  local file="$1" old="$2" new="$3" expected="${4:-1}"
+  OLD_TEXT="$old" NEW_TEXT="$new" EXPECTED_COUNT="$expected" python3 - "$file" <<'PY'
 import os, pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
 old = os.environ["OLD_TEXT"]
 new = os.environ["NEW_TEXT"]
+expected = int(os.environ["EXPECTED_COUNT"])
 count = s.count(old)
-if count != 1:
-    raise SystemExit(f"Expected exactly one patch anchor in {p}; found {count}")
-p.write_text(s.replace(old, new, 1))
+if count != expected:
+    raise SystemExit(f"Expected {expected} patch anchors in {p}; found {count}")
+p.write_text(s.replace(old, new))
 PY
 }
 
@@ -68,11 +69,11 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 
   # SQLCipher requires thread safety to remain enabled. The upstream
   # SQLite WASM makefile defaults this target to SQLITE_THREADSAFE=0.
-  replace_once ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1'
+  replace_exact_count ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1' 2
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
-  replace_once ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \\
+  replace_exact_count ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \\
     '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\n", zName, zNM);'
 
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
