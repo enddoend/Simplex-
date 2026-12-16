@@ -79,7 +79,10 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
     "$SQLCIPHER_SRC/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
 
-  SQLCIPHER_WASM_CFLAGS="-DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_THREADSAFE=1 -I$OPENSSL_PREFIX/include"
+  # SQLCipher's source selects its WebAssembly-safe atexit lifecycle only
+  # when __wasm__ is defined. Emscripten does not define that project macro
+  # automatically; without it sqlcipher.c emits an unsupported .fini_array.
+  SQLCIPHER_WASM_CFLAGS="-D__wasm__ -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_THREADSAFE=1 -I$OPENSSL_PREFIX/include"
   # GNUmakefile exposes the generated file as jswasm/sqlite3.mjs;
   # sqlite3.mjs is a variable value, not a standalone make target.
   make -C ext/wasm jswasm/sqlite3.mjs \
