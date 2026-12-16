@@ -7,6 +7,20 @@
   'use strict';
 
   const SESSION_RECORD_KEY = 'session-lifecycle';
+  // Argument counts exclude the AgentClient handle. They are pinned to the
+  // upstream AgentClient signatures; values remain opaque until a real bridge
+  // codec maps them to the Haskell types.
+  const AGENT_OPERATION_ARITY = Object.freeze({
+    createConnection: 10,
+    joinConnection: 8,
+    allowConnection: 3,
+    sendMessage: 4,
+    ackMessage: 3,
+    subscribeConnection: 1,
+    synchronizeRatchet: 3,
+    suspendConnection: 2,
+    deleteConnection: 2
+  });
 
   function endpointValue(contract, endpoint) {
     if (!contract || typeof contract.assertSecureEndpoint !== 'function') {
@@ -142,29 +156,59 @@
       return startPromise;
     }
 
-    async function createConnection(request) {
-      assertConnected();
-      if (!request || typeof request !== 'object' || Array.isArray(request)) {
-        throw new TypeError('A contact-scoped SimpleX connection request is required.');
+    function readOwnData(object, key, label) {
+      const descriptor = Object.getOwnPropertyDescriptor(object, key);
+      if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+        throw new TypeError(label + ' must be an own data property.');
       }
-      if (typeof request.localContactId !== 'string' ||
-          !/^[A-Za-z0-9_-]{1,96}$/.test(request.localContactId)) {
+      return descriptor.value;
+    }
+
+    async function invokeAgentOperation(operation, request) {
+      assertConnected();
+      if (!Object.prototype.hasOwnProperty.call(AGENT_OPERATION_ARITY, operation)) {
+        throw new TypeError('Unsupported SimpleX Agent v7 operation.');
+      }
+      if (!request || typeof request !== 'object' || Array.isArray(request)) {
+        throw new TypeError('A contact-scoped SimpleX Agent operation request is required.');
+      }
+      const prototype = Object.getPrototypeOf(request);
+      if (prototype !== Object.prototype && prototype !== null) {
+        throw new TypeError('SimpleX Agent operation request must be a plain object.');
+      }
+      const localContactId = readOwnData(request, 'localContactId', 'localContactId');
+      if (typeof localContactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(localContactId)) {
         throw new TypeError('A valid local SimpleX contact ID is required.');
       }
-      const localContactId = request.localContactId;
-      const agentRequest = request.agentRequest;
-      if (!agentRequest || typeof agentRequest !== 'object' || Array.isArray(agentRequest)) {
-        throw new TypeError('The reviewed SimpleX Agent connection request payload is required.');
+      const suppliedArguments = readOwnData(request, 'agentArguments', 'agentArguments');
+      const expectedArity = AGENT_OPERATION_ARITY[operation];
+      if (!Array.isArray(suppliedArguments) || suppliedArguments.length !== expectedArity) {
+        throw new TypeError(operation + ' requires exactly ' + expectedArity + ' upstream AgentClient arguments.');
       }
-      // Membership is checked immediately before handing the operation to the
-      // trusted Agent. No WP contact ID is inferred from the local SimpleX ID.
+      const agentArguments = new Array(expectedArity);
+      for (let index = 0; index < expectedArity; index += 1) {
+        const descriptor = Object.getOwnPropertyDescriptor(suppliedArguments, String(index));
+        if (!descriptor || !Object.prototype.hasOwnProperty.call(descriptor, 'value')) {
+          throw new TypeError('Agent argument arrays must be dense data-only arrays.');
+        }
+        agentArguments[index] = descriptor.value;
+      }
+      // No WP contact ID is inferred from the local SimpleX ID. The server
+      // authorizes this exact local relationship immediately before dispatch.
       const decision = await contactAccess.authorize(localContactId);
       if (!decision || decision.allowed !== true) {
-        throw new Error('SimpleX connection creation denied by WordPress contact and membership policy.');
+        throw new Error('SimpleX Agent operation denied by WordPress contact and membership policy.');
       }
       assertConnected();
       const agent = registry.getAgent();
-      return agent.createConnection(agentRequest);
+      if (!agent || typeof agent[operation] !== 'function') {
+        throw new Error('The registered Agent adapter does not expose the requested v7 operation.');
+      }
+      return agent[operation](...agentArguments);
+    }
+
+    async function createConnection(request) {
+      return invokeAgentOperation('createConnection', request);
     }
 
     async function stop(reason) {
@@ -208,10 +252,11 @@
     return Object.freeze({
       start,
       createConnection,
+      invokeAgentOperation,
       stop,
       getSnapshot: snapshot
     });
   }
 
-  return Object.freeze({ create });
+  return Object.freeze({ create, AGENT_OPERATION_ARITY });
 });
