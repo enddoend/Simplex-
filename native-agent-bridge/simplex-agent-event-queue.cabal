@@ -5,12 +5,16 @@ build-type: Simple
 license: AGPL-3.0-only
 
 library
-  exposed-modules: SimplexAgentBridge.EventQueue SimplexAgentBridge.RuntimeLifecycle
+  exposed-modules:
+      SimplexAgentBridge.EventQueue
+    , SimplexAgentBridge.RuntimeLifecycle
+    , SimplexAgentBridge.OfficialRuntime
   hs-source-dirs: src
   build-depends:
       base >=4.16 && <5
     , simplexmq ==7.1.1.1
     , stm >=2.5
+    , transformers >=0.5
   default-language: GHC2021
   ghc-options: -Wall
 
