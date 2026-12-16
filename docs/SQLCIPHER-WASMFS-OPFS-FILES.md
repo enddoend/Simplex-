@@ -10,7 +10,7 @@ The JavaScript inspector therefore calls `navigator.storage.getDirectory()` and 
 
 ## API
 
-`PFCCSimplexSqlCipherWasmfsOpfsFiles.create({ scope, navigator })` is worker-only.
+`PFCCSimplexSqlCipherWasmfsOpfsFiles.create({ scope, storage })` is worker-only. Pass the browser's `navigator.storage` object explicitly. The adapter resolves native methods from their prototype descriptors without invoking accessor-backed substitutes.
 
 - `readPersistedFiles(databaseId)` reads the main database and any present `-wal`, `-journal`, and `-shm` files.
 - `cleanup(databaseId)` removes only those four allowlisted filenames.
