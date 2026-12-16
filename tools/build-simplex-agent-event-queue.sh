@@ -43,7 +43,7 @@ if len(matches) != 1:
 
 lines[matches[0]] = f"packages: . {bridge}"
 lines.extend(["", "package simplexmq", "  flags: +client_library"])
-content = "\\n".join(lines) + "\\n"
+content = "\n".join(lines) + "\n"
 project.write_text(content, encoding="utf-8")
 
 if f"packages: . {bridge}" not in content.splitlines():
