@@ -4,7 +4,12 @@ const assert=require('node:assert/strict');
 const Runtime=require('../../assets/js/storage/smp-sqlcipher-worker-runtime.js');
 function setup(options={}){
  const calls=[];
- const scope={crypto:{getRandomValues(bytes){bytes.fill(7);return bytes;}},navigator:{locks:{request(){}}}};
+ const crypto={getRandomValues(bytes){bytes.fill(7);return bytes;}};
+ const locks={request(){}};
+ const scope=options.platformAccessors?Object.create(Object.create(Object.prototype,{
+  crypto:{get(){return crypto;},configurable:true},
+  navigator:{get(){return Object.create(Object.prototype,{locks:{get(){return locks;},configurable:true}});},configurable:true}
+ })): {crypto,navigator:{locks}};
  const lockProvider={close:async()=>{calls.push('lock-close');}};
  const adapter={state:'new',initialize:async()=>{calls.push('initialize');adapter.state='ready';},createDatabase:async()=>({}),openDatabase:async()=>({}),readPersistedFiles:async()=>[],cleanup:async()=>{},close:async()=>{calls.push('adapter-close');adapter.state='closed';}};
  const lockModule={create:opts=>{calls.push(['lock-create',opts.resource]);return lockProvider;}};
@@ -90,4 +95,12 @@ test('allows a failed encrypted-storage fixture to be retried',async()=>{
  const result=await h.runtime.verifyEncryptedStorage();
  assert.equal(result.passed,true);
  assert.equal(attempts,2);
+});
+
+
+test('resolves native-style inherited worker crypto, navigator and locks getters',async()=>{
+ const h=setup({platformAccessors:true});
+ await h.runtime.initialize();
+ assert.ok(h.calls.some(x=>Array.isArray(x)&&x[0]==='lock-create'));
+ await h.runtime.close();
 });

@@ -102,7 +102,7 @@ function makeEnvironment(options = {}) {
   };
   const adapter = api.create({ scope, sqlite3, lockProvider, admissionApi, secureContext: options.secureContext === false ? false : true });
   return {
-    adapter, events, files, active, firstSql,
+    adapter, events, files, active, firstSql, scope, sqlite3, lockProvider,
     get released() { return released; },
     get shutdown() { return shutdown; }
   };
@@ -250,4 +250,25 @@ test('exposes immutable admission evidence on the adapter', () => {
   assert.equal(env.adapter.admission.admitted, true);
   assert.equal(env.adapter.admission.productionReady, false);
   assert.equal(Object.isFrozen(env.adapter.admission), true);
+});
+
+
+test('resolves native-style inherited WorkerGlobalScope and Navigator capability getters', async () => {
+  const env = makeEnvironment();
+  const navigatorPrototype = Object.create(Object.prototype, {
+    storage: { get() { return env.scope.navigator.storage; }, configurable: true }
+  });
+  const workerPrototype = Object.create(Object.prototype, {
+    crypto: { get() { return env.scope.crypto; }, configurable: true },
+    navigator: { get() { return Object.create(navigatorPrototype); }, configurable: true },
+    FileSystemFileHandle: { get() { return env.scope.FileSystemFileHandle; }, configurable: true }
+  });
+  const workerScope = Object.create(workerPrototype);
+  const adapter = api.create({
+    scope: workerScope, sqlite3: env.sqlite3, lockProvider: env.lockProvider,
+    admissionApi, secureContext: true
+  });
+  await adapter.initialize();
+  assert.equal(adapter.state, 'ready');
+  await adapter.close();
 });
