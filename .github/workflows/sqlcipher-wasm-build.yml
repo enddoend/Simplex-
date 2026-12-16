@@ -29,6 +29,11 @@ jobs:
       - name: Check out plugin
         uses: actions/checkout@v4
 
+      - name: Install native OpenSSL headers and library for c-pp
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes --no-install-recommends libssl-dev
+
       - name: Verify preinstalled build dependencies
         run: |
           for tool in git make perl python3 zip; do command -v "$tool"; done
