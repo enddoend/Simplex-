@@ -21,8 +21,8 @@ if [[ "$actual_commit" != "$UPSTREAM_COMMIT" ]]; then
 fi
 
 cat > "$PROJECT_FILE" <<EOF
+import: $WORK_DIR/cabal.project
 packages:
-  $WORK_DIR
   $BRIDGE_DIR
 
 package simplexmq
