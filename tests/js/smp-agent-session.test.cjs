@@ -132,6 +132,7 @@ test('serializes shutdown that races provenance registration', async () => {
   const writes = [];
   const vaultBridge = {
     async put(_ns, _key, value) { writes.push(value.state); },
+    async get() { return null; },
     isActive() { return true; }
   };
   const session = Session.create({
