@@ -20,6 +20,28 @@ test('requires reviewed decrypt and validation implementation', () => {
   }), /decryptor/);
 });
 
+
+test('blocks inbound decrypt and ratchet commit when membership is revoked', async () => {
+  let committed = false;
+  let decrypted = false;
+  const instance = processor.create({
+    repository: {
+      async commitInboundRatchetStep() { committed = true; }
+    },
+    lockManager: { run: async (_id, operation) => operation() },
+    agentMessageChain,
+    eReadyValidator,
+    authorizeContact: async () => ({ allowed: false }),
+    decryptAndValidate: async () => { decrypted = true; }
+  });
+  await assert.rejects(instance.process({
+    contactId: 'creator-12',
+    messageId: new Uint8Array(24).fill(1)
+  }), /membership is not authorized/);
+  assert.equal(committed, false);
+  assert.equal(decrypted, false);
+});
+
 test('passes persisted ciphertext to authenticated decryptor and commits result', async () => {
   const messageId = new Uint8Array(24).fill(7);
   let captured;
@@ -43,6 +65,7 @@ test('passes persisted ciphertext to authenticated decryptor and commits result'
     lockManager,
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async (input) => {
       assert.equal(input.contactId, 'creator-12');
       assert.equal(input.ratchetState.counter, 4);
@@ -66,6 +89,7 @@ test('rejects invalid router message ID and missing contact', async () => {
     lockManager: { run() {} },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({ nextState: {}, message: {} })
   });
   await assert.rejects(instance.process({ contactId: 'x', messageId: new Uint8Array(23) }), /24-byte/);
@@ -93,6 +117,7 @@ test('validates EREADY against pending sync state while retaining normal agent c
     lockManager: { run: async (_id, operation) => operation() },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({
       nextState: { ratchet: 'next' },
       message: { type: 'control', body: 'ratchet_ready' },
@@ -120,6 +145,7 @@ test('rejects EREADY when no pending synchronization exists', async () => {
     lockManager: { run: async (_id, operation) => operation() },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({
       nextState: {}, message: { type: 'control' }, agentMessage: ready
     })
@@ -153,6 +179,7 @@ test('routes authenticated A_RCVD receipts through the receipt processor under t
         } }], result: { acknowledged: [4n] } };
       }
     },
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({
       nextState: {}, message: { type: 'control', body: 'delivery_receipts' }, agentMessage: deliveryReceipts
     })
@@ -177,6 +204,7 @@ test('fails closed if authenticated A_RCVD is received without receipt processor
     lockManager: { run: async (_id, operation) => operation() },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({ nextState: {}, message: { type: 'control' }, agentMessage: deliveryReceipts })
   });
   await assert.rejects(instance.process({ contactId: 'contact-receipts', messageId }), /Staged delivery receipt updates are required/);
@@ -198,6 +226,7 @@ test('passes authenticated E2EE ciphertext into the same inbound ratchet commit 
     lockManager: { run: async (_id, operation) => operation() },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({
       nextState: { counter: 2 },
       message: { type: 'text', body: 'test plaintext is not copied into thread storage' },
@@ -226,6 +255,7 @@ test('refuses partial thread persistence configuration', async () => {
     lockManager: { run: async (_id, operation) => operation() },
     agentMessageChain,
     eReadyValidator,
+    authorizeContact: async () => true,
     decryptAndValidate: async () => ({
       nextState: {}, message: { type: 'text' }, agentMessage
     })
