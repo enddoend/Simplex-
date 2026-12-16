@@ -82,3 +82,23 @@ test('closes a partially opened handle when sqlite3_open reports an error',()=>{
  assert.throws(()=>f.adapter.openDatabase('0123456789abcdef0123456789abcdef',key),/open failed/);
  assert.equal(f.closed,1);
 });
+
+test('accepts the encrypted fixture verifier argument contract',()=>{
+ const f=fixture();
+ const filename='/pfcc-simplex-fixtures/fixture-0123456789abcdef0123456789abcdef.db';
+ const db=f.adapter.createDatabase({filename,keyBytes:key,keyMustBeAppliedBeforeSql:true});
+ assert.equal(db.databasePath,'/pfcc-simplex/fixture-0123456789abcdef0123456789abcdef.db');
+ db.close();
+ assert.throws(()=>f.adapter.openDatabase({filename,keyBytes:key,keyMustBeAppliedBeforeSql:false}),/key-first contract/);
+ assert.throws(()=>f.adapter.openDatabase({filename:'/escape.db',keyBytes:key,keyMustBeAppliedBeforeSql:true}),/allowlist/);
+});
+
+test('rejects accessor-backed fixture arguments without invoking them',()=>{
+ const f=fixture();
+ let invoked=false;
+ const options={keyBytes:key,keyMustBeAppliedBeforeSql:true};
+ Object.defineProperty(options,'filename',{get(){invoked=true;return '/pfcc-simplex-fixtures/fixture-0123456789abcdef0123456789abcdef.db';}});
+ assert.throws(()=>f.adapter.openDatabase(options),/own data property/);
+ assert.equal(invoked,false);
+ assert.equal(f.mountCalls,0);
+});
