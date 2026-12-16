@@ -108,3 +108,45 @@ test('cleans up the registered adapter if connection startup fails', async () =>
   assert.equal(calls.some(call => call[0] === 'disconnect'), true);
   assert.equal(session.getSnapshot().state, 'failed');
 });
+
+test('serializes shutdown that races provenance registration', async () => {
+  let releaseRegistration;
+  let disconnected = 0;
+  let registered = false;
+  const registry = {
+    register() {
+      return new Promise(resolve => {
+        releaseRegistration = () => {
+          registered = true;
+          resolve({
+            metadata: { protocolFamily: 'simplex-agent', transport: 'wss', sourceRevision: 'b'.repeat(40), buildId: 'race-test' },
+            async connect() {}
+          });
+        };
+      });
+    },
+    async disconnect() { disconnected += 1; registered = false; },
+    getState() { return registered ? 'registered' : 'verifying'; },
+    getAgent() { return null; }
+  };
+  const writes = [];
+  const vaultBridge = {
+    async put(_ns, _key, value) { writes.push(value.state); },
+    isActive() { return true; }
+  };
+  const session = Session.create({
+    registry,
+    vaultBridge,
+    contactAccess: { async authorize() { return { allowed: true }; } },
+    contract: { assertSecureEndpoint(value) { return value; } }
+  });
+  const starting = session.start({ endpoint: 'wss://relay.example', adapter: {}, evidence: {} });
+  await Promise.resolve();
+  const stopping = session.stop('race');
+  releaseRegistration();
+  await assert.rejects(starting, /superseded/);
+  assert.equal(await stopping, true);
+  assert.equal(disconnected, 1);
+  assert.equal(session.getSnapshot().state, 'stopped');
+  assert.equal(writes.at(-1), 'stopped');
+});
