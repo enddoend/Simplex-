@@ -34,6 +34,11 @@ final class PFCC_Contacts_REST {
 				),
 			),
 		) );
+		register_rest_route( PFCC_REST_NAMESPACE, '/contacts/(?P<id>\\d+)/chat-access', array(
+			'methods' => WP_REST_Server::READABLE,
+			'callback' => array( $this, 'authorize_chat' ),
+			'permission_callback' => array( $this, 'require_signed_device' ),
+		) );
 		register_rest_route( PFCC_REST_NAMESPACE, '/contacts/(?P<id>\d+)/transition', array(
 			'methods' => WP_REST_Server::CREATABLE,
 			'callback' => array( $this, 'transition' ),
