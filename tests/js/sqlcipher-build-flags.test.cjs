@@ -1,0 +1,42 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const script = fs.readFileSync(
+  path.join(__dirname, '../../tools/build-sqlcipher-wasm.sh'),
+  'utf8'
+);
+
+const requiredLifecycleFlags = [
+  '-DSQLITE_EXTRA_INIT=sqlcipher_extra_init',
+  '-DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init',
+  '-DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown'
+];
+
+test('SQLCipher lifecycle hooks are included in the primary WASM compiler flags', () => {
+  const declaration = script.match(/SQLCIPHER_WASM_CFLAGS="([^"]+)"/);
+  assert.ok(declaration, 'SQLCIPHER_WASM_CFLAGS must be declared');
+  for (const flag of requiredLifecycleFlags) {
+    assert.ok(declaration[1].includes(flag), 'Missing primary compiler flag: ' + flag);
+  }
+});
+
+test('SQLCipher lifecycle hooks are also passed to SQLite WASM c-pp make recipes', () => {
+  const patch = script.match(
+    /replace_exact_count ext\/wasm\/GNUmakefile '([^']+)' '([^']+)' 2/
+  );
+  assert.ok(patch, 'GNUmakefile patch must target both upstream THREADSAFE definitions');
+  for (const flag of requiredLifecycleFlags) {
+    assert.ok(patch[2].includes(flag), 'Missing c-pp make recipe flag: ' + flag);
+  }
+  assert.equal(patch[2].includes('-DSQLITE_THREADSAFE=1'), true);
+  assert.equal(patch[2].includes('-DSQLITE_HAS_CODEC'), true);
+  assert.equal(patch[2].includes('-DSQLCIPHER_CRYPTO_OPENSSL'), true);
+});
+
+test('the build fails closed if upstream GNUmakefile patch anchors drift', () => {
+  assert.match(script, /replace_exact_count ext\/wasm\/GNUmakefile/);
+  assert.match(script, /Expected \$\{expected\} patch anchors/);
+});
