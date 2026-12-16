@@ -59,6 +59,7 @@ main = do
   closed <- takeMVar result
   assert "active flag transition releases blocked reader" (closed == Nothing)
 
+  assert "all 48 upstream constructors have dispatch tags" (fromEnum (maxBound :: AgentEventTag) + 1 == 48)
   assert "connection event tag" (agentEventTag (AEvt SAEConn OK) == EventOK)
   assert "agent lifecycle event tag" (agentEventTag (AEvt SAENone SUSPENDED) == EventSUSPENDED)
   assert "receive-file event tag" (agentEventTag (AEvt SAERcvFile (RFPROG 1 2)) == EventRFPROG)
