@@ -34,7 +34,7 @@ test('closes adapter before releasing the Web Locks provider',async()=>{
  assert.equal(await h.runtime.close(),true);
  assert.deepEqual(h.calls.slice(-2),['adapter-close','lock-close']);
  assert.equal(h.runtime.state,'closed');
- await assert.rejects(h.runtime.initialize(),/closed/);
+ assert.throws(()=>h.runtime.initialize(),/closed/);
 });
 test('fails closed outside a dedicated secure worker',()=>{
  const scope={document:{},crypto:{},navigator:{}};
