@@ -8,6 +8,7 @@ SQLCIPHER_REV="9c847bda1c2a24f1fdec634399529253163766fc"
 SQLCIPHER_TAG="v4.22.0"
 OPENSSL_REV="fb7fab9fa6f4869eaa8fbb97e0d593159f03ffe4"
 OPENSSL_TAG="openssl-3.3.2"
+EMSCRIPTEN_VERSION="4.0.12"
 
 fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 require_command() { command -v "$1" >/dev/null 2>&1 || fail "Missing build tool: $1"; }
@@ -29,6 +30,8 @@ PY
 
 for cmd in git make emcc emar emranlib emmake python3 node sha256sum; do require_command "$cmd"; done
 [[ -n "${EMSDK:-}" && -d "$EMSDK" ]] || fail "EMSDK must point to the activated Emscripten SDK."
+EMCC_VERSION_LINE="$(emcc --version | head -n 1)"
+[[ "$EMCC_VERSION_LINE" == *"$EMSCRIPTEN_VERSION"* ]] || fail "Expected Emscripten $EMSCRIPTEN_VERSION; found: $EMCC_VERSION_LINE"
 
 rm -rf "$WORK_DIR" "$OUT_DIR"
 mkdir -p "$WORK_DIR" "$OUT_DIR"
@@ -37,6 +40,7 @@ printf '%s\n' '[1/5] Fetching pinned official SQLCipher source'
 git clone --filter=blob:none https://github.com/sqlcipher/sqlcipher.git "$WORK_DIR/sqlcipher"
 git -C "$WORK_DIR/sqlcipher" checkout --detach "$SQLCIPHER_REV"
 [[ "$(git -C "$WORK_DIR/sqlcipher" rev-parse HEAD)" == "$SQLCIPHER_REV" ]] || fail "SQLCipher source revision mismatch."
+[[ "$(git -C "$WORK_DIR/sqlcipher" describe --tags --exact-match 2>/dev/null || true)" == "$SQLCIPHER_TAG" ]] || fail "SQLCipher release tag does not match the pinned commit."
 
 printf '%s\n' '[2/5] Fetching pinned OpenSSL source'
 git clone --filter=blob:none https://github.com/openssl/openssl.git "$WORK_DIR/openssl"
