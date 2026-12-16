@@ -1,0 +1,70 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const Locks = require('../../assets/js/storage/smp-sqlite-worker-lock-coordinator.js');
+const L = Locks.lockLevels;
+const R = Locks.resultCodes;
+test('allows multiple shared locks and a single reserved lock', () => {
+  const manager = Locks.create();
+  const a = manager.openFile('main.sqlite');
+  const b = manager.openFile('main.sqlite');
+  assert.equal(a.xLock(L.SHARED), R.OK);
+  assert.equal(b.xLock(L.SHARED), R.OK);
+  assert.equal(a.xLock(L.RESERVED), R.OK);
+  assert.equal(b.xLock(L.RESERVED), R.BUSY);
+  assert.equal(b.xCheckReservedLock(), 1);
+  assert.equal(manager.stats().handles, 2);
+});
+test('pending lock blocks new readers while existing readers may finish', () => {
+  const manager = Locks.create();
+  const writer = manager.openFile('db');
+  const reader = manager.openFile('db');
+  assert.equal(writer.xLock(L.SHARED), R.OK);
+  assert.equal(reader.xLock(L.SHARED), R.OK);
+  assert.equal(writer.xLock(L.RESERVED), R.OK);
+  assert.equal(writer.xLock(L.PENDING), R.OK);
+  const lateReader = manager.openFile('db');
+  assert.equal(lateReader.xLock(L.SHARED), R.BUSY);
+  assert.equal(reader.xUnlock(L.NONE), R.OK);
+  assert.equal(writer.xLock(L.EXCLUSIVE), R.OK);
+});
+test('exclusive lock is denied while another shared reader remains', () => {
+  const manager = Locks.create();
+  const writer = manager.openFile('db');
+  const reader = manager.openFile('db');
+  writer.xLock(L.SHARED); reader.xLock(L.SHARED);
+  assert.equal(writer.xLock(L.RESERVED), R.OK);
+  assert.equal(writer.xLock(L.PENDING), R.OK);
+  assert.equal(writer.xLock(L.EXCLUSIVE), R.BUSY);
+  assert.equal(writer.lockLevel(), L.PENDING);
+  assert.equal(reader.xUnlock(L.NONE), R.OK);
+  assert.equal(writer.xLock(L.EXCLUSIVE), R.OK);
+});
+test('downgrade releases stronger locks in SQLite order', () => {
+  const manager = Locks.create();
+  const a = manager.openFile('db'); const b = manager.openFile('db');
+  a.xLock(L.SHARED); a.xLock(L.RESERVED); a.xLock(L.PENDING); a.xLock(L.EXCLUSIVE);
+  assert.equal(a.xUnlock(L.SHARED), R.OK);
+  assert.equal(a.lockLevel(), L.SHARED);
+  assert.equal(b.xLock(L.SHARED), R.OK);
+  assert.equal(b.xLock(L.RESERVED), R.OK);
+});
+test('closing a handle releases its locks and is idempotent', () => {
+  const manager = Locks.create();
+  const a = manager.openFile('db'); const b = manager.openFile('db');
+  a.xLock(L.SHARED); a.xLock(L.RESERVED);
+  assert.equal(a.xClose(), R.OK); assert.equal(a.xClose(), R.OK);
+  assert.equal(b.xLock(L.SHARED), R.OK); assert.equal(b.xLock(L.RESERVED), R.OK);
+  assert.equal(manager.stats().handles, 1);
+});
+test('rejects invalid levels, identifiers, limits and browser-window context', () => {
+  assert.throws(() => Locks.create({ scope: { document: {} } }), /dedicated worker/);
+  assert.throws(() => Locks.create({ maxHandles: 0 }), /handle limit/);
+  const manager = Locks.create();
+  assert.throws(() => manager.openFile('../db'), /identifier/);
+  const handle = manager.openFile('db');
+  assert.equal(handle.xLock(99), R.MISUSE);
+  assert.equal(handle.xUnlock(L.SHARED), R.MISUSE);
+  manager.close();
+  assert.throws(() => manager.openFile('db'), /closed/);
+});
