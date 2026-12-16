@@ -95,14 +95,22 @@
    const leaf=validateFilename(filename);
    const directory=await getDirectory(false);
    const result=[];
+   let mainDatabasePresent=false;
    for(const suffix of SUFFIXES){
     try{
      const handle=await directory.getFileHandle(leaf+suffix);
      const file=await handle.getFile();
      const bytes=new Uint8Array(await file.arrayBuffer());
+     if(suffix===''){
+      mainDatabasePresent=true;
+      if(!bytes.byteLength)throw new Error('The main SQLCipher fixture database is empty.');
+     }
      if(bytes.byteLength)result.push(bytes);
-    }catch(error){if(!notFound(error))throw new Error('Could not inspect persisted SQLCipher fixture files.');}
+    }catch(error){
+     if(!notFound(error))throw new Error('Could not inspect persisted SQLCipher fixture files.');
+    }
    }
+   if(!mainDatabasePresent)throw new Error('The main SQLCipher fixture database is missing.');
    return result;
   }
   async function cleanup(filename){
