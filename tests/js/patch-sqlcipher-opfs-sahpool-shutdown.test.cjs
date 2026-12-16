@@ -17,7 +17,7 @@ const source = [
 test('exposes a non-destructive shutdown through upstream pauseVfs()', () => {
   const result = patch(source);
   assert.ok(result.includes(sentinel));
-  assert.match(result, /shutdown\(\)\{ this\.\#p\.pauseVfs\(\); if\(!this\.\#p\.isPaused\(\)\) throw new Error\("SQLCipher SAH Pool did not enter the paused state\."\); return true \}/);
+  assert.ok(result.includes('shutdown(){ this.#p.pauseVfs(); if(!this.#p.isPaused()) throw new Error("SQLCipher SAH Pool did not enter the paused state."); return true }'));
   assert.match(result, /async removeVfs\(\)\{ return this\.#p\.removeVfs\(\) \}/);
   assert.equal(result.includes('removeEntry(OPAQUE_DIR_NAME'), false);
 });
@@ -33,5 +33,5 @@ test('fails closed when the pinned upstream source layout changes', () => {
 
 test('shutdown verifies that upstream pauseVfs actually left the pool paused', () => {
   const result = patch(source);
-  assert.match(result, /this\\.#p\\.pauseVfs\\(\\); if\\(!this\\.#p\\.isPaused\\(\\)\\)/);
+  assert.ok(result.includes('this.#p.pauseVfs(); if(!this.#p.isPaused())'));
 });
