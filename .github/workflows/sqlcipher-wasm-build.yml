@@ -5,6 +5,7 @@ on:
     paths:
       - 'tools/build-sqlcipher-wasm.sh'
       - 'tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs'
+      - 'tests/js/patch-sqlcipher-opfs-sahpool-shutdown.test.cjs'
       - '.github/workflows/sqlcipher-wasm-build.yml'
   workflow_dispatch:
 
