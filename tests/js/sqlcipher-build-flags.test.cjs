@@ -37,7 +37,7 @@ test('SQLCipher lifecycle hooks are also passed to SQLite WASM c-pp make recipes
 });
 
 test('native c-pp helper links host OpenSSL separately from the pinned WASM archive', () => {
-  assert.match(script, /replace_exact_count ext\\/wasm\\/GNUmakefile '-DCMPP_OMIT_D_PIPE -lm' '-DCMPP_OMIT_D_PIPE -lm -lcrypto' 1/);
+  assert.ok(script.includes("replace_exact_count ext/wasm/GNUmakefile '-DCMPP_OMIT_D_PIPE -lm' '-DCMPP_OMIT_D_PIPE -lm -lcrypto' 1"));
   assert.match(script, /Host OpenSSL libcrypto development files are required/);
   assert.match(script, /separately compiled pinned OpenSSL WASM archive/);
 });
