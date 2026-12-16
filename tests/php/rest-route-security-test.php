@@ -48,6 +48,7 @@ $expected = array(
 	'pfcc/v1/creator-applications' => array( 'POST' => 'require_signed_device' ),
 	'pfcc/v1/creator-applications/me' => array( 'GET' => 'require_login' ),
 	'pfcc/v1/contacts' => array( 'GET' => 'require_login', 'POST' => 'require_signed_device' ),
+	'pfcc/v1/contacts/(?P<id>\\d+)/chat-access' => array( 'GET' => 'require_signed_device' ),
 	'pfcc/v1/contacts/(?P<id>\\d+)/transition' => array( 'POST' => 'require_signed_device' ),
 	'pfcc/v1/devices' => array( 'GET' => 'require_login' ),
 	'pfcc/v1/devices/challenge' => array( 'POST' => 'require_login' ),
