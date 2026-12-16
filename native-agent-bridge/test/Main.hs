@@ -2,6 +2,8 @@
 
 module Main (main) where
 
+import Control.Concurrent (forkIO)
+import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
@@ -50,8 +52,10 @@ main = do
   -- An active queue waits for data; after closure, it returns Nothing.
   activeQueue <- newTBQueueIO 1
   active <- newTVarIO True
+  result <- newEmptyMVar
+  _ <- forkIO $ atomically (readTransmissionQueueUntilInactiveSTM active activeQueue) >>= putMVar result
   atomically $ writeTVar active False
-  closed <- atomically $ readTransmissionQueueUntilInactiveSTM active activeQueue
+  closed <- takeMVar result
   assert "active flag transition releases blocked reader" (closed == Nothing)
 
   putStrLn "Official SimpleX Agent typed event queue adapter: PASS"
