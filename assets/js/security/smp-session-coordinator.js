@@ -116,8 +116,8 @@
         throw new TypeError('Vault lifecycle factory returned an invalid controller.');
       }
 
-      lifecycle.start();
       try {
+        lifecycle.start();
         await client.unlock(passphrase);
         if (terminal || state !== 'unlocking') throw new Error('SimpleX session was locked during unlock.');
         lifecycle.unlock();
