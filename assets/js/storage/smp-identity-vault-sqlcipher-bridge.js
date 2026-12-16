@@ -33,7 +33,8 @@
  function create(options){
   const o=options||{};
   const crypto=own(o,'crypto','Worker Web Crypto');
-  const subtle=own(crypto,'subtle','Web Crypto subtle API');
+  const subtle=crypto.subtle;
+  if(!subtle||(typeof subtle!=='object'&&typeof subtle!=='function'))throw new TypeError('Web Crypto subtle API is unavailable.');
   const importKey=method(subtle,'importKey','Web Crypto importKey');
   const deriveBits=method(subtle,'deriveBits','Web Crypto deriveBits');
   async function withDatabaseKey(input,operation){
@@ -60,6 +61,7 @@
       return await operation(key);
      }finally{
       source.fill(0);
+      if(secret instanceof Uint8Array)secret.fill(0);
       if(key)key.fill(0);
       salt.fill(0);
      }
