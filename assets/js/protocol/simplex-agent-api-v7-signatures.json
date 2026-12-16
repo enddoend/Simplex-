@@ -1,0 +1,47 @@
+{
+  "contract": "simplex-agent-client-api",
+  "agentApiVersion": 7,
+  "smpAgentProtocolVersion": 8,
+  "upstreamRepository": "https://github.com/simplex-chat/simplexmq",
+  "upstreamCommit": "30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2",
+  "upstreamModule": "src/Simplex/Messaging/Agent.hs",
+  "note": "Exact pinned Haskell type signatures for the browser-to-trusted-Agent adapter boundary. This manifest is provenance metadata, not a JSON wire codec.",
+  "operations": {
+    "createConnection": {
+      "argumentCount": 10,
+      "signature": "ConnectionModeI c => AgentClient -> NetworkRequestMode -> UserId -> Bool -> Bool -> SConnectionMode c -> Maybe (UserConnLinkData c) -> Maybe CRClientData -> CR.InitialKeys -> UseRatchetKeys -> SubscriptionMode -> AE (ConnId, CreatedConnLink c)"
+    },
+    "joinConnection": {
+      "argumentCount": 8,
+      "signature": "AgentClient -> NetworkRequestMode -> UserId -> ConnId -> Bool -> ConnectionRequestUri c -> ConnInfo -> PQSupport -> SubscriptionMode -> AE SndQueueSecured"
+    },
+    "allowConnection": {
+      "argumentCount": 3,
+      "signature": "AgentClient -> ConnId -> ConfirmationId -> ConnInfo -> AE ()"
+    },
+    "sendMessage": {
+      "argumentCount": 4,
+      "signature": "AgentClient -> ConnId -> PQEncryption -> MsgFlags -> MsgBody -> AE (AgentMsgId, PQEncryption)"
+    },
+    "ackMessage": {
+      "argumentCount": 3,
+      "signature": "AgentClient -> ConnId -> AgentMsgId -> Maybe MsgReceiptInfo -> AE ()"
+    },
+    "subscribeConnection": {
+      "argumentCount": 1,
+      "signature": "AgentClient -> ConnId -> AE ()"
+    },
+    "synchronizeRatchet": {
+      "argumentCount": 3,
+      "signature": "AgentClient -> ConnId -> PQSupport -> Bool -> AE ConnectionStats"
+    },
+    "suspendConnection": {
+      "argumentCount": 2,
+      "signature": "AgentClient -> NetworkRequestMode -> ConnId -> AE ()"
+    },
+    "deleteConnection": {
+      "argumentCount": 2,
+      "signature": "AgentClient -> NetworkRequestMode -> ConnId -> AE ()"
+    }
+  }
+}
