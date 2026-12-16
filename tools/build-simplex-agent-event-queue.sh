@@ -32,7 +32,7 @@ EOF
 cabal --version
 ghc --version
 cabal update
-cabal test --project-file="$PROJECT_FILE" simplex-agent-event-queue:event-queue-test --jobs=2
+cabal test --project-file="$PROJECT_FILE" simplex-agent-event-queue --jobs=2
 
 echo "Pinned SimpleX Agent event queue adapter build: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
