@@ -54,3 +54,16 @@ These metadata checks and provenance-evidence snapshots are admission controls o
 - Run interoperability tests against unmodified SimpleX clients and official SMP routers.
 - Verify ratchet persistence, crash recovery, queue rotation, ACK behavior, and membership revocation under real transport conditions.
 - Keep production messaging disabled until those gates pass.
+
+## Upstream Agent library build implications
+
+The pinned `simplexmq.cabal` manifest exposes `Simplex.Messaging.Agent` and related Agent modules as part of the `simplexmq` library. It also defines a `client_library` flag that disables server-related executables. This is a useful starting point for an embedded-client build investigation, but it is **not** a browser/WASM build target.
+
+The same library manifest currently includes native/platform-sensitive dependencies and build inputs, including:
+
+- C sources for SHA-512, SNTRUP761, BLS12-381 (`blst`) and BBS cryptography, plus assembly sources.
+- A linked `crypto` library.
+- `direct-sqlcipher` and `sqlcipher-simple` for the default SQLite storage configuration.
+- Haskell networking, TLS, sockets, HTTP/2, concurrency/STM and filesystem packages.
+
+Therefore, the `client_library` flag only removes server-related code; it does not demonstrate that the Agent and its complete cryptographic/storage dependency graph can compile to WebAssembly or run inside browser workers. The correct next engineering experiment is a separate, minimal upstream build spike that proves the Agent module, cryptography, persistent store and browser networking/storage abstractions together. No custom crypto substitutions or weakened storage backend are acceptable as a shortcut.
