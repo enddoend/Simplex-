@@ -13,7 +13,7 @@ module SimplexAgentBridge.EventQueue
 where
 
 import Control.Concurrent.STM (STM, TBQueue, atomically, readTBQueue, tryReadTBQueue)
-import Simplex.Messaging.Agent.Client (AgentClient (subQ))
+import Simplex.Messaging.Agent.Client (AgentClient (..))
 import Simplex.Messaging.Agent.Protocol (ATransmission)
 
 -- | Block until the official Agent client has queued its next transmission.
