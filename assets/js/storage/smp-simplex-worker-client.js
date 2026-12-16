@@ -25,21 +25,50 @@
   const rpc=own(settings,'messagePortModule','MessagePort RPC module');
   const crypto=own(settings,'crypto','Web Crypto provider');
   const timeoutMs=settings.timeoutMs===undefined?20000:settings.timeoutMs;
+  const shutdownTimeoutMs=settings.shutdownTimeoutMs===undefined?1500:settings.shutdownTimeoutMs;
   if(typeof Channel!=='function')throw new TypeError('MessageChannel constructor is required.');
   if(!rpc||typeof rpc.createClient!=='function')throw new TypeError('MessagePort RPC client module is required.');
   if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>60000)throw new RangeError('Worker startup timeout is outside the permitted range.');
-  let worker=null,port=null,rpcClient=null,closed=false,starting=null;
+  if(!Number.isInteger(shutdownTimeoutMs)||shutdownTimeoutMs<100||shutdownTimeoutMs>10000)throw new RangeError('Worker shutdown timeout is outside the permitted range.');
+  let worker=null,port=null,rpcClient=null,closed=false,starting=null,closing=null;
+  async function awaitWorkerShutdown(target){
+   if(!target||typeof target.addEventListener!=='function'||typeof target.removeEventListener!=='function')return false;
+   const requestId='pfcc-lock-'+Date.now().toString(36);
+   return new Promise(resolve=>{
+    let settled=false;
+    const finish=value=>{
+     if(settled)return;settled=true;clearTimeout(timer);
+     target.removeEventListener('message',receive);
+     resolve(value);
+    };
+    const receive=event=>{
+     const message=event&&event.data;
+     if(!message||message.contract!==CONTRACT||message.requestId!==requestId)return;
+     if(message.type==='locked')finish(true);
+     else if(message.type==='lock-error')finish(false);
+    };
+    const timer=setTimeout(()=>finish(false),shutdownTimeoutMs);
+    target.addEventListener('message',receive);
+    try{target.postMessage({contract:CONTRACT,type:'lock',requestId});}
+    catch(_){finish(false);}
+   });
+  }
   function closeResources(){
-   if(closed)return false;
+   if(closing)return closing;
+   if(closed)return Promise.resolve(false);
    closed=true;
-   if(rpcClient){try{rpcClient.close();}catch(_){}rpcClient=null;}
-   if(port){try{port.close();}catch(_){}port=null;}
-   if(worker){
-    try{worker.postMessage({contract:CONTRACT,type:'lock'});}catch(_){}
-    try{worker.terminate();}catch(_){}
-    worker=null;
-   }
-   return true;
+   closing=(async()=>{
+    if(rpcClient){try{rpcClient.close();}catch(_){}rpcClient=null;}
+    if(port){try{port.close();}catch(_){}port=null;}
+    if(worker){
+     const target=worker;
+     await awaitWorkerShutdown(target);
+     try{target.terminate();}catch(_){}
+     worker=null;
+    }
+    return true;
+   })();
+   return closing;
   }
   async function unlock(passphrase){
    if(closed)throw new Error('Worker client is closed.');
@@ -74,8 +103,8 @@
     if(!handshake)throw new Error('Worker handshake failed.');
     rpcClient=rpc.createClient({port,crypto});
     return true;
-   })().catch(error=>{
-    closeResources();
+   })().catch(async error=>{
+    await closeResources();
     throw error;
    }).finally(()=>{starting=null;});
    return starting;
@@ -87,7 +116,7 @@
   }
   function close(){
    if(starting)return starting.catch(()=>{}).then(()=>closeResources());
-   return Promise.resolve(closeResources());
+   return closeResources();
   }
   return Object.freeze({
    contract:'pfcc-simplex-worker-client-v1',
