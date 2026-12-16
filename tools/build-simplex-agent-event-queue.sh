@@ -30,20 +30,27 @@ import sys
 project = pathlib.Path(sys.argv[1])
 bridge = sys.argv[2]
 content = project.read_text(encoding="utf-8")
-import re
+lines = content.splitlines()
 
-pattern = re.compile(r"(?m)^packages:\s*\.\s*$")
-content, replacements = pattern.subn(lambda _: f"packages: . {bridge}", content, count=1)
-if replacements != 1:
-    raise SystemExit("Expected exactly one active upstream cabal.project package declaration")
-content += chr(10) + "package simplexmq" + chr(10) + "  flags: +client_library" + chr(10)
+# Match the complete active declaration, not commented examples or
+# whitespace that can span line boundaries in a regular expression.
+matches = [index for index, line in enumerate(lines) if line.strip() == "packages: ."]
+if len(matches) != 1:
+    raise SystemExit(
+        "Expected exactly one active upstream cabal.project declaration "
+        "'packages: .'; found " + str(len(matches))
+    )
+
+lines[matches[0]] = f"packages: . {bridge}"
+lines.extend(["", "package simplexmq", "  flags: +client_library"])
+content = "\\n".join(lines) + "\\n"
 project.write_text(content, encoding="utf-8")
+
 if f"packages: . {bridge}" not in content.splitlines():
     raise SystemExit("Adapter package was not added to the upstream Cabal project")
 if "  flags: +client_library" not in content.splitlines():
     raise SystemExit("Official simplexmq client_library flag was not enabled")
 PY
-
 cd "$WORK_DIR"
 cabal --version
 ghc --version
