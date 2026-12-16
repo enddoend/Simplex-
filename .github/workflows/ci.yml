@@ -37,3 +37,27 @@ jobs:
       - name: Lint all PHP files
         run: |
           find . -type f -name "*.php" -print0 | xargs -0 -r -n1 php -l
+
+  sqlcipher-sahpool-source-patch:
+    name: Verify patch against pinned SQLCipher v4.9.0 source
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Fetch exact SQLCipher v4.9.0 source
+        env:
+          SQLCIPHER_COMMIT: c7e811b399379c948b423872ad7ba91d2ce38434
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/sqlcipher/ext/wasm/api"
+          curl --fail --location --silent --show-error \
+            "https://raw.githubusercontent.com/sqlcipher/sqlcipher/$SQLCIPHER_COMMIT/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js" \
+            --output "$RUNNER_TEMP/sqlcipher/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
+      - name: Verify non-destructive shutdown patch on upstream source
+        run: |
+          node tools/verify-sqlcipher-opfs-sahpool-patch.cjs \
+            "$RUNNER_TEMP/sqlcipher/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
