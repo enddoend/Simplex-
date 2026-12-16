@@ -49,6 +49,8 @@ test('starts a provenance-registered agent over WSS and persists non-secret sess
   const { session, calls } = fixture();
   const result = await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: { reviewed: true } });
   assert.equal(result.state, 'connected');
+  assert.equal(result.agent.agentProtocolVersion, 7);
+  assert.equal(result.agent.transportRole, 'agent-bridge');
   assert.equal(calls.some(call => call[0] === 'register'), true);
   assert.equal(calls.some(call => call[0] === 'connect' && call[1] === 'wss://relay.example/simplex'), true);
   const persisted = calls.find(call => call[0] === 'put');
