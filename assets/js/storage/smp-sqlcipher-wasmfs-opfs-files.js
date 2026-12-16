@@ -9,7 +9,7 @@
  const PREFIX='fixture-';
  const SUFFIXES=['','-wal','-journal','-shm'];
  const MAX_FILE_BYTES=64*1024*1024;
- const MAX_TOTAL_BYTES=128*1024*1024;
+ const MAX_TOTAL_BYTES=96*1024*1024;
  function ownData(object,key,label){
   if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
   const descriptor=Object.getOwnPropertyDescriptor(object,key);
