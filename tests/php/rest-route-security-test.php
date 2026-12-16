@@ -68,5 +68,5 @@ foreach ( $expected as $route => $methods ) {
 	}
 }
 
-expect_route( 8 === count( $pfcc_registered_routes ), 'only the eight expected route patterns are registered' );
+expect_route( 9 === count( $pfcc_registered_routes ), 'only the nine expected route patterns are registered' );
 echo "All REST route security tests passed.\\n";
