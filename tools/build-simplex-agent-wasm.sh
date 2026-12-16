@@ -18,6 +18,7 @@ fi
 
 ghc_version="$(wasm32-wasi-ghc --numeric-version)"
 cabal_version="$(wasm32-wasi-cabal --numeric-version)"
+cabal_minor="$(cut -d. -f1,2 <<< "$cabal_version")"
 printf 'WASM GHC: %s\nWASM Cabal: %s\n' "$ghc_version" "$cabal_version"
 
 # aeson in the pinned SimpleXMQ dependency graph rejects GHC 9.14's
@@ -27,8 +28,8 @@ if [[ "$ghc_version" != 9.10.* ]]; then
   exit 1
 fi
 
-# ghc-wasm-meta documents a Cabal 3.14-or-earlier requirement.
-if [[ "$(printf '%s\n' 3.14 "$cabal_version" | sort -V | tail -n1)" != 3.14 ]]; then
+# ghc-wasm-meta documents Cabal 3.14 or earlier.
+if [[ "$(printf '%s\n' 3.14 "$cabal_minor" | sort -V | tail -n1)" != 3.14 ]]; then
   echo "Cabal $cabal_version is newer than the supported 3.14 line" >&2
   exit 1
 fi
