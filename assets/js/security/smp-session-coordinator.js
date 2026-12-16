@@ -61,28 +61,41 @@
       }
 
       state = 'unlocking';
-      const client = createWorkerClient();
+      let client;
+      try {
+        client = createWorkerClient();
+      } catch (error) {
+        state = 'locked';
+        throw error;
+      }
       if (!client || typeof client.unlock !== 'function' || typeof client.close !== 'function') {
         state = 'locked';
         throw new TypeError('Worker client factory returned an invalid client.');
       }
       workerClient = client;
-      accessGuard = createAccessGuard({ authorize });
+      try {
+        accessGuard = createAccessGuard({ authorize });
+      } catch (error) {
+        await cleanup('access-guard-factory-failed');
+        throw error;
+      }
       if (!accessGuard || typeof accessGuard.run !== 'function' || typeof accessGuard.close !== 'function') {
-        workerClient = null;
-        accessGuard = null;
-        state = 'locked';
-        await client.close();
+        await cleanup('invalid-access-guard');
         throw new TypeError('Access guard factory returned an invalid guard.');
       }
-      lifecycle = createVaultLifecycle({
-        accountId,
-        idleMs: settings.idleMs,
-        document: settings.document,
-        window: settings.window,
-        channelFactory: settings.channelFactory,
-        onLock: (reason) => cleanup(reason)
-      });
+      try {
+        lifecycle = createVaultLifecycle({
+          accountId,
+          idleMs: settings.idleMs,
+          document: settings.document,
+          window: settings.window,
+          channelFactory: settings.channelFactory,
+          onLock: (reason) => cleanup(reason)
+        });
+      } catch (error) {
+        await cleanup('vault-lifecycle-factory-failed');
+        throw error;
+      }
       if (!lifecycle || typeof lifecycle.start !== 'function' ||
           typeof lifecycle.unlock !== 'function' || typeof lifecycle.lock !== 'function' ||
           typeof lifecycle.destroy !== 'function') {
@@ -127,8 +140,8 @@
 
     async function lock(reason) {
       if (terminal) return false;
-      if (lifecycle && state === 'unlocked') lifecycle.lock(reason || 'manual');
       const wasActive = state !== 'locked';
+      if (lifecycle && wasActive) lifecycle.lock(reason || 'manual');
       await cleanup(reason || 'manual');
       return wasActive;
     }
