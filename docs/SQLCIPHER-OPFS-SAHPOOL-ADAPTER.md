@@ -1,7 +1,7 @@
 # SQLCipher OPFS SyncAccessHandle Pool adapter
 
-**Status:** adapter prototype; SQLCipher WASM build and browser encryption fixture still unverified  \\
-**Branch:** `feature/sqlcipher-wasm-engine-build-20261216`  \\
+**Status:** adapter prototype; SQLCipher WASM build and browser encryption fixture still unverified  \
+**Branch:** `feature/sqlcipher-wasm-engine-build-20261216`  \
 **Build PR:** #37
 
 ## Decision
@@ -80,6 +80,6 @@ These tests use mocked SQLite/OPFS/lock capabilities. They do not prove SQLCiphe
 ## Source references
 
 - SQLCipher v4.22.0 SAH Pool VFS: https://github.com/sqlcipher/sqlcipher/blob/9c847bda1c2a24f1fdec634399529253163766fc/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js
-- SQLCipher v4.22.0 WASM API makefile: https://github.com/sqlcipher/sqlcipher/blob/v4.9.0/ext/wasm/GNUmakefile
+- SQLCipher v4.22.0 WASM API makefile: https://github.com/sqlcipher/sqlcipher/blob/9c847bda1c2a24f1fdec634399529253163766fc/ext/wasm/GNUmakefile
 - SQLite OPFS persistence options: https://sqlite.org/wasm/doc/tip/persistence.md
 - SQLCipher WASM build recipe (pinned reference): https://github.com/7mind/sqlcipher-wasm/tree/ecb5b2d977b302ba7a94bd0bd0868433a2fdb627
