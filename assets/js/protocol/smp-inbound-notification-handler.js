@@ -17,11 +17,16 @@
     const settings = options || {};
     const parser = settings.responseParser;
     const deliveryLedger = settings.deliveryLedger;
+    const resolveContactForQueue = settings.resolveContactForQueue;
+    const authorizeContact = settings.authorizeContact;
     const onOtherNotification = typeof settings.onOtherNotification === 'function'
       ? settings.onOtherNotification : function () {};
 
     if (!parser || typeof parser.parse !== 'function') throw new TypeError('An SMP router response parser is required.');
     if (!deliveryLedger || typeof deliveryLedger.process !== 'function') throw new TypeError('A durable inbound delivery ledger is required.');
+    if (typeof resolveContactForQueue !== 'function' || typeof authorizeContact !== 'function') {
+      throw new TypeError('A queue-to-contact resolver and server-authoritative membership authorization callback are required.');
+    }
 
     async function handleEnvelope(input, errorParser) {
       if (!input || typeof input !== 'object') throw new TypeError('A decoded SMP transmission envelope is required.');
@@ -44,6 +49,14 @@
       if (!(response.messageId instanceof Uint8Array) ||
           !(response.encryptedBody instanceof Uint8Array)) {
         throw new TypeError('SMP MSG parser did not return a binary router ID and encrypted body.');
+      }
+      const contactId = await resolveContactForQueue(new Uint8Array(queueId));
+      if (typeof contactId !== 'string' || !/^[A-Za-z0-9_-]{1,96}$/.test(contactId)) {
+        throw new Error('Inbound SMP notification is blocked: queue is not bound to a known contact.');
+      }
+      const access = await authorizeContact(contactId);
+      if (access !== true && !(access && access.allowed === true)) {
+        throw new Error('Inbound SMP notification is blocked: contact membership is not authorized.');
       }
       const delivery = await deliveryLedger.process({
         queueId: new Uint8Array(queueId),
