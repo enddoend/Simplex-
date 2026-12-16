@@ -4,19 +4,20 @@ const assert=require('node:assert/strict');
 const api=require('../../assets/js/storage/smp-sqlcipher-wasmfs-opfs-mount.js');
 
 function fixture(overrides={}){
- const scope={navigator:{storage:{getDirectory:async()=>({})}}};
+ const scope={};
+ const storage={getDirectory:async()=>({})};
  const module={_pfcc_sqlcipher_opfs_mount:()=>0};
- return {scope,module,...overrides};
+ return {scope,storage,module,...overrides};
 }
 
 test('requires a dedicated worker context',()=>{
- const f=fixture({scope:{document:{},navigator:{storage:{getDirectory:async()=>({})}}}});
+ const f=fixture({scope:{document:{}},storage:{getDirectory:async()=>({})}});
  assert.throws(()=>api.create(f),/dedicated worker/);
 });
 
 test('requires OPFS capability and the compiled mount export',()=>{
- assert.throws(()=>api.create({scope:{navigator:{}},module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/Storage API is required/);
- assert.throws(()=>api.create({scope:{navigator:{storage:{getDirectory(){}}}},module:{}}),/mount export/);
+ assert.throws(()=>api.create({scope:{},storage:{},module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/Storage API is required/);
+ assert.throws(()=>api.create({scope:{},storage:{getDirectory(){}},module:{}}),/mount export/);
 });
 
 test('mounts once and returns a stable mount descriptor',()=>{
@@ -55,4 +56,13 @@ test('does not invoke getter-backed module exports',()=>{
 
 test('requires a callable mount export',()=>{
  assert.throws(()=>api.create(fixture({module:{_pfcc_sqlcipher_opfs_mount:7}})),/must be callable/);
+});
+
+test('accepts native-style inherited data methods without invoking accessors',()=>{
+ class Storage { async getDirectory(){return {};} }
+ const storage=new Storage();
+ let invoked=false;
+ Object.defineProperty(Storage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});},configurable:true});
+ assert.throws(()=>api.create({scope:{},storage,module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/data method/);
+ assert.equal(invoked,false);
 });
