@@ -100,7 +100,7 @@ jobs:
           test -n "$page_id"
           test "$(printf '%s\n' "$page_id" | wc -l)" -eq 1
           wp eval '
-            $page = get_post((int) getenv("PFCC_PAGE_ID"));
+            $page = get_page_by_path("vip-chat", OBJECT, "page");
             if (!$page || $page->post_title !== "VIP CHAT" || $page->post_name !== "vip-chat" || $page->post_status !== "publish" || trim($page->post_content) !== "[pf_cc_chat]") {
               fwrite(STDERR, "VIP CHAT page contract failed\n");
               exit(1);
