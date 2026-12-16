@@ -8,6 +8,8 @@ function fixture(overrides = {}) {
   const adapter = {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
+    transportRole: 'agent-bridge',
+    agentProtocolVersion: 7,
     sourceRevision: '0123456789abcdef0123456789abcdef01234567',
     buildId: 'reviewed-build-1',
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
@@ -26,6 +28,8 @@ test('accepts a pinned SimpleX Agent adapter and freezes its public facade', () 
   const wrapped = contract.createAgentAdapter(adapter);
   assert.equal(wrapped.metadata.protocolFamily, 'simplex-agent');
   assert.equal(wrapped.metadata.transport, 'wss');
+  assert.equal(wrapped.metadata.transportRole, 'agent-bridge');
+  assert.equal(wrapped.metadata.agentProtocolVersion, 7);
   assert.equal(Object.isFrozen(wrapped), true);
   assert.equal(Object.isFrozen(wrapped.metadata), true);
 });
@@ -34,6 +38,8 @@ test('requires exact adapter metadata and rejects unsupported transport', () => 
   for (const overrides of [
     { protocolFamily: 'other' },
     { transport: 'ws' },
+    { transportRole: 'direct-smp-relay' },
+    { agentProtocolVersion: 6 },
     { sourceRevision: '' },
     { buildId: '' }
   ]) {
