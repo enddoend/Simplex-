@@ -112,3 +112,16 @@ test('treats omitted secure-context assertion as a failed requirement', () => {
   assert.equal(result.admitted, false);
   assert.ok(result.failures.includes('secure-context-required'));
 });
+
+test('supports the native prototype accessor shape used by browser Crypto.subtle', () => {
+  const subtle = { digest() {} };
+  const cryptoPrototype = Object.create(Object.prototype);
+  Object.defineProperty(cryptoPrototype, 'subtle', {
+    configurable: true,
+    get() { return subtle; }
+  });
+  const cryptoProvider = Object.create(cryptoPrototype);
+  const result = api.inspect(setup({ crypto: cryptoProvider }));
+  assert.equal(result.admitted, true);
+  assert.deepEqual(result.failures, []);
+});
