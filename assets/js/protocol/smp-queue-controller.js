@@ -26,6 +26,7 @@
     const commandBuilder = settings.commandBuilder;
     const parseIds = settings.parseIds;
     const authorizeContact = settings.authorizeContact;
+    const bindQueueToContact = settings.bindQueueToContact;
     const buildCreateCommand = settings.buildCreateCommand;
     const authorization = settings.authorization === undefined
       ? new Uint8Array(0) : copyBytes(settings.authorization, 'SMP authorization', 0, 255);
@@ -37,6 +38,7 @@
     if (!responseParser || typeof responseParser.parse !== 'function') throw new TypeError('The SMP router response parser is required.');
     if (!commandBuilder || typeof commandBuilder.subscribe !== 'function') throw new TypeError('The SMP command builder is required.');
     if (typeof authorizeContact !== 'function') throw new TypeError('A server-authoritative contact membership authorization callback is required.');
+    if (typeof bindQueueToContact !== 'function') throw new TypeError('An encrypted queue-to-contact binding callback is required.');
     if (typeof buildCreateCommand !== 'function' || typeof parseIds !== 'function') {
       throw new TypeError('Protocol-reviewed CREATE command and IDS payload parser functions are required.');
     }
@@ -88,6 +90,7 @@
         const response = await request(command, 'IDS', null, contactId);
         const ids = await parseIds(response.payload, context || {});
         if (!ids || typeof ids !== 'object') throw new TypeError('IDS parser did not return queue metadata.');
+        await bindQueueToContact(copyBytes(ids.queueId, 'SMP queue ID', 16, 24), contactId);
         const accepted = lifecycle.acceptIds({ queueId: ids.queueId, serverDhKey: ids.serverDhKey });
         queueId = accepted.queueId;
         boundContactId = contactId;
