@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const api = require('../../assets/js/storage/smp-sqlcipher-opfs-sahpool-adapter.js');
+const admissionApi = require('../../assets/js/storage/smp-sqlcipher-sahpool-admission.js');
 
 const ID = '0123456789abcdef0123456789abcdef';
 const FILENAME = '/pfcc-simplex-fixtures/fixture-' + ID + '.db';
@@ -22,7 +23,7 @@ function makeEnvironment(options = {}) {
       }
     },
     FileSystemFileHandle: FileHandle,
-    crypto: {}
+    crypto: { subtle: { digest() {} } }
   };
   const lease = Object.freeze({
     release() {
@@ -99,7 +100,7 @@ function makeEnvironment(options = {}) {
       } : pool;
     }
   };
-  const adapter = api.create({ scope, sqlite3, lockProvider });
+  const adapter = api.create({ scope, sqlite3, lockProvider, admissionApi, secureContext: options.secureContext === false ? false : true });
   return {
     adapter, events, files, active, firstSql,
     get released() { return released; },
@@ -192,7 +193,9 @@ test('rejects a window context before touching storage', () => {
   assert.throws(() => api.create({
     scope: windowScope,
     sqlite3: { installOpfsSAHPoolVfs() {} },
-    lockProvider: { acquire() {} }
+    lockProvider: { acquire() {} },
+    admissionApi,
+    secureContext: true
   }), /dedicated worker/);
 });
 
@@ -214,10 +217,37 @@ test('rejects accessor-backed SQLCipher installer methods without invoking them'
   assert.throws(() => api.create({
     scope: {
       navigator: { storage: { getDirectory() {} } },
-      FileSystemFileHandle: class { createSyncAccessHandle() {} }
+      FileSystemFileHandle: class { createSyncAccessHandle() {} },
+      crypto: { subtle: { digest() {} } }
     },
     sqlite3,
-    lockProvider: { acquire() {} }
-  }), /own data property/);
+    lockProvider: { acquire() {} },
+    admissionApi,
+    secureContext: true
+  }), /sqlcipher-sahpool-installer-unavailable/);
   assert.equal(invoked, false);
+});
+
+test('rejects a failed admission before acquiring a lock or installing the VFS', () => {
+  const env = makeEnvironment();
+  assert.throws(() => api.create({
+    scope: env.scope || {
+      navigator: { storage: { getDirectory() {} } },
+      FileSystemFileHandle: class { createSyncAccessHandle() {} },
+      crypto: { subtle: { digest() {} } }
+    },
+    sqlite3: { installOpfsSAHPoolVfs() {} },
+    lockProvider: { acquire() {} },
+    admissionApi,
+    secureContext: false
+  }), /secure-context-required/);
+  assert.equal(env.events.some((event) => event.startsWith('lease-acquire:')), false);
+  assert.equal(env.events.includes('pool-install'), false);
+});
+
+test('exposes immutable admission evidence on the adapter', () => {
+  const env = makeEnvironment();
+  assert.equal(env.adapter.admission.admitted, true);
+  assert.equal(env.adapter.admission.productionReady, false);
+  assert.equal(Object.isFrozen(env.adapter.admission), true);
 });

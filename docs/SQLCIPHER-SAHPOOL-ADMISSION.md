@@ -5,7 +5,7 @@
 
 ## Purpose
 
-This gate provides one fail-closed preflight before creating the SQLCipher OPFS SyncAccessHandle Pool adapter. It reports all missing browser/runtime capabilities in one immutable result so the application can explain why local encrypted storage cannot start.
+This gate is mandatory in the SQLCipher OPFS SyncAccessHandle Pool adapter constructor. The adapter runs one fail-closed preflight before acquiring the lifetime lock or installing the VFS. It reports all missing browser/runtime capabilities in one immutable result so the application can explain why local encrypted storage cannot start.
 
 It deliberately does not open OPFS, acquire a Web Lock, install the VFS, execute SQL, or inspect encryption state.
 
@@ -26,19 +26,24 @@ Capability methods are inspected through property descriptors. Accessor-backed m
 ## Example
 
 ```js
-const report = PFCCSimplexSqlCipherSahPoolAdmission.inspect({
+const admissionApi = PFCCSimplexSqlCipherSahPoolAdmission;
+const lockProvider = PFCCSimplexWebLockProvider.create({ locks, crypto: webCrypto });
+const adapter = PFCCSimplexSqlCipherOpfsSahPoolAdapter.create({
   scope: workerScope,
   secureContext: workerSecureContext,
-  crypto: webCrypto,
-  storage: workerNavigatorStorage,
-  FileSystemFileHandle,
-  lockProvider: PFCCSimplexWebLockProvider.create({ locks, crypto: webCrypto }),
+  admissionApi,
+  lockProvider,
   sqlite3
 });
 
+// Adapter creation performs the preflight synchronously and throws before
+// acquiring the lock or installing the VFS when any capability is missing.
+// The immutable report remains available for diagnostics.
+const report = adapter.admission;
 if (!report.admitted) {
   throw new Error('Encrypted storage unavailable: ' + report.failures.join(', '));
 }
+await adapter.initialize();
 ```
 
 The bootstrap must supply the actual worker's capability references. Do not pass window APIs into a worker adapter.
@@ -69,3 +74,7 @@ The gate must not be treated as a substitute for worker startup, lifetime Web Lo
 Only the worker scope is structurally mandatory to call `inspect`. Other capability inputs are optional from the preflight's perspective: an omitted, accessor-backed, or invalid capability is reported as its corresponding failure code instead of aborting the inspection at the first missing field. This lets the UI present a complete remediation list.
 
 The secure-context assertion is also mandatory for admission. Omitting it is equivalent to `secureContext: false`; it is never inferred from a URL or guessed by the gate.
+
+## Adapter wiring
+
+`PFCCSimplexSqlCipherOpfsSahPoolAdapter.create` requires the admission API and an explicit secure-context assertion. It passes the worker's crypto provider, OPFS storage, `FileSystemFileHandle`, lock provider, and SQLCipher installer into `inspect`. A failed report causes synchronous construction failure before any lock acquisition or VFS installation. On success, the immutable report is exposed as `adapter.admission` for diagnostics; it is not a runtime or cryptographic attestation.

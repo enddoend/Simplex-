@@ -60,19 +60,30 @@
   const scope=data(o,'scope','Worker scope');
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
   if('document' in scope)throw new Error('SQLCipher OPFS SAH Pool adapter requires a dedicated worker.');
-    const navigatorObject=scope.navigator;
-  if(!navigatorObject)throw new TypeError('Worker navigator is unavailable.');
-  const storage=navigatorObject.storage;
-  if(!storage)throw new TypeError('OPFS storage is unavailable.');
-  method(storage,'getDirectory','OPFS storage.getDirectory');
-  const fileHandleCtor=scope.FileSystemFileHandle;
-  if(typeof fileHandleCtor!=='function')throw new TypeError('FileSystemFileHandle constructor is unavailable.');
-  const fileHandlePrototype=fileHandleCtor.prototype;
-  method(fileHandlePrototype,'createSyncAccessHandle','OPFS SyncAccessHandle API');
+  const admissionApi=data(o,'admissionApi','SQLCipher SAH Pool admission API');
+  if(data(admissionApi,'contract','Admission contract')!=='pfcc-sqlcipher-sahpool-admission-v1')throw new TypeError('A supported SQLCipher SAH Pool admission API is required.');
+  const inspect=method(admissionApi,'inspect','SQLCipher SAH Pool admission inspector');
+  const secureContext=data(o,'secureContext','Secure-context assertion');
+  const cryptoProvider=data(scope,'crypto','Worker Web Crypto provider');
+  const navigatorObject=data(scope,'navigator','Worker navigator');
+  const storage=data(navigatorObject,'storage','OPFS storage');
+  const fileHandleCtor=data(scope,'FileSystemFileHandle','FileSystemFileHandle constructor');
   const sqlite3=data(o,'sqlite3','SQLCipher SQLite WASM API');
-  const install= data(sqlite3,'installOpfsSAHPoolVfs','SQLCipher OPFS SAH Pool installer');
-  if(typeof install!=='function')throw new TypeError('SQLCipher OPFS SAH Pool installer must be callable.');
   const lockProvider=data(o,'lockProvider','Web Locks provider');
+  const admissionReport=inspect.call(admissionApi,{
+   scope,secureContext,crypto:cryptoProvider,storage,
+   FileSystemFileHandle:fileHandleCtor,lockProvider,sqlite3
+  });
+  if(!admissionReport||data(admissionReport,'admitted','Admission decision')!==true){
+   const failures=admissionReport&&Array.isArray(admissionReport.failures)?admissionReport.failures:[];
+   throw new Error('SQLCipher OPFS SAH Pool admission rejected: '+failures.join(', '));
+  }
+  method(storage,'getDirectory','OPFS storage.getDirectory');
+  if(typeof fileHandleCtor!=='function')throw new TypeError('FileSystemFileHandle constructor is unavailable.');
+  const fileHandlePrototype=data(fileHandleCtor,'prototype','FileSystemFileHandle prototype');
+  method(fileHandlePrototype,'createSyncAccessHandle','OPFS SyncAccessHandle API');
+  const install=data(sqlite3,'installOpfsSAHPoolVfs','SQLCipher OPFS SAH Pool installer');
+  if(typeof install!=='function')throw new TypeError('SQLCipher OPFS SAH Pool installer must be callable.');
   const acquire=method(lockProvider,'acquire','Web Locks lifetime lease API');
   let state='new';
   let initPromise=null;
@@ -262,6 +273,7 @@
 
   return Object.freeze({
    contract:CONTRACT,
+   admission:admissionReport,
    initialize,
    createDatabase,
    openDatabase,
