@@ -80,3 +80,27 @@ test('captures the Web Locks request capability at construction', async () => {
   locks.request = async () => { throw new Error('replacement request must not run'); };
   assert.equal(await provider.withLock('captured', async () => 42), 42);
 });
+
+
+test('acquires a lifetime lease and keeps the resource locked until release', async () => {
+  const locks = makeLocks();
+  const provider = api.create({ locks, crypto: webcrypto, TextEncoder });
+  const lease = await provider.acquire('simplex-sqlcipher-opfs-sahpool-v1');
+  assert.equal(typeof lease.release, 'function');
+  assert.equal(locks.held.size, 1);
+  await assert.rejects(
+    provider.withLock('simplex-sqlcipher-opfs-sahpool-v1', async () => true),
+    /busy in another tab/
+  );
+  await lease.release();
+  assert.equal(locks.held.size, 0);
+});
+
+test('rejects a lifetime lease when another tab owns the resource', async () => {
+  const locks = makeLocks();
+  const provider = api.create({ locks, crypto: webcrypto, TextEncoder });
+  const name = await provider.lockName('simplex-sqlcipher-opfs-sahpool-v1');
+  locks.held.add(name);
+  await assert.rejects(provider.acquire('simplex-sqlcipher-opfs-sahpool-v1'), /busy in another tab/);
+  assert.equal(locks.held.has(name), true);
+});
