@@ -38,7 +38,7 @@ test('rejects invalid database identity, salt and missing unlocked session capab
  const h=setup();
  await assert.rejects(h.bridge.withDatabaseKey({sessionStore:h.sessionStore,databaseId:'../bad',salt:new Uint8Array(32)},()=>{}),/identity/);
  await assert.rejects(h.bridge.withDatabaseKey({sessionStore:h.sessionStore,databaseId:'ok',salt:new Uint8Array(8)},()=>{}),/exactly 32/);
- await assert.rejects(h.bridge.withDatabaseKey({sessionStore:{},databaseId:'ok',salt:new Uint8Array(32)},()=>{}),/withDerivedKey/);
+ await assert.rejects(h.bridge.withDatabaseKey({sessionStore:{},databaseId:'ok',salt:new Uint8Array(32)},()=>{}),/derived-key capability/);
 });
 test('wipes derived key when callback throws',async()=>{
  const h=setup(),salt=new Uint8Array(32);let ref;
