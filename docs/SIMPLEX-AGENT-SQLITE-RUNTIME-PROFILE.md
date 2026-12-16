@@ -86,3 +86,27 @@ created by `create()` in the same loaded module instance. A caller cannot
 forge a plain object with copied fields and use it to bypass profile admission.
 This provenance check is an in-memory API boundary, not a defense against
 compromise of the JavaScript realm or replacement of the module itself.
+
+
+## Live connection inspector adapter
+
+`assets/js/storage/smp-agent-sqlite-connection-inspector.js` adds a narrow
+adapter for an already-open synchronous SQLite connection. It reads the
+runtime version, SQLCipher `cipher_version`, required PRAGMAs,
+`PRAGMA compile_options`, and `PRAGMA function_list`; the connection adapter
+must also report the VFS name for the active database handle. It then produces
+the exact observation shape accepted by `verifyRuntime()`.
+
+The adapter accepts only own data-valued methods named `selectValue`,
+`selectAll`, and `getVfsName`. Query methods must be synchronous, and
+metadata rows are validated before values are copied. The SQL statements are
+fixed constants; caller-supplied SQL is never executed.
+
+This closes part of the gap between build-time claims and querying a live
+connection, but it is not a production SQLite/WASM binding. No SQLCipher
+binary, OPFS VFS, VFS-name C API bridge, or official SimpleX Agent database is
+included or opened by this module. The future integration must implement these
+three methods against the actual SQLite connection and independently verify
+that `getVfsName()` reports the VFS attached to the active database handle.
+The adapter's observations remain untrusted until the binding and binary are
+pinned, audited, and tested in a real browser environment.
