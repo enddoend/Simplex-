@@ -91,3 +91,24 @@ test('returns immutable admission evidence', () => {
   assert.equal(Object.isFrozen(result.requirements), true);
   assert.throws(() => result.failures.push('forged'), TypeError);
 });
+
+test('reports every omitted capability instead of aborting at the first missing input', () => {
+  const result = api.inspect({ scope: {} });
+  assert.equal(result.admitted, false);
+  assert.deepEqual(result.failures, [
+    'secure-context-required',
+    'web-crypto-unavailable',
+    'opfs-unavailable',
+    'opfs-sync-access-handle-unavailable',
+    'web-locks-lifetime-lease-unavailable',
+    'sqlcipher-sahpool-installer-unavailable'
+  ]);
+});
+
+test('treats omitted secure-context assertion as a failed requirement', () => {
+  const args = setup();
+  delete args.secureContext;
+  const result = api.inspect(args);
+  assert.equal(result.admitted, false);
+  assert.ok(result.failures.includes('secure-context-required'));
+});

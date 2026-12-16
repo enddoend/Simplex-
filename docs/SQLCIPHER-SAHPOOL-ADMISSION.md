@@ -63,3 +63,9 @@ The result always carries:
 - `productionReady: false`
 
 The gate must not be treated as a substitute for worker startup, lifetime Web Lock acquisition, the SQLCipher `cipher_version` check, wrong-key rejection, correct-key reopen, persisted-byte inspection, or browser interoperability testing.
+
+## Missing-input behavior
+
+Only the worker scope is structurally mandatory to call `inspect`. Other capability inputs are optional from the preflight's perspective: an omitted, accessor-backed, or invalid capability is reported as its corresponding failure code instead of aborting the inspection at the first missing field. This lets the UI present a complete remediation list.
+
+The secure-context assertion is also mandatory for admission. Omitting it is equivalent to `secureContext: false`; it is never inferred from a URL or guessed by the gate.
