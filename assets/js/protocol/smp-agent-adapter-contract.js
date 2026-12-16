@@ -43,7 +43,8 @@
     const protocolFamily = ownDataValue(adapter, 'protocolFamily', 'protocolFamily');
     const transport = ownDataValue(adapter, 'transport', 'transport');
     const transportRole = ownDataValue(adapter, 'transportRole', 'transportRole');
-    const agentProtocolVersion = ownDataValue(adapter, 'agentProtocolVersion', 'agentProtocolVersion');
+    const agentApiVersion = ownDataValue(adapter, 'agentApiVersion', 'agentApiVersion');
+    const smpAgentProtocolVersion = ownDataValue(adapter, 'smpAgentProtocolVersion', 'smpAgentProtocolVersion');
     const sourceRevision = ownDataValue(adapter, 'sourceRevision', 'sourceRevision');
     const buildId = ownDataValue(adapter, 'buildId', 'buildId');
 
@@ -53,8 +54,11 @@
     if (transport !== 'wss' || transportRole !== 'agent-bridge') {
       throw new TypeError('WSS must terminate at an explicitly identified trusted Agent bridge, not be treated as a direct SMP relay connection.');
     }
-    if (agentProtocolVersion !== 7) {
-      throw new TypeError('Only the documented SimpleX SMP Agent protocol version 7 is accepted by this adapter contract.');
+    if (agentApiVersion !== 7) {
+      throw new TypeError('Only the documented SimpleX Agent API version 7 is accepted by this adapter contract.');
+    }
+    if (smpAgentProtocolVersion !== 8) {
+      throw new TypeError('Only the pinned upstream SMP Agent wire protocol version 8 is accepted by this adapter contract.');
     }
     if (typeof sourceRevision !== 'string' || !/^[a-f0-9]{40,64}$/i.test(sourceRevision)) {
       throw new TypeError('Adapter sourceRevision must be an immutable 40–64 character hexadecimal upstream commit ID.');
@@ -62,7 +66,7 @@
     if (typeof buildId !== 'string' || !buildId.trim() || buildId.length > 128) {
       throw new TypeError('Adapter buildId must identify the reviewed adapter build.');
     }
-    return Object.freeze({ protocolFamily, transport, transportRole, agentProtocolVersion, sourceRevision, buildId });
+    return Object.freeze({ protocolFamily, transport, transportRole, agentApiVersion, smpAgentProtocolVersion, sourceRevision, buildId });
   }
 
   function assertSecureEndpoint(endpoint) {
