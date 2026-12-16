@@ -20,6 +20,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check browser application JavaScript syntax
+        run: node --check assets/js/app.js
       - name: Run JavaScript tests
         run: node --test tests/js/*.test.cjs
       - name: Run SQLCipher fixture lifecycle regression tests
@@ -118,13 +120,23 @@ jobs:
           test "$(printf '%s\n' "$page_ids" | sed '/^$/d' | wc -l)" -eq 1
           wp eval '
             $routes = rest_get_server()->get_routes();
-            $found = false;
-            foreach (array_keys($routes) as $route) {
-              if (strpos($route, "/pfcc/v1/") === 0) { $found = true; break; }
-            }
-            if (!$found) {
-              fwrite(STDERR, "No /pfcc/v1/ REST routes registered\n");
+            $chat_route = "/pfcc/v1/contacts/(?P<id>\\d+)/chat-access";
+            if (!isset($routes[$chat_route])) {
+              fwrite(STDERR, "Signed chat access route was not registered\\n");
               exit(1);
             }
-            echo "PFCC REST route registration: PASS\n";
+            $secured = false;
+            foreach ($routes[$chat_route] as $definition) {
+              $permission = $definition["permission_callback"] ?? null;
+              if (!empty($definition["methods"]["GET"]) && is_array($permission) &&
+                  isset($permission[1]) && $permission[1] === "require_signed_device") {
+                $secured = true;
+                break;
+              }
+            }
+            if (!$secured) {
+              fwrite(STDERR, "Chat access route is missing signed-device authorization\\n");
+              exit(1);
+            }
+            echo "Signed chat access REST route: PASS\\n";
           ' --path="$WP_PATH" --allow-root

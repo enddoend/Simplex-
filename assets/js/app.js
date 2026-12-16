@@ -54,6 +54,32 @@
 		} finally { store.close(); }
 	}
 
+
+	async function signedApiGet(path) {
+		if (!window.PFCCVaultStore || !window.PFCCDeviceClient) throw new Error('Device signing components are unavailable. Reload the page and try again.');
+		const passphrase = window.prompt('Enter your local vault passphrase to verify chat access.');
+		if (!passphrase) throw new Error('Chat access verification was cancelled.');
+		const store = new window.PFCCVaultStore.VaultStore();
+		try {
+			const check = await store.get('vault/check', passphrase);
+			if (!check || check.purpose !== 'pfcc-vault-check' || check.version !== 1) throw new Error('The local vault passphrase is incorrect.');
+			const [records, deviceResponse] = await Promise.all([store.list(), api('devices')]);
+			const activeIds = new Set((deviceResponse.items || []).filter((device) => device.status === 'active').map((device) => String(device.device_uuid).toLowerCase()));
+			const keyRecord = records.find((record) => record.id.startsWith('device/p256/') && activeIds.has(record.id.slice('device/p256/'.length).toLowerCase()));
+			if (!keyRecord) throw new Error('Register this browser under Trusted browsers before opening a conversation.');
+			const deviceUuid = keyRecord.id.slice('device/p256/'.length);
+			const signed = await window.PFCCDeviceClient.signRequest({ store, passphrase, deviceUuid, method: 'GET', route: '/pfcc/v1/' + path, body: '' });
+			const response = await fetch(apiUrl(path), {
+				method: 'GET',
+				credentials: 'same-origin',
+				headers: { 'Accept': 'application/json', 'X-WP-Nonce': config.nonce || '', ...signed.headers }
+			});
+			const payload = await response.json().catch(() => ({}));
+			if (!response.ok) throw new Error(payload.message || 'Chat access could not be verified.');
+			return payload;
+		} finally { store.close(); }
+	}
+
 	function element(tag, className, text) {
 		const node = document.createElement(tag);
 		if (className) node.className = className;
@@ -276,8 +302,13 @@
 				button.disabled = true;
 				thread.replaceChildren(element('p', 'pfcc-muted', 'Rechecking membership access…'));
 				try {
-					// Membership may expire after the initial contact list was rendered.
-					// Re-fetch the server-authoritative gate immediately before local history access.
+					// Verify the enrolled device signature and re-check the exact relationship
+					// and membership on the server immediately before opening local history.
+					const gate = await signedApiGet('contacts/' + Number(contact.id) + '/chat-access');
+					if (sequence !== openSequence) return;
+					if (!gate || !gate.data || gate.data.allowed !== true || Number(gate.data.contact_id) !== Number(contact.id)) {
+						throw new Error('The server did not authorize this conversation.');
+					}
 					const latest = await api('contacts');
 					if (sequence !== openSequence) return;
 					const current = Array.isArray(latest.items)

@@ -64,6 +64,61 @@ final class PFCC_Contacts {
 		return $rows;
 	}
 
+
+	/**
+	 * Re-authorize a contact immediately before the browser opens its chat.
+	 *
+	 * This is an eligibility check only; it does not create a transport session
+	 * or authorize a message to bypass subsequent membership checks.
+	 *
+	 * @param int $user_id Current WordPress user.
+	 * @param int $contact_id Contact relationship ID.
+	 * @return array|WP_Error
+	 */
+	public function authorize_chat( $user_id, $contact_id ) {
+		$user_id = absint( $user_id );
+		$contact_id = absint( $contact_id );
+		if ( ! $user_id || ! $contact_id ) {
+			return new WP_Error( 'pfcc_invalid_chat_access', __( 'The chat access request is invalid.', 'pf-cc-encrypted-chat' ), array( 'status' => 400 ) );
+		}
+
+		$contacts = $this->db->prefix . 'pfcc_contacts';
+		$creators = $this->db->prefix . 'pfcc_creators';
+		$row = $this->db->get_row(
+			$this->db->prepare(
+				"SELECT c.id, c.creator_id, c.subscriber_user_id, c.status, p.user_id AS creator_user_id, p.membership_level_id, p.status AS creator_status
+				FROM {$contacts} c INNER JOIN {$creators} p ON p.id = c.creator_id WHERE c.id = %d LIMIT 1",
+				$contact_id
+			),
+			ARRAY_A
+		);
+
+		if ( ! $row ) {
+			return new WP_Error( 'pfcc_contact_not_found', __( 'The contact relationship was not found.', 'pf-cc-encrypted-chat' ), array( 'status' => 404 ) );
+		}
+
+		$is_subscriber = (int) $row['subscriber_user_id'] === $user_id;
+		$is_creator = (int) $row['creator_user_id'] === $user_id;
+		if ( ! $is_subscriber && ! $is_creator ) {
+			return new WP_Error( 'pfcc_forbidden', __( 'You cannot access this chat.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
+		}
+		if ( 'approved' !== $row['status'] ) {
+			return new WP_Error( 'pfcc_contact_not_approved', __( 'This contact is not approved for chat.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
+		}
+		if ( 'active' !== $row['creator_status'] ) {
+			return new WP_Error( 'pfcc_creator_unavailable', __( 'This Creator is not currently available.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
+		}
+		if ( ! $this->membership->has_active_membership_for_level( (int) $row['subscriber_user_id'], (int) $row['membership_level_id'] ) ) {
+			return new WP_Error( 'pfcc_membership_required', __( 'An active membership for this Creator is required to access chat.', 'pf-cc-encrypted-chat' ), array( 'status' => 403 ) );
+		}
+
+		return array(
+			'allowed' => true,
+			'contact_id' => (int) $row['id'],
+			'creator_id' => (int) $row['creator_id'],
+		);
+	}
+
 	public function request( $subscriber_id, $creator_id ) {
 		$subscriber_id = absint( $subscriber_id );
 		$creator_id = absint( $creator_id );

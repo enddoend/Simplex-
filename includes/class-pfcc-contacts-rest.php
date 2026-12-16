@@ -34,6 +34,11 @@ final class PFCC_Contacts_REST {
 				),
 			),
 		) );
+		register_rest_route( PFCC_REST_NAMESPACE, '/contacts/(?P<id>\\d+)/chat-access', array(
+			'methods' => WP_REST_Server::READABLE,
+			'callback' => array( $this, 'authorize_chat' ),
+			'permission_callback' => array( $this, 'require_signed_device' ),
+		) );
 		register_rest_route( PFCC_REST_NAMESPACE, '/contacts/(?P<id>\d+)/transition', array(
 			'methods' => WP_REST_Server::CREATABLE,
 			'callback' => array( $this, 'transition' ),
@@ -75,6 +80,20 @@ final class PFCC_Contacts_REST {
 			return $result;
 		}
 		return new WP_REST_Response( array( 'success' => true, 'data' => $result ), 201 );
+	}
+
+	/**
+	 * Re-check contact and membership eligibility before opening a chat.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function authorize_chat( $request ) {
+		$result = $this->contacts->authorize_chat( get_current_user_id(), (int) $request['id'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return rest_ensure_response( array( 'success' => true, 'data' => $result ) );
 	}
 
 	public function transition( $request ) {
