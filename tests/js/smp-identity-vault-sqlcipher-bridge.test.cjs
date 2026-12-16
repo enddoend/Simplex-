@@ -32,7 +32,7 @@ test('rejects invalid database identity, salt and missing vault scope',async()=>
  const h=setup();
  await assert.rejects(h.bridge.withDatabaseKey({vault:h.vault,databaseId:'../bad',salt:new Uint8Array(32)},()=>{}),/identity/);
  await assert.rejects(h.bridge.withDatabaseKey({vault:h.vault,databaseId:'ok',salt:new Uint8Array(8)},()=>{}),/exactly 32/);
- await assert.rejects(h.bridge.withDatabaseKey({vault:{},databaseId:'ok',salt:new Uint8Array(32)},()=>{}),/withUnlockedSecret/);
+ await assert.rejects(h.bridge.withDatabaseKey({vault:{},databaseId:'ok',salt:new Uint8Array(32)},()=>{}),/unlocked-secret scope/);
 });
 test('wipes derived key when callback throws',async()=>{
  const h=setup(),salt=new Uint8Array(32);let ref;
