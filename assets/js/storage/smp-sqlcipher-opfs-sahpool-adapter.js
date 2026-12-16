@@ -138,6 +138,7 @@
    let registered=false;
    try{
     db=new Db({filename:input.filename,flags:createMode?'c':'w'});
+    hex=keyHex(keyBytes);
     // No SQL is executed by the OO1 constructor. This key pragma is the
     // first SQL statement and must precede every other pragma/query.
     method(db,'exec','SQLCipher database exec').call(db,'PRAGMA key = "x\''+hex+'\'"');
