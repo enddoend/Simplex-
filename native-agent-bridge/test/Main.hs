@@ -136,14 +136,14 @@ testRuntimeSerialization = do
 
   _ <- forkIO $ do
     _ <- withSerializedAgentRuntime lock (open "first") start stop close
-      (\\_ _ -> putMVar firstEntered () >> takeMVar releaseFirst)
+      (\_ _ -> putMVar firstEntered () >> takeMVar releaseFirst)
     putMVar firstDone ()
   takeMVar firstEntered
 
   _ <- forkIO $ do
     putMVar secondStarted ()
     _ <- withSerializedAgentRuntime lock (open "second") start stop close
-      (\\_ _ -> pure ())
+      (\_ _ -> pure ())
     putMVar secondDone ()
   takeMVar secondStarted
 
