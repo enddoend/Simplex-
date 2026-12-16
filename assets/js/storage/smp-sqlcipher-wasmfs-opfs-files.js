@@ -40,7 +40,7 @@
   function filename(databaseIdOrFilename){
    if(typeof databaseIdOrFilename!=='string')throw new TypeError('Database ID or fixture filename is required.');
    if(/^[a-f0-9]{32}$/.test(databaseIdOrFilename))return PREFIX+databaseIdOrFilename+'.db';
-   const match=/^\\/pfcc-simplex-fixtures\\/fixture-([a-f0-9]{32})\\.db$/.exec(databaseIdOrFilename);
+   const match=/^\/pfcc-simplex-fixtures\/fixture-([a-f0-9]{32})\.db$/.exec(databaseIdOrFilename);
    if(match)return PREFIX+match[1]+'.db';
    throw new TypeError('Database ID or fixture filename is outside the OPFS allowlist.');
   }
