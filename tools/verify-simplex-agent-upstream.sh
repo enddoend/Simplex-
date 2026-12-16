@@ -104,6 +104,60 @@ for event_signature in \
   fi
 done
 
+
+# Verify the complete typed signatures against a machine-readable contract used
+# by the adapter implementation work. This intentionally validates provenance,
+# not JSON serialization or a remote bridge wire format.
+manifest_file="assets/js/protocol/simplex-agent-api-v7-signatures.json"
+if [[ ! -s "$manifest_file" ]]; then
+  echo "Missing typed SimpleX Agent API signature manifest: $manifest_file" >&2
+  exit 1
+fi
+python3 - "$agent_module" "$manifest_file" "$UPSTREAM_COMMIT" <<'PY'
+import json
+import pathlib
+import sys
+
+agent_path, manifest_path, expected_commit = sys.argv[1:]
+source_lines = pathlib.Path(agent_path).read_text(encoding="utf-8").splitlines()
+manifest = json.loads(pathlib.Path(manifest_path).read_text(encoding="utf-8"))
+
+if manifest.get("agentApiVersion") != 7 or manifest.get("smpAgentProtocolVersion") != 8:
+    raise SystemExit("Typed signature manifest has an unexpected protocol version.")
+if manifest.get("upstreamCommit") != expected_commit:
+    raise SystemExit("Typed signature manifest is not pinned to the verified upstream commit.")
+
+operations = manifest.get("operations")
+expected_names = {
+    "createConnection", "joinConnection", "allowConnection", "sendMessage",
+    "ackMessage", "subscribeConnection", "synchronizeRatchet",
+    "suspendConnection", "deleteConnection",
+}
+if not isinstance(operations, dict) or set(operations) != expected_names:
+    raise SystemExit("Typed signature manifest operation set is incomplete or unexpected.")
+
+for name in sorted(expected_names):
+    entry = operations[name]
+    if not isinstance(entry, dict) or not isinstance(entry.get("signature"), str):
+        raise SystemExit(f"Invalid typed signature manifest entry: {name}")
+    prefix = f"{name} :: "
+    matching = [line[len(prefix):].strip() for line in source_lines if line.startswith(prefix)]
+    if len(matching) != 1 or matching[0] != entry["signature"]:
+        raise SystemExit(f"Full pinned Haskell signature mismatch for {name}")
+    if not matching[0].startswith("AgentClient -> "):
+        raise SystemExit(f"AgentClient handle missing from upstream signature for {name}")
+    argument_types = matching[0].split("AgentClient -> ", 1)[1]
+    actual_arity = argument_types.count(" -> ")
+    if entry.get("argumentCount") != actual_arity:
+        raise SystemExit(
+            f"Manifest arity mismatch for {name}: "
+            f"manifest={entry.get('argumentCount')} upstream={actual_arity}"
+        )
+    print(f"Agent typed signature: {name} ({actual_arity} args)")
+
+print("Complete typed Agent API signature manifest: PASS")
+PY
+
 echo "SimpleX Agent upstream source contract: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
 echo "Commit: $actual_commit"
