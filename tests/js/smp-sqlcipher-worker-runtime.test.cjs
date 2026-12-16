@@ -11,7 +11,8 @@ function setup(){
  const adapterModule={create:opts=>{calls.push(['adapter-create',opts.secureContext]);return adapter;}};
  const admissionModule={contract:'admission',inspect(){}};
  const verifierModule={run:async opts=>{calls.push('fixture-run');assert.equal(typeof opts.createDatabase,'function');return {status:'fixture-verified',productionReady:false};}};
- const runtime=Runtime.create({scope,secureContext:true,lockModule,adapterModule,admissionModule,verifierModule,sqlite3:{}});
+ const identityBridgeModule={create:()=>({withDatabaseKey:async(input,operation)=>operation(new Uint8Array(32))})};
+ const runtime=Runtime.create({scope,secureContext:true,lockModule,adapterModule,admissionModule,verifierModule,identityBridgeModule,sqlite3:{}});
  return {runtime,calls};
 }
 test('composes lock, adapter and fixture verifier in one worker runtime',async()=>{
@@ -21,6 +22,11 @@ test('composes lock, adapter and fixture verifier in one worker runtime',async()
  const result=await h.runtime.verifyEncryptedStorage();
  assert.equal(result.status,'fixture-verified');
  assert.deepEqual(h.calls.map(x=>Array.isArray(x)?x[0]:x),['lock-create','adapter-create','initialize','fixture-run']);
+});
+test('exposes the vault-scoped key operation through the runtime',async()=>{
+ const h=setup();
+ const result=await h.runtime.withDatabaseKey({},async key=>key.byteLength);
+ assert.equal(result,32);
 });
 test('closes adapter before releasing the Web Locks provider',async()=>{
  const h=setup();
