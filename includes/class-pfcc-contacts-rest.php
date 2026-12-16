@@ -77,6 +77,20 @@ final class PFCC_Contacts_REST {
 		return new WP_REST_Response( array( 'success' => true, 'data' => $result ), 201 );
 	}
 
+	/**
+	 * Re-check contact and membership eligibility before opening a chat.
+	 *
+	 * @param WP_REST_Request $request REST request.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	public function authorize_chat( $request ) {
+		$result = $this->contacts->authorize_chat( get_current_user_id(), (int) $request['id'] );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return rest_ensure_response( array( 'success' => true, 'data' => $result ) );
+	}
+
 	public function transition( $request ) {
 		$result = $this->contacts->transition( get_current_user_id(), (int) $request['id'], (string) $request->get_param( 'decision' ) );
 		if ( is_wp_error( $result ) ) {
