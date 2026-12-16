@@ -77,6 +77,7 @@ test('close is idempotent and later operations fail closed', () => {
 test('requires own data-valued file methods', () => {
   const file = memoryFile().facade;
   const accessor = {};
+  for (const key of ['write', 'truncate', 'sync', 'size', 'close']) accessor[key] = file[key];
   Object.defineProperty(accessor, 'read', { get() { throw new Error('must not execute'); } });
-  assert.throws(() => Io.create(Object.assign(accessor, file)), /own data-valued/);
+  assert.throws(() => Io.create(accessor), /own data-valued/);
 });
