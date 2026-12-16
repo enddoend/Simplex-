@@ -34,7 +34,7 @@ needle = "packages: ."
 if content.count(needle) != 1:
     raise SystemExit("Unexpected upstream cabal.project package declaration")
 content = content.replace(needle, f"packages: . {bridge}", 1)
-content += "\\npackage simplexmq\\n  flags: +client_library\\n"
+content += chr(10) + "package simplexmq" + chr(10) + "  flags: +client_library" + chr(10)
 project.write_text(content, encoding="utf-8")
 PY
 
