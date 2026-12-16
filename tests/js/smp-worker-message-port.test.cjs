@@ -31,7 +31,7 @@ test('routes allowlisted message operations through the encrypted repository',as
 });
 test('client rejects non-allowlisted operations and requests after close',async()=>{
  const h=setup();
- await assert.rejects(h.client.appendMany([]),/between 1 and 250/);
+ assert.equal(typeof h.client.withDatabaseKey,'undefined');
  h.client.close();
  await assert.rejects(h.client.get('c','m'),/closed/);
  h.server.close();
