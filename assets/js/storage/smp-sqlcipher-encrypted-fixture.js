@@ -60,25 +60,27 @@
   const markerBytes=new TextEncoder().encode(marker);
   const correctKey=randomBytes(cryptoObject,32);
   const wrongKey=randomBytes(cryptoObject,32);
+  const adapterKeys=[];
+  const keyCopy=source=>{const copy=new Uint8Array(source);adapterKeys.push(copy);return copy;};
   if(hex(correctKey)===hex(wrongKey)){wrongKey[0]^=0xff;}
   let created=null,wrong=null,verified=null;
   let createdClosed=false,wrongClosed=false,verifiedClosed=false;
   let wrongKeyRejected=false,correctKeyAccepted=false,plaintextAbsent=false;
   let failure=null;
   try{
-   created=requireDb(await createDatabase({filename,keyBytes:new Uint8Array(correctKey),keyMustBeAppliedBeforeSql:true}),'createDatabase result');
+   created=requireDb(await createDatabase({filename,keyBytes:keyCopy(correctKey),keyMustBeAppliedBeforeSql:true}),'createDatabase result');
    created.exec('CREATE TABLE pfcc_cipher_fixture (payload TEXT NOT NULL)');
    created.exec("INSERT INTO pfcc_cipher_fixture(payload) VALUES ('"+marker+"')");
    created.close();createdClosed=true;created=null;
    const persisted=bytesList(await readPersistedFiles(filename));
    plaintextAbsent=persisted.every(file=>!contains(file,markerBytes));
    if(!plaintextAbsent)throw new Error('Plaintext fixture marker was found in persisted database bytes.');
-   wrong=requireDb(await openDatabase({filename,keyBytes:new Uint8Array(wrongKey),keyMustBeAppliedBeforeSql:true}),'wrong-key database result');
+   wrong=requireDb(await openDatabase({filename,keyBytes:keyCopy(wrongKey),keyMustBeAppliedBeforeSql:true}),'wrong-key database result');
    try{wrong.selectValue('SELECT count(*) FROM sqlite_master');}
    catch(_){wrongKeyRejected=true;}
    wrong.close();wrongClosed=true;wrong=null;
    if(!wrongKeyRejected)throw new Error('Wrong key unexpectedly read the encrypted database schema.');
-   verified=requireDb(await openDatabase({filename,keyBytes:new Uint8Array(correctKey),keyMustBeAppliedBeforeSql:true}),'correct-key database result');
+   verified=requireDb(await openDatabase({filename,keyBytes:keyCopy(correctKey),keyMustBeAppliedBeforeSql:true}),'correct-key database result');
    const actual=verified.selectValue('SELECT payload FROM pfcc_cipher_fixture LIMIT 1');
    correctKeyAccepted=actual===marker;
    if(!correctKeyAccepted)throw new Error('Correct key did not recover the encrypted fixture payload.');
@@ -89,6 +91,7 @@
     if(db){try{db.close();if(which==='verified')verifiedClosed=true;if(which==='wrong')wrongClosed=true;if(which==='created')createdClosed=true;}catch(_){failure=new Error('A SQLCipher fixture database handle could not be closed.');}}
    }
    correctKey.fill(0);wrongKey.fill(0);
+   for(const key of adapterKeys)key.fill(0);
    try{await cleanup(filename);}catch(_){failure=new Error('SQLCipher fixture cleanup failed.');}
   }
   if(failure)throw failure;
