@@ -24,7 +24,7 @@ test('composes lock, adapter and fixture verifier in one worker runtime',async()
  assert.equal(await h.runtime.initialize(),undefined);
  const result=await h.runtime.verifyEncryptedStorage();
  assert.equal(result.status,'fixture-verified');
- assert.deepEqual(h.calls.map(x=>Array.isArray(x)?x[0]:x),['lock-create','adapter-create','initialize','fixture-run']);
+ assert.deepEqual(h.calls.map(x=>Array.isArray(x)?x[0]:x),['messages-create','lock-create','adapter-create','initialize','fixture-run']);
 });
 test('coalesces concurrent initialization requests into one adapter initialization',async()=>{
  const h=setup();
