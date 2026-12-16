@@ -22,6 +22,7 @@ function harness(){
  const client=Client.create({createWorker:()=>worker={postMessage(message,transfers){
   calls.push(['worker-message',message.type,message.passphrase||null,transfers.length]);
   if(message.type==='unlock')transfers[0].postMessage({contract:'pfcc-simplex-worker-bootstrap-v1',type:'ready',rpcContract:'pfcc-simplex-worker-message-port-v1'});
+  if(message.type==='lock')transfers[0].postMessage({contract:'pfcc-simplex-worker-bootstrap-v1',type:'locked'});
  },terminate(){calls.push('worker-terminate');}},MessageChannel:FakeChannel,messagePortModule:rpc,crypto:webcrypto,timeoutMs:1000});
  return {client,calls,get worker(){return worker;}};
 }
