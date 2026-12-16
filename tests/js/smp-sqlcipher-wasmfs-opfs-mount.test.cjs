@@ -16,7 +16,7 @@ test('requires a dedicated worker context',()=>{
 });
 
 test('requires OPFS capability and the compiled mount export',()=>{
- assert.throws(()=>api.create({scope:{},storage:{},module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/Storage API is required/);
+ assert.throws(()=>api.create({scope:{},storage:{},module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/OPFS getDirectory API is required/);
  assert.throws(()=>api.create({scope:{},storage:{getDirectory(){}},module:{}}),/mount export/);
 });
 
