@@ -23,6 +23,11 @@ test('composes lock, adapter and fixture verifier in one worker runtime',async()
  assert.equal(result.status,'fixture-verified');
  assert.deepEqual(h.calls.map(x=>Array.isArray(x)?x[0]:x),['lock-create','adapter-create','initialize','fixture-run']);
 });
+test('coalesces concurrent initialization requests into one adapter initialization',async()=>{
+ const h=setup();
+ await Promise.all([h.runtime.initialize(),h.runtime.initialize(),h.runtime.initialize()]);
+ assert.equal(h.calls.filter(x=>x==='initialize').length,1);
+});
 test('exposes the vault-scoped key operation through the runtime',async()=>{
  const h=setup();
  const result=await h.runtime.withDatabaseKey({},async key=>key.byteLength);
