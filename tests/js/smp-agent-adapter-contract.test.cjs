@@ -9,7 +9,8 @@ function fixture(overrides = {}) {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
     transportRole: 'agent-bridge',
-    agentProtocolVersion: 7,
+    agentApiVersion: 7,
+    smpAgentProtocolVersion: 8,
     sourceRevision: '0123456789abcdef0123456789abcdef01234567',
     buildId: 'reviewed-build-1',
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
@@ -34,7 +35,7 @@ test('accepts a pinned SimpleX Agent adapter and freezes its public facade', () 
   assert.equal(wrapped.metadata.protocolFamily, 'simplex-agent');
   assert.equal(wrapped.metadata.transport, 'wss');
   assert.equal(wrapped.metadata.transportRole, 'agent-bridge');
-  assert.equal(wrapped.metadata.agentProtocolVersion, 7);
+  assert.equal(wrapped.metadata.agentApiVersion, 7);
   assert.equal(Object.isFrozen(wrapped), true);
   assert.equal(Object.isFrozen(wrapped.metadata), true);
 });
@@ -44,7 +45,8 @@ test('requires exact adapter metadata and rejects unsupported transport', () => 
     { protocolFamily: 'other' },
     { transport: 'ws' },
     { transportRole: 'direct-smp-relay' },
-    { agentProtocolVersion: 6 },
+    { agentApiVersion: 6 },
+    { smpAgentProtocolVersion: 7 },
     { sourceRevision: '' },
     { buildId: '' }
   ]) {
