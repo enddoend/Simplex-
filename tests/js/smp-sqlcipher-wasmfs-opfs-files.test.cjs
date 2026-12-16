@@ -105,3 +105,12 @@ test('inspector supports browser-style inherited OPFS handles',async()=>{
  assert.equal(result.length,1);
  assert.deepEqual(Array.from(result[0]),[9]);
 });
+
+test('accepts the encrypted fixture verifier filename contract',async()=>{
+ const filename='/pfcc-simplex-fixtures/fixture-'+id+'.db';
+ const f=fixture({['fixture-'+id+'.db']:[7,8]});
+ const result=await f.adapter.readPersistedFiles(filename);
+ assert.deepEqual(Array.from(result[0]),[7,8]);
+ const removed=await f.adapter.cleanup(filename);
+ assert.deepEqual(removed.removed,['fixture-'+id+'.db']);
+});
