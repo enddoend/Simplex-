@@ -1,0 +1,98 @@
+name: Install packaged ZIP in real WordPress
+
+on:
+  pull_request:
+    paths:
+      - "tools/package-plugin.sh"
+      - ".github/workflows/package-plugin.yml"
+      - ".github/workflows/package-plugin-install-smoke.yml"
+      - "pf-cc-encrypted-chat.php"
+      - "includes/**"
+      - "assets/**"
+      - "uninstall.php"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  install-packaged-zip:
+    name: Install generated ZIP into real WordPress
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: public.ecr.aws/docker/library/mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wp
+          MYSQL_PASSWORD: wp
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Check out exact PR source
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, mysqli, zip, mbstring, xml
+          coverage: none
+      - name: Install ZIP and WP-CLI tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y zip unzip
+          curl -fsSLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          php wp-cli.phar --info
+          sudo install -m 0755 wp-cli.phar /usr/local/bin/wp
+      - name: Build and verify the actual distributable ZIP
+        run: bash tools/package-plugin.sh
+      - name: Install WordPress and unpack the generated plugin ZIP
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          mkdir -p "$WP_PATH"
+          wp core download --path="$WP_PATH" --allow-root
+          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=wp --dbpass=wp --dbhost=127.0.0.1:3306 --skip-check --allow-root
+          wp core install --path="$WP_PATH" --url=http://127.0.0.1 --title="PFCC ZIP CI" --admin_user=ci-admin --admin_password=ci-password --admin_email=ci@example.invalid --skip-email --allow-root
+          unzip -q pf-cc-encrypted-chat-plugin.zip -d "$WP_PATH/wp-content/plugins"
+          test -f "$WP_PATH/wp-content/plugins/pf-cc-encrypted-chat/pf-cc-encrypted-chat.php"
+      - name: Activate packaged plugin and verify VIP CHAT shortcode page
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          wp plugin activate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          wp eval '
+            $page = get_page_by_path("vip-chat", OBJECT, "page");
+            if (!$page || $page->post_title !== "VIP CHAT" ||
+                $page->post_status !== "publish" ||
+                trim($page->post_content) !== "[pf_cc_chat]") {
+              fwrite(STDERR, "Packaged ZIP VIP CHAT page contract failed\n");
+              exit(1);
+            }
+            echo "Packaged ZIP activation and VIP CHAT page: PASS\n";
+          ' --path="$WP_PATH" --allow-root
+      - name: Verify reactivation is idempotent and REST route is registered
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          wp plugin deactivate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          wp plugin activate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          test "$(wp post list --post_type=page --name=vip-chat --field=ID --path="$WP_PATH" --allow-root | sed '/^$/d' | wc -l)" -eq 1
+          wp eval '
+            $routes = rest_get_server()->get_routes();
+            if (!isset($routes["/pfcc/v1/contacts/(?P<id>\\d+)/chat-access"])) {
+              fwrite(STDERR, "Packaged ZIP chat access REST route missing\n");
+              exit(1);
+            }
+            echo "Packaged ZIP REST route registration: PASS\n";
+          ' --path="$WP_PATH" --allow-root
