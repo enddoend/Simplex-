@@ -1,0 +1,56 @@
+# SimpleX Agent browser integration boundary
+
+## Pinned upstream references reviewed
+
+- `simplex-chat/simplexmq`, branch `stable`, reviewed commit `30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2`.
+- `protocol/agent-protocol.md`: Agent protocol version 7 (document header dated 2025-01-24).
+- `simplex-chat/simplex-chat`, branch `master`, reviewed commit `f596a3cacd06cc4a4dd2e66973d0d368e9fcad65`.
+- `docs/protocol/simplex-chat.md`: application-level SimpleX Chat message protocol, above SMP and the Agent protocol.
+- `simplexmq/xftp-web`: official browser-compatible XFTP file-transfer client. Its README and package metadata describe XFTP file transfer, not the SMP messaging Agent.
+
+These are reviewed commit pins, not a claim that the upstream branches will remain unchanged.
+
+## Important protocol boundary
+
+The SMP Agent protocol is a client-to-Agent API and an Agent-to-Agent messaging protocol over SMP queues. The specification says the Agent maintains persistent connection and queue state, performs queue authentication and E2E encryption, and manages duplex connection setup. It also explicitly says the Agent API itself provides no security between the client and Agent: the Agent is assumed to run in a trusted environment, commonly embedded as a library in the client.
+
+The v7 specification describes client operations including:
+
+- `createConnection`, `joinConnection`, and `allowConnection`
+- `sendMessage` and `ackMessage`
+- `subscribeConnection`
+- `synchronizeRatchet`
+- `suspendConnection` and `deleteConnection`
+
+It describes events including `INV`, `CONF`, `REQ`, `CON`, `MSG`, `SENT`, `RCVD`, `DOWN`, `UP`, `ERR`, and `OK`. Appendix A states that its API and event lists are informative and non-exhaustive; the reference implementation is authoritative for exact behavior.
+
+A browser WebSocket connection to an SMP router is **not** by itself a SimpleX Agent implementation. Nor is a generic `sendEncrypted/receive/acknowledge` adapter sufficient evidence that the v7 Agent API, duplex handshake, queue authentication, double ratchet, PQDR, message integrity, and persistence are implemented.
+
+## Browser deployment requirement
+
+The browser-only product needs a trusted Agent runtime boundary. Viable engineering routes to evaluate are:
+
+1. Compile and embed the actual upstream Agent implementation into a browser-compatible WASM/runtime, including its cryptographic and persistent-state dependencies; or
+2. Operate a separately hardened Agent bridge and authenticate the browser-to-bridge channel, while ensuring the bridge does not become a plaintext or key-custody downgrade.
+
+A remote bridge must not be described as a direct browser-to-SMP connection. The bridge API itself requires authentication, origin controls, tenant/contact isolation, rate limits, secure session binding, and a reviewed threat model. The current plugin has not implemented either route yet.
+
+## Current code contract
+
+The plugin adapter metadata now distinguishes:
+
+- `agentProtocolVersion: 7`: the documented SMP Agent protocol version expected by this integration boundary.
+- `transport: wss` and `transportRole: agent-bridge`: WSS is explicitly identified as the browser-to-Agent-bridge transport, not the SMP router transport.
+- `sourceRevision` and `buildId`: provenance identity for the reviewed Agent implementation/build.
+
+These metadata checks and provenance-evidence snapshots are admission controls only. They do not prove that the claimed binary/source is authentic unless the injected verifier is backed by a pinned trust root and a real signature/digest verification implementation.
+
+## Remaining implementation gates
+
+- Select and implement the trusted browser Agent runtime (WASM or hardened bridge).
+- Pin exact upstream source revision, build toolchain, dependencies, and reproducible build output.
+- Verify signed provenance against an independently pinned upstream trust root.
+- Implement the actual v7 client API and event mapping, not a generic packet facade.
+- Run interoperability tests against unmodified SimpleX clients and official SMP routers.
+- Verify ratchet persistence, crash recovery, queue rotation, ACK behavior, and membership revocation under real transport conditions.
+- Keep production messaging disabled until those gates pass.
