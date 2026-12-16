@@ -7,7 +7,8 @@ import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
-import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (SAEConn))
+import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (..))
+import SimplexAgentBridge.EventTag (AgentEventTag (..), agentEventTag)
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
     readTransmissionQueueUntilInactiveSTM,
@@ -57,6 +58,11 @@ main = do
   atomically $ writeTVar active False
   closed <- takeMVar result
   assert "active flag transition releases blocked reader" (closed == Nothing)
+
+  assert "connection event tag" (agentEventTag (AEvt SAEConn OK) == EventOK)
+  assert "agent lifecycle event tag" (agentEventTag (AEvt SAENone SUSPENDED) == EventSUSPENDED)
+  assert "receive-file event tag" (agentEventTag (AEvt SAERcvFile (RFPROG 1 2)) == EventRFPROG)
+  assert "send-file event tag" (agentEventTag (AEvt SAESndFile (SFPROG 1 2)) == EventSFPROG)
 
   putStrLn "Official SimpleX Agent typed event queue adapter: PASS"
 
