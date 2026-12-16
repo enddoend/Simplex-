@@ -38,6 +38,10 @@ if replacements != 1:
     raise SystemExit("Expected exactly one active upstream cabal.project package declaration")
 content += chr(10) + "package simplexmq" + chr(10) + "  flags: +client_library" + chr(10)
 project.write_text(content, encoding="utf-8")
+if f"packages: . {bridge}" not in content.splitlines():
+    raise SystemExit("Adapter package was not added to the upstream Cabal project")
+if "  flags: +client_library" not in content.splitlines():
+    raise SystemExit("Official simplexmq client_library flag was not enabled")
 PY
 
 cd "$WORK_DIR"
