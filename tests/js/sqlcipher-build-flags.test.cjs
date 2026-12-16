@@ -52,3 +52,12 @@ test('the final Emscripten target receives the pinned OpenSSL WASM include path'
   assert.ok(script.includes('$(sqlcipher.openssl.include)'));
   assert.ok(script.includes('"sqlcipher.openssl.include=-I$OPENSSL_PREFIX/include"'));
 });
+
+test('SQLCipher key and rekey APIs are explicitly exported from the WASM module', () => {
+  assert.ok(script.includes("replace_exact_count ext/wasm/api/EXPORTED_FUNCTIONS.c-pp"));
+  for (const api of ['_sqlite3_key', '_sqlite3_key_v2', '_sqlite3_rekey', '_sqlite3_rekey_v2']) {
+    assert.ok(script.includes(api), 'Missing SQLCipher export: ' + api);
+  }
+  assert.ok(script.includes('WebAssembly.Module.exports(wasmModule)'));
+  assert.ok(script.includes('keyApiExportsPresent'));
+});
