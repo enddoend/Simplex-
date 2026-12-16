@@ -100,6 +100,15 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # leaving the SQLCipher key APIs absent while the upstream export list still requested them.
   replace_exact_count ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1 -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_INIT_MUTEXED=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown' 2
 
+  # SQLCipher key/rekey entry points are not in the upstream SQLite WASM
+  # export allow-list. Export them explicitly so the worker runtime can call
+  # the codec API instead of merely shipping a codec-enabled but unusable module.
+  replace_exact_count ext/wasm/api/EXPORTED_FUNCTIONS.c-pp '_sqlite3_vfs_unregister' '_sqlite3_vfs_unregister
+_sqlite3_key
+_sqlite3_key_v2
+_sqlite3_rekey
+_sqlite3_rekey_v2' 1
+
   # The c-pp helper is a native host executable, not a WASM binary. Enabling
   # SQLCIPHER_CRYPTO_OPENSSL makes its amalgamation reference libcrypto symbols;
   # link the host OpenSSL library here. The final Emscripten recipe below keeps
@@ -150,6 +159,13 @@ for (const marker of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPool
 if (!bytes.includes(Buffer.from('cipher_version'))) {
   throw new Error('Generated WebAssembly module does not contain the SQLCipher cipher_version implementation marker.');
 }
+const wasmModule = new WebAssembly.Module(bytes);
+const exports = new Set(WebAssembly.Module.exports(wasmModule).map(entry => entry.name));
+for (const api of ['sqlite3_key', 'sqlite3_key_v2', 'sqlite3_rekey', 'sqlite3_rekey_v2']) {
+  if (!exports.has(api) && !exports.has('_' + api)) {
+    throw new Error('Generated WebAssembly module is missing the SQLCipher codec export: ' + api);
+  }
+}
 NODE
 
 EMCC_VERSION="$(emcc --version | head -n 1)"
@@ -172,6 +188,7 @@ cat > "$OUT_DIR/manifest.json" <<EOF
     "wasmValidate": true,
     "loaderExportsSahPoolApi": true,
     "cipherVersionMarkerPresent": true,
+    "keyApiExportsPresent": true,
     "runtimeEncryptionFixture": false
   }
 }
