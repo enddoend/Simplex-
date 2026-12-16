@@ -67,5 +67,5 @@ test('database handle rejects use after close and close is idempotent',()=>{
 });
 
 test('requires the low-level SQLCipher C API exports',()=>{
- assert.throws(()=>api.create({scope:{},module:{},mount:{mount(){}}}),/_sqlite3_open/);
+ assert.throws(()=>api.create({scope:{},module:{},mount:{mount(){}}}),/SQLCipher _malloc/);
 });
