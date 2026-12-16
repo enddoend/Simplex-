@@ -34,6 +34,7 @@ needle = "packages: ."
 if content.count(needle) != 1:
     raise SystemExit("Unexpected upstream cabal.project package declaration")
 content = content.replace(needle, f"packages: . {bridge}", 1)
+content += "\\npackage simplexmq\\n  flags: +client_library\\n"
 project.write_text(content, encoding="utf-8")
 PY
 
@@ -41,7 +42,7 @@ cd "$WORK_DIR"
 cabal --version
 ghc --version
 cabal update
-cabal test --project-file="$WORK_DIR/cabal.project" simplex-agent-event-queue --flags=+client_library --jobs=2
+cabal test --project-file="$WORK_DIR/cabal.project" simplex-agent-event-queue --jobs=2
 
 echo "Pinned SimpleX Agent event queue adapter build: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
