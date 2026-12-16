@@ -1,0 +1,10 @@
+'use strict';
+const test=require('node:test');const assert=require('node:assert/strict');
+const Shm=require('../../assets/js/storage/smp-sqlite-wal-shm-locks.js');
+const F=Shm.flags,R=Shm.resultCodes;
+test('permits concurrent shared locks',()=>{const m=Shm.create(),a=m.open('db'),b=m.open('db');assert.equal(a.xShmLock(0,1,F.LOCK|F.SHARED),R.OK);assert.equal(b.xShmLock(0,1,F.LOCK|F.SHARED),R.OK);});
+test('exclusive lock conflicts with reader and succeeds after unlock',()=>{const m=Shm.create(),a=m.open('db'),b=m.open('db');assert.equal(a.xShmLock(2,1,F.LOCK|F.SHARED),R.OK);assert.equal(b.xShmLock(2,1,F.LOCK|F.EXCLUSIVE),R.BUSY);assert.equal(a.xShmLock(2,1,F.UNLOCK|F.SHARED),R.OK);assert.equal(b.xShmLock(2,1,F.LOCK|F.EXCLUSIVE),R.OK);});
+test('exclusive lock excludes new readers',()=>{const m=Shm.create(),a=m.open('db'),b=m.open('db');assert.equal(a.xShmLock(1,1,F.LOCK|F.EXCLUSIVE),R.OK);assert.equal(b.xShmLock(1,1,F.LOCK|F.SHARED),R.BUSY);assert.equal(a.xShmLock(1,1,F.UNLOCK|F.EXCLUSIVE),R.OK);assert.equal(b.xShmLock(1,1,F.LOCK|F.SHARED),R.OK);});
+test('multi-slot acquisition is atomic on conflict',()=>{const m=Shm.create(),a=m.open('db'),b=m.open('db');a.xShmLock(3,1,F.LOCK|F.EXCLUSIVE);assert.equal(b.xShmLock(2,2,F.LOCK|F.SHARED),R.BUSY);assert.equal(b.xShmLock(2,1,F.LOCK|F.SHARED),R.OK);});
+test('close releases owned slots idempotently',()=>{const m=Shm.create(),a=m.open('db'),b=m.open('db');a.xShmLock(0,3,F.LOCK|F.EXCLUSIVE);assert.equal(a.xClose(),R.OK);assert.equal(a.xClose(),R.OK);assert.equal(b.xShmLock(0,3,F.LOCK|F.SHARED),R.OK);});
+test('rejects invalid flags ranges identifiers and window context',()=>{assert.throws(()=>Shm.create({scope:{document:{}}}),/dedicated worker/);const m=Shm.create(),h=m.open('wal.db');assert.equal(h.xShmLock(-1,1,F.LOCK|F.SHARED),R.MISUSE);assert.equal(h.xShmLock(0,9,F.LOCK|F.SHARED),R.MISUSE);assert.equal(h.xShmLock(0,1,F.LOCK|F.SHARED|F.EXCLUSIVE),R.MISUSE);assert.throws(()=>m.open('../db'),/identifier/);m.close();assert.throws(()=>m.open('db'),/closed/);});
