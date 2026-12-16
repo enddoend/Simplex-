@@ -14,7 +14,7 @@ module SimplexAgentBridge.EventQueue
   )
 where
 
-import Control.Concurrent.STM (STM, TBQueue, TVar, atomically, check, readTBQueue, readTVar, tryReadTBQueue)
+import Control.Concurrent.STM (STM, TBQueue, TVar, atomically, check, orElse, readTBQueue, readTVar, tryReadTBQueue)
 import Simplex.Messaging.Agent.Client (AgentClient (..))
 import Simplex.Messaging.Agent.Protocol (ATransmission)
 
