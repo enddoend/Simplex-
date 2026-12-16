@@ -20,6 +20,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+      - name: Check browser application JavaScript syntax
+        run: node --check assets/js/app.js
       - name: Run JavaScript tests
         run: node --test tests/js/*.test.cjs
       - name: Run SQLCipher fixture lifecycle regression tests
