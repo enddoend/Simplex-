@@ -24,7 +24,7 @@ test('unlocks inside the worker before attaching the narrow RPC server',async()=
  const h=harness();
  await h.scope.listener({data:{contract:'pfcc-simplex-worker-bootstrap-v1',type:'unlock',passphrase:'correct horse battery staple'},ports:[h.port]});
  assert.equal(h.controller.state,'unlocked');
- assert.deepEqual(h.calls.filter(x=>Array.isArray(x)&&x[0]!=='port-message').map(x=>x[0]),['unlock','runtime-create','runtime-initialize','attach']);
+ assert.deepEqual(h.calls.filter(x=>typeof x==='string'||(Array.isArray(x)&&x[0]!=='port-message')).map(x=>Array.isArray(x)?x[0]:x),['unlock','runtime-create','runtime-initialize','attach']);
  assert.deepEqual(h.calls.find(x=>Array.isArray(x)&&x[0]==='runtime-create'),['runtime-create',true,true]);
  assert.ok(h.calls.some(x=>Array.isArray(x)&&x[0]==='port-message'&&x[1]==='ready'));
 });
