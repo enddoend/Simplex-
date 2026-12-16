@@ -50,7 +50,52 @@
       });
     }
 
-    return Object.freeze({ withLock, lockName });
+    // A lifetime lease is needed by OPFS VFS implementations which keep
+    // SyncAccessHandles open for as long as the worker owns the database.
+    // The caller must release only after the VFS has closed those handles.
+    async function acquire(resource) {
+      const name = await lockName(resource);
+      let acquired = false;
+      let resolveReady;
+      let rejectReady;
+      let releaseHold;
+      const ready = new Promise((resolve, reject) => {
+        resolveReady = resolve;
+        rejectReady = reject;
+      });
+      const hold = new Promise((resolve) => { releaseHold = resolve; });
+      const requestPromise = request(name, { mode: 'exclusive', ifAvailable: true }, async (lock) => {
+        if (!lock) {
+          rejectReady(new Error('The Agent vault resource is busy in another tab; retry the operation.'));
+          return;
+        }
+        if (acquired) throw new Error('The Web Locks provider invoked a lease callback more than once.');
+        acquired = true;
+        let released = false;
+        resolveReady(Object.freeze({
+          name,
+          release() {
+            if (!released) {
+              released = true;
+              releaseHold();
+            }
+            return requestPromise;
+          }
+        }));
+        await hold;
+      });
+      // Attach a rejection handler immediately: the worker may be terminated
+      // while its lease is held, which releases the browser lock automatically.
+      requestPromise.catch((error) => {
+        rejectReady(error);
+      });
+      requestPromise.then(() => {
+        if (!acquired) rejectReady(new Error('Unable to acquire the Agent vault lease.'));
+      }, () => {});
+      return ready;
+    }
+
+    return Object.freeze({ withLock, lockName, acquire });
   }
 
   return Object.freeze({ create, prefix: PREFIX });
