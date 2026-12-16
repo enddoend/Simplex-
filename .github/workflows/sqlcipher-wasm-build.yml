@@ -1,4 +1,5 @@
 name: SQLCipher WebAssembly engine build
+# Browser admission regression coverage is pinned with the build to the exact PR commit.
 
 on:
   pull_request:
