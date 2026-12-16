@@ -20,19 +20,28 @@ if [[ "$actual_commit" != "$UPSTREAM_COMMIT" ]]; then
   exit 1
 fi
 
-cat > "$PROJECT_FILE" <<EOF
-import: $WORK_DIR/cabal.project
-packages:
-  $BRIDGE_DIR
+# Preserve the upstream source-repository-package declarations for
+# direct-sqlcipher, sqlcipher-simple, aeson, and the pinned transport forks.
+# Add the adapter as a second local package without replacing that project.
+python3 - "$WORK_DIR/cabal.project" "$BRIDGE_DIR" <<'PY'
+import pathlib
+import sys
 
-package simplexmq
-  flags: +client_library
-EOF
+project = pathlib.Path(sys.argv[1])
+bridge = sys.argv[2]
+content = project.read_text(encoding="utf-8")
+needle = "packages: ."
+if content.count(needle) != 1:
+    raise SystemExit("Unexpected upstream cabal.project package declaration")
+content = content.replace(needle, f"packages: . {bridge}", 1)
+project.write_text(content, encoding="utf-8")
+PY
 
+cd "$WORK_DIR"
 cabal --version
 ghc --version
 cabal update
-cabal test --project-file="$PROJECT_FILE" simplex-agent-event-queue --jobs=2
+cabal test --project-file="$WORK_DIR/cabal.project" simplex-agent-event-queue --flags=+client_library --jobs=2
 
 echo "Pinned SimpleX Agent event queue adapter build: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
