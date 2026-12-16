@@ -140,3 +140,28 @@ test('rejects object-returning query adapters without touching then properties',
   assert.throws(() => inspectorApi.create(adapter).inspect(), /must be synchronous: cipher_version/);
   assert.equal(invoked, false);
 });
+
+
+test('feeds actual connection observations into the pinned SimpleX runtime profile verifier', async () => {
+  const profileApi = require('../../assets/js/storage/smp-agent-sqlite-profile.js');
+  const revision = '30d3edf0e272c2da0af64f83dce9b7d53a5f1eb2';
+  const profile = profileApi.create({
+    contract: profileApi.contract,
+    upstreamRevision: revision,
+    sourceModule: 'Simplex.Messaging.Agent.Store.SQLite',
+    sqliteVersion: '3.46.1',
+    cipherVersion: '4.7.0',
+    vfsName: 'pfcc-opfs-v1',
+    pragmas: { ...profileApi.requiredPragmas },
+    compileOptions: ['SQLITE_HAS_CODEC', 'THREADSAFE=1'],
+    customFunctions: [{ name: 'simplex_xor_md5_combine', arity: 2 }],
+    capabilities: Object.fromEntries(profileApi.requiredCapabilities.map((name) => [name, true]))
+  }, revision);
+  const connectionInspector = inspectorApi.create(connection());
+  const verified = await profileApi.verifyRuntime(profile, {
+    inspect: async () => connectionInspector.inspect()
+  });
+  assert.equal(verified.verified, true);
+  assert.equal(verified.sqliteVersion, '3.46.1');
+  assert.equal(verified.vfsName, 'pfcc-opfs-v1');
+});
