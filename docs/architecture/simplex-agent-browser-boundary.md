@@ -24,7 +24,7 @@ The v7 specification describes client operations including:
 
 It describes events including `INV`, `CONF`, `REQ`, `CON`, `MSG`, `SENT`, `RCVD`, `DOWN`, `UP`, `ERR`, and `OK`. Appendix A states that its API and event lists are informative and non-exhaustive; the reference implementation is authoritative for exact behavior.
 
-A browser WebSocket connection to an SMP router is **not** by itself a SimpleX Agent implementation. Nor is a generic `sendEncrypted/receive/acknowledge` adapter sufficient evidence that the v7 Agent API, duplex handshake, queue authentication, double ratchet, PQDR, message integrity, and persistence are implemented.
+A browser WebSocket connection to an SMP router is **not** by itself a SimpleX Agent implementation. Nor is an adapter method-name match sufficient evidence that the v7 Agent API, duplex handshake, queue authentication, double ratchet, PQDR, message integrity, and persistence are implemented.
 
 ## Browser deployment requirement
 
@@ -50,7 +50,7 @@ These metadata checks and provenance-evidence snapshots are admission controls o
 - Select and implement the trusted browser Agent runtime (WASM or hardened bridge).
 - Pin exact upstream source revision, build toolchain, dependencies, and reproducible build output.
 - Verify signed provenance against an independently pinned upstream trust root.
-- Implement the actual v7 client API and event mapping, not a generic packet facade.
+- Map every v7 operation and event to the exact reference-implementation argument/result types; the current JavaScript adapter only exposes operation names and does not yet implement that mapping.
 - Run interoperability tests against unmodified SimpleX clients and official SMP routers.
 - Verify ratchet persistence, crash recovery, queue rotation, ACK behavior, and membership revocation under real transport conditions.
 - Keep production messaging disabled until those gates pass.
@@ -67,3 +67,18 @@ The same library manifest currently includes native/platform-sensitive dependenc
 - Haskell networking, TLS, sockets, HTTP/2, concurrency/STM and filesystem packages.
 
 Therefore, the `client_library` flag only removes server-related code; it does not demonstrate that the Agent and its complete cryptographic/storage dependency graph can compile to WebAssembly or run inside browser workers. The correct next engineering experiment is a separate, minimal upstream build spike that proves the Agent module, cryptography, persistent store and browser networking/storage abstractions together. No custom crypto substitutions or weakened storage backend are acceptable as a shortcut.
+
+
+## Adapter surface alignment
+
+The JavaScript adapter surface now uses the documented v7 operation vocabulary:
+`createConnection`, `joinConnection`, `allowConnection`, `sendMessage`,
+`ackMessage`, `subscribeConnection`, `synchronizeRatchet`,
+`suspendConnection`, and `deleteConnection`. This avoids presenting a
+made-up encrypted-byte `sendEncrypted/receive/acknowledge` abstraction as if
+it were the upstream Agent API.
+
+This is still an interface boundary only. It does not yet encode the precise
+Haskell function signatures, event stream, error algebra, or command payload
+schemas. Those must be taken from the pinned reference implementation and
+verified by integration tests before the adapter can be considered functional.
