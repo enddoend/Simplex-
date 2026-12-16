@@ -60,8 +60,7 @@
   const scope=data(o,'scope','Worker scope');
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
   if('document' in scope)throw new Error('SQLCipher OPFS SAH Pool adapter requires a dedicated worker.');
-  const navigatorObject=data(scope,'navigator','Worker navigator');
-  const navigatorObject=scope.navigator;
+    const navigatorObject=scope.navigator;
   if(!navigatorObject)throw new TypeError('Worker navigator is unavailable.');
   const storage=navigatorObject.storage;
   if(!storage)throw new TypeError('OPFS storage is unavailable.');
