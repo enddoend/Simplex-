@@ -1,0 +1,5 @@
+const test=require('node:test');const assert=require('node:assert/strict');const api=require('../../assets/js/ui/conversation-filter.js');
+const rows=[{id:2,status:'approved',display_name:'Élodie'},{id:1,status:'approved',display_name:'Alex'},{id:3,status:'requested',display_name:'Alexandra'}];
+test('filters approved contacts case-insensitively and normalizes Unicode',()=>{assert.deepEqual(api.filterContacts(rows,'elo').map(x=>x.id),[2]);assert.deepEqual(api.filterContacts(rows,'alex').map(x=>x.id),[1]);});
+test('can include pending contacts only when explicitly requested',()=>{assert.equal(api.filterContacts(rows,'',{}).length,2);assert.equal(api.filterContacts(rows,'',{includeInactive:true}).length,3);});
+test('sorts a copy and enforces bounded input',()=>{const sorted=api.sortContacts(rows);assert.deepEqual(sorted.map(x=>x.id),[1,3,2]);assert.equal(rows[0].id,2);assert.throws(()=>api.filterContacts(new Array(1001),'x'),/limit/);});
