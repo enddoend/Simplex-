@@ -38,14 +38,19 @@
   function assertMetadata(adapter) {
     const protocolFamily = ownDataValue(adapter, 'protocolFamily', 'protocolFamily');
     const transport = ownDataValue(adapter, 'transport', 'transport');
+    const transportRole = ownDataValue(adapter, 'transportRole', 'transportRole');
+    const agentProtocolVersion = ownDataValue(adapter, 'agentProtocolVersion', 'agentProtocolVersion');
     const sourceRevision = ownDataValue(adapter, 'sourceRevision', 'sourceRevision');
     const buildId = ownDataValue(adapter, 'buildId', 'buildId');
 
     if (protocolFamily !== 'simplex-agent') {
       throw new TypeError('Adapter protocolFamily must be simplex-agent.');
     }
-    if (transport !== 'wss') {
-      throw new TypeError('SimpleX browser transport must be WSS.');
+    if (transport !== 'wss' || transportRole !== 'agent-bridge') {
+      throw new TypeError('WSS must terminate at an explicitly identified trusted Agent bridge, not be treated as a direct SMP relay connection.');
+    }
+    if (agentProtocolVersion !== 7) {
+      throw new TypeError('Only the documented SimpleX SMP Agent protocol version 7 is accepted by this adapter contract.');
     }
     if (typeof sourceRevision !== 'string' || !/^[a-f0-9]{40,64}$/i.test(sourceRevision)) {
       throw new TypeError('Adapter sourceRevision must be an immutable 40–64 character hexadecimal upstream commit ID.');
@@ -53,12 +58,12 @@
     if (typeof buildId !== 'string' || !buildId.trim() || buildId.length > 128) {
       throw new TypeError('Adapter buildId must identify the reviewed adapter build.');
     }
-    return Object.freeze({ protocolFamily, transport, sourceRevision, buildId });
+    return Object.freeze({ protocolFamily, transport, transportRole, agentProtocolVersion, sourceRevision, buildId });
   }
 
   function assertSecureEndpoint(endpoint) {
     if (typeof endpoint !== 'string' || endpoint.length > 2048) {
-      throw new TypeError('SimpleX relay endpoint must be a valid WSS URL.');
+      throw new TypeError('SimpleX Agent bridge endpoint must be a valid WSS URL.');
     }
     let parsed;
     try {
@@ -68,7 +73,7 @@
     }
     if (parsed.protocol !== 'wss:' || !parsed.hostname ||
         parsed.username || parsed.password || parsed.hash) {
-      throw new TypeError('SimpleX relay endpoint must use credential-free WSS without a fragment.');
+      throw new TypeError('SimpleX Agent bridge endpoint must use credential-free WSS without a fragment.');
     }
     return parsed.href;
   }

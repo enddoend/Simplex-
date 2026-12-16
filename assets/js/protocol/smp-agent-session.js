@@ -51,6 +51,8 @@
         agent: agentMetadata ? Object.freeze({
           protocolFamily: agentMetadata.protocolFamily,
           transport: agentMetadata.transport,
+          transportRole: agentMetadata.transportRole,
+          agentProtocolVersion: agentMetadata.agentProtocolVersion,
           sourceRevision: agentMetadata.sourceRevision,
           buildId: agentMetadata.buildId
         }) : null
@@ -79,7 +81,7 @@
       }
       assertVaultActive();
       if (!request || typeof request !== 'object' || Array.isArray(request)) {
-        throw new TypeError('Agent start request must include the adapter, provenance evidence, and relay endpoint.');
+        throw new TypeError('Agent start request must include the adapter, provenance evidence, and Agent bridge endpoint.');
       }
       const normalizedEndpoint = endpointValue(contract, request.endpoint);
       if (!request.adapter || request.evidence === undefined) {
@@ -108,6 +110,8 @@
             endpoint: normalizedEndpoint,
             protocolFamily: agentMetadata.protocolFamily,
             transport: agentMetadata.transport,
+            transportRole: agentMetadata.transportRole,
+            agentProtocolVersion: agentMetadata.agentProtocolVersion,
             sourceRevision: agentMetadata.sourceRevision,
             buildId: agentMetadata.buildId
           });

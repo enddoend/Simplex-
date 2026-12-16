@@ -10,6 +10,8 @@ function adapter(overrides = {}) {
   return {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
+    transportRole: 'agent-bridge',
+    agentProtocolVersion: 7,
     sourceRevision: revision,
     buildId: 'reviewed-agent-build-1',
     async connect() { calls.push('connect'); },
@@ -179,4 +181,19 @@ test('rejects cyclic and oversized provenance evidence before verification', asy
   await assert.rejects(value.register(adapter(), { blob: 'x'.repeat(40000) }), /64 KiB/);
   assert.equal(called, false);
   assert.equal(value.getState(), 'empty');
+});
+
+test('rejects protocol version or bridge-role substitution during provenance verification', async () => {
+  for (const [field, replacement] of [['agentProtocolVersion', 6], ['transportRole', 'direct-smp-relay']]) {
+    let release;
+    const wait = new Promise(resolve => { release = resolve; });
+    const implementation = adapter();
+    const value = registry(() => wait);
+    const pending = value.register(implementation, {});
+    implementation[field] = replacement;
+    release(true);
+    await assert.rejects(pending, /identity changed during provenance verification/);
+    assert.equal(value.getState(), 'empty');
+    assert.equal(value.getAgent(), null);
+  }
 });

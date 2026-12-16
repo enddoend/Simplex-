@@ -14,7 +14,7 @@ function fixture(options = {}) {
       calls.push(['register', adapter, evidence]);
       registryState = 'registered';
       agent = {
-        metadata: { protocolFamily: 'simplex-agent', transport: 'wss', sourceRevision: 'a'.repeat(40), buildId: 'reviewed-build-1' },
+        metadata: { protocolFamily: 'simplex-agent', transport: 'wss', transportRole: 'agent-bridge', agentProtocolVersion: 7, sourceRevision: 'a'.repeat(40), buildId: 'reviewed-build-1' },
         async connect(endpoint) { calls.push(['connect', endpoint]); if (options.connectError) throw options.connectError; },
         async createConnection(payload) { calls.push(['createConnection', payload]); return { accepted: true }; }
       };
@@ -49,11 +49,15 @@ test('starts a provenance-registered agent over WSS and persists non-secret sess
   const { session, calls } = fixture();
   const result = await session.start({ endpoint: 'wss://relay.example/simplex', adapter: {}, evidence: { reviewed: true } });
   assert.equal(result.state, 'connected');
+  assert.equal(result.agent.agentProtocolVersion, 7);
+  assert.equal(result.agent.transportRole, 'agent-bridge');
   assert.equal(calls.some(call => call[0] === 'register'), true);
   assert.equal(calls.some(call => call[0] === 'connect' && call[1] === 'wss://relay.example/simplex'), true);
   const persisted = calls.find(call => call[0] === 'put');
   assert.equal(persisted[1], 'agent');
   assert.equal(persisted[3].state, 'connected');
+  assert.equal(persisted[3].transportRole, 'agent-bridge');
+  assert.equal(persisted[3].agentProtocolVersion, 7);
   assert.equal(Object.hasOwn(persisted[3], 'passphrase'), false);
   assert.equal(Object.hasOwn(persisted[3], 'privateKey'), false);
 });
