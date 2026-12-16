@@ -32,7 +32,7 @@ bridge = sys.argv[2]
 content = project.read_text(encoding="utf-8")
 import re
 
-pattern = re.compile(r"(?m)^packages:\\s*\\.\\s*$")
+pattern = re.compile(r"(?m)^packages:\s*\.\s*$")
 content, replacements = pattern.subn(lambda _: f"packages: . {bridge}", content, count=1)
 if replacements != 1:
     raise SystemExit("Expected exactly one active upstream cabal.project package declaration")
