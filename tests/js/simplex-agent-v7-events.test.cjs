@@ -45,7 +45,7 @@ test('retains the typed message, receipt, ratchet and error event payloads', () 
 });
 
 test('does not present Haskell event types as a JSON bridge encoding', () => {
-  assert.match(manifest.note, /not a JSON encodings|not a JSON/i);
+  assert.match(manifest.note, /not JSON encodings|not a JSON/i);
 });
 
 function eventsSignature(name) {
