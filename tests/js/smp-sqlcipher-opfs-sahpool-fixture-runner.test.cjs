@@ -3,11 +3,12 @@ const assert = require('node:assert/strict');
 const runner = require('../../assets/js/storage/smp-sqlcipher-opfs-sahpool-fixture-runner.js');
 
 function setup(options = {}) {
-  const state = { closed: false, verifierCalled: false };
+  const state = { closed: false, verifierCalled: false, adapterOptions: null };
   const scope = { crypto: {} };
   const adapterApi = {
     contract: 'pfcc-sqlcipher-opfs-sahpool-adapter-v1',
-    create() {
+    create(options) {
+      state.adapterOptions = options;
       return Object.freeze({
         async createDatabase() {},
         async openDatabase() {},
@@ -46,7 +47,9 @@ function setup(options = {}) {
       sqlite3: {},
       lockProvider: {},
       adapterApi,
-      verifierApi
+      verifierApi,
+      admissionApi: { contract: 'pfcc-sqlcipher-sahpool-admission-v1' },
+      secureContext: true
     }
   };
 }
@@ -56,6 +59,8 @@ test('composes the verifier and always shuts down the SAH Pool adapter', async (
   const result = await runner.run(env.args);
   assert.equal(env.state.verifierCalled, true);
   assert.equal(env.state.closed, true);
+  assert.equal(env.state.adapterOptions.admissionApi.contract, 'pfcc-sqlcipher-sahpool-admission-v1');
+  assert.equal(env.state.adapterOptions.secureContext, true);
   assert.equal(result.vfsShutdownCompleted, true);
   assert.equal(result.productionReady, false);
 });
