@@ -76,7 +76,10 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 
   # SQLCipher requires thread safety to remain enabled. The upstream
   # SQLite WASM makefile defaults this target to SQLITE_THREADSAFE=0.
-  replace_exact_count ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1' 2
+  # The generated sqlite3.wasm target must compile the amalgamation with SQLCipher's codec enabled.
+  # Supplying cflags.sqlite3 on the make command alone did not reach every generated recipe,
+  # leaving the SQLCipher key APIs absent while the upstream export list still requested them.
+  replace_exact_count ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1 -DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL' 2
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
