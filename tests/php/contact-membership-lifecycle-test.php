@@ -167,4 +167,35 @@ $db->contact_rows[0]['status'] = 'revoked';
 $listed = $contacts->list_for_user( 7 );
 pfcc_contact_expect( false === $listed[0]['can_access_chat'], 'revoked contact cannot regain chat eligibility from active membership alone' );
 
+
+$db->contact = array( 'id' => 501, 'status' => 'approved' );
+$db->creator['status'] = 'active';
+$membership->active = true;
+$result = $contacts->authorize_chat( 7, 501 );
+pfcc_contact_expect( is_array( $result ) && true === $result['allowed'], 'authorizes approved Subscriber chat with current exact membership' );
+
+$result = $contacts->authorize_chat( 90, 501 );
+pfcc_contact_expect( is_array( $result ) && true === $result['allowed'], 'authorizes the matching Creator participant' );
+
+$result = $contacts->authorize_chat( 999, 501 );
+pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_forbidden' === $result->get_error_code(), 'denies chat access to a non-participant' );
+
+$membership->active = false;
+$result = $contacts->authorize_chat( 7, 501 );
+pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_membership_required' === $result->get_error_code(), 'rechecks membership at chat entry and denies expired membership' );
+
+$membership->active = true;
+$db->creator['status'] = 'paused';
+$result = $contacts->authorize_chat( 7, 501 );
+pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_creator_unavailable' === $result->get_error_code(), 'denies chat entry when Creator profile is inactive' );
+
+$db->creator['status'] = 'active';
+$db->contact['status'] = 'revoked';
+$result = $contacts->authorize_chat( 7, 501 );
+pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_contact_not_approved' === $result->get_error_code(), 'denies chat entry after contact relationship is revoked' );
+
+$db->contact = null;
+$result = $contacts->authorize_chat( 7, 501 );
+pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_contact_not_found' === $result->get_error_code(), 'denies chat entry for unknown contact IDs' );
+
 echo "All contact lifecycle membership tests passed.\n";
