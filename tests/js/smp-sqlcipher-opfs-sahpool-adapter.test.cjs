@@ -196,7 +196,7 @@ test('rejects a window context before touching storage', () => {
     lockProvider: { acquire() {} },
     admissionApi,
     secureContext: true
-  }), /dedicated-worker-only/);
+  }), /dedicated worker/);
 });
 
 test('does not release the lifetime lock if the pool has no safe shutdown method', async () => {
