@@ -16,9 +16,24 @@ if [[ "$actual_commit" != "$UPSTREAM_COMMIT" ]]; then
   exit 1
 fi
 
+ghc_version="$(wasm32-wasi-ghc --numeric-version)"
+cabal_version="$(wasm32-wasi-cabal --numeric-version)"
+printf 'WASM GHC: %s\nWASM Cabal: %s\n' "$ghc_version" "$cabal_version"
+
+# aeson in the pinned SimpleXMQ dependency graph rejects GHC 9.14's
+# ghc-prim 0.13; GHC 9.10 provides the compatible base/ghc-prim generation.
+if [[ "$ghc_version" != 9.10.* ]]; then
+  echo "Expected the pinned GHC 9.10 WASM flavour, got $ghc_version" >&2
+  exit 1
+fi
+
+# ghc-wasm-meta documents a Cabal 3.14-or-earlier requirement.
+if [[ "$(printf '%s\n' 3.14 "$cabal_version" | sort -V | tail -n1)" != 3.14 ]]; then
+  echo "Cabal $cabal_version is newer than the supported 3.14 line" >&2
+  exit 1
+fi
+
 cd "$WORK_DIR"
-wasm32-wasi-ghc --version
-wasm32-wasi-cabal --version
 wasm32-wasi-cabal update
 
 # Compile the complete pinned upstream Agent client library. Do not substitute
