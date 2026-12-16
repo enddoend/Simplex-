@@ -258,6 +258,15 @@
 
 		let threadStore;
 		try {
+			if (!window.PFCCChatAccessGuard || typeof window.PFCCChatAccessGuard.create !== 'function') {
+				throw new Error('Server-authoritative chat access guard is unavailable.');
+			}
+			const accessGuard = window.PFCCChatAccessGuard.create({
+				authorize: async (contactId) => {
+					const response = await signedApiGet('contacts/' + contactId + '/chat-access');
+					return response && response.data;
+				}
+			});
 			const lock = new window.PFCCRatchetLock.RatchetLock();
 			threadStore = new window.PFCCEncryptedThreadStore.EncryptedThreadStore({
 				sessionStore,
@@ -302,19 +311,16 @@
 				button.disabled = true;
 				thread.replaceChildren(element('p', 'pfcc-muted', 'Rechecking membership access…'));
 				try {
-					// Verify the enrolled device signature and re-check the exact relationship
-					// and membership on the server immediately before opening local history.
-					const gate = await signedApiGet('contacts/' + Number(contact.id) + '/chat-access');
-					if (sequence !== openSequence) return;
-					if (!gate || !gate.data || gate.data.allowed !== true || Number(gate.data.contact_id) !== Number(contact.id)) {
-						throw new Error('The server did not authorize this conversation.');
-					}
-					const latest = await api('contacts');
+					// Re-authorize every guarded operation; no membership grant is cached.
+					await accessGuard.run(Number(contact.id), async ({ signal }) => {
+						if (signal.aborted) throw new Error('Chat access was revoked.');
+						const latest = await api('contacts');
 					if (sequence !== openSequence) return;
 					const current = Array.isArray(latest.items)
 						? latest.items.find((item) => item && Number(item.id) === Number(contact.id))
 						: null;
 					if (!current || current.status !== 'approved' || current.can_access_chat !== true) {
+						accessGuard.invalidate(Number(contact.id), 'membership-or-contact-revoked');
 						button.remove();
 						filterContacts();
 						thread.replaceChildren(element('p', 'pfcc-notice pfcc-notice-error', 'Access denied. This contact is no longer approved or the required membership is inactive.'));
@@ -334,6 +340,7 @@
 					await window.PFCCThreadView.render(stagedThread, records, null);
 					if (sequence !== openSequence) return;
 					thread.replaceChildren(...Array.from(stagedThread.childNodes));
+					});
 				} catch (error) {
 					if (sequence !== openSequence) return;
 					button.disabled = false;
