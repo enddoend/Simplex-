@@ -53,22 +53,22 @@ test('opens an existing database without create flags and applies its key first'
 });
 test('rejects non-32-byte keys and does not open a database',async()=>{
  const h=harness();
- await assert.rejects(h.adapter.createDatabase({filename,keyBytes:new Uint8Array(31),keyMustBeAppliedBeforeSql:true}),/exactly 32 bytes/);
+ assert.throws(()=>h.adapter.createDatabase({filename,keyBytes:new Uint8Array(31),keyMustBeAppliedBeforeSql:true}),/exactly 32 bytes/);
  assert.equal(h.dbs.length,0);
 });
 test('rejects a missing key-first assertion',async()=>{
  const h=harness();
- await assert.rejects(h.adapter.createDatabase({filename,keyBytes:new Uint8Array(32)}),/key-first/);
+ assert.throws(()=>h.adapter.createDatabase({filename,keyBytes:new Uint8Array(32)}),/key-first/);
  assert.equal(h.dbs.length,0);
 });
 test('rejects filenames outside the fixture directory allowlist',async()=>{
  const h=harness();
- await assert.rejects(h.adapter.createDatabase({filename:'/other/file.db',keyBytes:new Uint8Array(32),keyMustBeAppliedBeforeSql:true}),/allowlist/);
+ assert.throws(()=>h.adapter.createDatabase({filename:'/other/file.db',keyBytes:new Uint8Array(32),keyMustBeAppliedBeforeSql:true}),/allowlist/);
  await assert.rejects(h.adapter.cleanup('../fixture.db'),/allowlist/);
 });
 test('fails closed if the loaded runtime does not expose cipher_version and closes its handle',async()=>{
  const h=harness({noCipherVersion:true});
- await assert.rejects(h.adapter.createDatabase({filename,keyBytes:new Uint8Array(32),keyMustBeAppliedBeforeSql:true}),/could not be opened/);
+ assert.throws(()=>h.adapter.createDatabase({filename,keyBytes:new Uint8Array(32),keyMustBeAppliedBeforeSql:true}),/could not be opened/);
  assert.equal(h.dbs[0].closed,true);
 });
 test('reads main database and every present persistent sidecar',async()=>{
