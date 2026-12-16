@@ -24,7 +24,7 @@
    }
    p=Object.getPrototypeOf(p);
   }
-  throw new TypeError(label+' is required.');
+  throw new TypeError(label+' (withUnlockedSecret) is required.');
  }
  function bytes(value,length,label){
   if(!(value instanceof Uint8Array)||value.byteLength!==length)throw new TypeError(label+' must contain exactly '+length+' bytes.');
