@@ -82,6 +82,9 @@
     let adapterClosed=true;
     await messageRepository.close();
     if(initializePromise){try{await initializePromise;}catch(_error){}}
+    // A runtime fixture owns live database handles and OPFS exports. Never
+    // pause the VFS or release its Web Lock until that operation has settled.
+    if(fixturePromise){try{await fixturePromise;}catch(_error){}}
     if(adapter){
      try{await adapter.close();}
      catch(error){adapterClosed=false;throw error;}
