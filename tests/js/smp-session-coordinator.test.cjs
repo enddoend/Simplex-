@@ -199,3 +199,41 @@ test('rejects and closes worker clients that omit a required repository operatio
   assert.equal(h.coordinator.state, 'locked');
   assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
 });
+
+test('manual lock during worker startup drains startup and closes the worker before returning', async () => {
+  let releaseUnlock;
+  const calls = [];
+  const coordinator = Coordinator.create({
+    accountId: 75,
+    authorize: async () => ({ allowed: true, contact_id: 11 }),
+    createWorkerClient: () => ({
+      unlock: () => new Promise((resolve) => { releaseUnlock = resolve; }),
+      append: async () => true,
+      appendMany: async () => true,
+      get: async () => null,
+      listConversation: async () => [],
+      remove: async () => true,
+      close: async () => { calls.push('worker-close'); }
+    }),
+    createAccessGuard: ({ authorize }) => AccessGuard.create({ authorize }),
+    createVaultLifecycle: (config) => {
+      let locked = true;
+      return {
+        start() {},
+        unlock() { locked = false; },
+        lock(reason) { if (!locked) { locked = true; config.onLock(reason); } },
+        destroy() { locked = true; },
+        isLocked() { return locked; }
+      };
+    }
+  });
+  const unlocking = coordinator.unlock('correct horse battery staple');
+  await new Promise((resolve) => setImmediate(resolve));
+  const locking = coordinator.lock('manual');
+  releaseUnlock();
+  await locking;
+  await assert.rejects(unlocking, /locked during unlock/);
+  assert.equal(coordinator.state, 'locked');
+  assert.deepEqual(calls, ['worker-close']);
+  await coordinator.close();
+});
