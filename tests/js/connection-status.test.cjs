@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const api=require('../../assets/js/ui/connection-status.js');
+test('maps known connection states to accessible labels',()=>{assert.equal(api.describe('connected').label,'Connected');assert.equal(api.describe('locked').tone,'neutral');});
+test('rejects unknown states and bounds details',()=>{assert.throws(()=>api.describe('ready'),/Unknown/);assert.equal(api.describe('offline','x'.repeat(200)).detail.length,160);});
+test('renders text safely into a live status region',()=>{const doc={createElement(tag){return {tag,attrs:{},children:[],setAttribute(k,v){this.attrs[k]=v;},append(...x){this.children.push(...x);},textContent:''};}};const root={ownerDocument:doc,replaceChildren(...x){this.children=x;}};api.render(root,'error','<img>');assert.equal(root.children[0].attrs['aria-live'],'polite');assert.equal(root.children[0].children[1].textContent,'<img>');});

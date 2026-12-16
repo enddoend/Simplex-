@@ -1,0 +1,5 @@
+const test=require('node:test');const assert=require('node:assert/strict');const api=require('../../assets/js/ui/message-composer-gate.js');
+const ready={membershipActive:true,contactApproved:true,vaultUnlocked:true,transportReady:true,encryptionReady:true};
+test('fails closed until every security prerequisite is true',()=>{for(const key of Object.keys(ready)){const state={...ready,[key]:false};assert.equal(api.evaluate(state).allowed,false,key);}assert.equal(api.evaluate(ready).allowed,true);});
+test('validates and normalizes bounded drafts',()=>{assert.equal(api.validateDraft('  Hej  '),'Hej');assert.throws(()=>api.validateDraft('  '),/Enter a message/);assert.throws(()=>api.validateDraft('x'.repeat(4001)),/4,000/);});
+test('does not authorize a draft when transport or encryption is unavailable',()=>{assert.deepEqual(api.authorizeDraft('Hej',{...ready,encryptionReady:false}),{allowed:false,reason:'The end-to-end encryption engine is unavailable.'});assert.deepEqual(api.authorizeDraft('Hej',ready),{allowed:true,text:'Hej'});});

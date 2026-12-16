@@ -250,11 +250,12 @@
 			feedback.textContent = 'Select an approved contact. No message can be sent until the SimpleX engine is connected.';
 			search.hidden = false;
 			function filterContacts() {
-				const query = search.value.trim().toLocaleLowerCase();
+				const query = window.PFCCConversationFilter ? window.PFCCConversationFilter.normalize(search.value) : search.value.trim().toLocaleLowerCase();
 				let visible = 0;
 				const buttons = Array.from(selector.querySelectorAll('button'));
 				buttons.forEach((button) => {
-					const matches = button.dataset.searchLabel.includes(query);
+					const label = window.PFCCConversationFilter ? window.PFCCConversationFilter.normalize(button.dataset.searchLabel) : button.dataset.searchLabel;
+					const matches = label.includes(query);
 					button.hidden = !matches;
 					if (matches) visible += 1;
 				});
