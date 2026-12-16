@@ -144,8 +144,9 @@ for name in sorted(expected_names):
     matching = [line[len(prefix):].strip() for line in source_lines if line.startswith(prefix)]
     if len(matching) != 1 or matching[0] != entry["signature"]:
         raise SystemExit(f"Full pinned Haskell signature mismatch for {name}")
-    if not matching[0].startswith("AgentClient -> "):
+    if "AgentClient -> " not in matching[0]:
         raise SystemExit(f"AgentClient handle missing from upstream signature for {name}")
+    # createConnection has a leading typeclass constraint before AgentClient.
     argument_types = matching[0].split("AgentClient -> ", 1)[1]
     actual_arity = argument_types.count(" -> ")
     if entry.get("argumentCount") != actual_arity:
