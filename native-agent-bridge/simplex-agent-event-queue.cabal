@@ -5,14 +5,17 @@ build-type: Simple
 license: AGPL-3.0-only
 
 library
-  exposed-modules: SimplexAgentBridge.EventQueue
+  exposed-modules:
+      SimplexAgentBridge.EventQueue
+    , SimplexAgentBridge.EventTag
   hs-source-dirs: src
   build-depends:
       base >=4.16 && <5
     , simplexmq ==7.1.1.1
     , stm >=2.5
+    , text >=2.0
   default-language: GHC2021
-  ghc-options: -Wall
+  ghc-options: -Wall -Werror=incomplete-patterns
 
 test-suite event-queue-test
   type: exitcode-stdio-1.0

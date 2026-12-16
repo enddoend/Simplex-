@@ -7,7 +7,9 @@ import Control.Concurrent.MVar (newEmptyMVar, putMVar, takeMVar)
 import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Monad (unless)
 import Data.ByteString.Char8 (pack)
-import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (SAEConn))
+import Data.List (nub)
+import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (..))
+import SimplexAgentBridge.EventTag (AgentEventTag (..), agentEventTag, agentEventTagCode, agentEventTagSchemaVersion)
 import SimplexAgentBridge.EventQueue
   ( readTransmissionQueueSTM,
     readTransmissionQueueUntilInactiveSTM,
@@ -57,6 +59,17 @@ main = do
   atomically $ writeTVar active False
   closed <- takeMVar result
   assert "active flag transition releases blocked reader" (closed == Nothing)
+
+  assert "all 48 upstream constructors have dispatch tags" (fromEnum (maxBound :: AgentEventTag) + 1 == 48)
+  assert "tag schema version is explicit" (agentEventTagSchemaVersion == 1)
+  let eventCodes = map agentEventTagCode [minBound .. maxBound]
+  assert "event tag codes are non-empty and unique" (all (not . null) eventCodes && length (nub eventCodes) == 48)
+  assert "stable connection tag code" (agentEventTagCode EventOK == "OK")
+  assert "stable file tag code" (agentEventTagCode EventRFPROG == "RFPROG")
+  assert "connection event tag" (agentEventTag (AEvt SAEConn OK) == EventOK)
+  assert "agent lifecycle event tag" (agentEventTag (AEvt SAENone SUSPENDED) == EventSUSPENDED)
+  assert "receive-file event tag" (agentEventTag (AEvt SAERcvFile (RFPROG 1 2)) == EventRFPROG)
+  assert "send-file event tag" (agentEventTag (AEvt SAESndFile (SFPROG 1 2)) == EventSFPROG)
 
   putStrLn "Official SimpleX Agent typed event queue adapter: PASS"
 
