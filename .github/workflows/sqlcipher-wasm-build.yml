@@ -30,6 +30,7 @@ on:
       - 'tests/js/smp-web-locks-lifetime-lease.test.cjs'
       - 'tests/js/vault-store.test.cjs'
       - 'tests/js/smp-encrypted-message-repository.test.cjs'
+      - 'tests/browser/**'
   workflow_dispatch:
 
 permissions:
@@ -80,9 +81,55 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+  browser-runtime-encryption-fixture:
+    name: Verify real SQLCipher encryption in Chromium Worker + OPFS
+    needs: build-sqlcipher-wasm
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out exact tested source
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download SQLCipher engine from this workflow run
+        uses: actions/download-artifact@v4
+        with:
+          name: sqlcipher-wasm-engine-${{ github.sha }}
+          path: dist/sqlcipher-engine
+
+      - name: Install Playwright and Chromium
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/pw" --no-save playwright
+          "$RUNNER_TEMP/pw/node_modules/.bin/playwright" install --with-deps chromium
+
+      - name: Run real browser encryption fixture
+        shell: bash
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          SQLCIPHER_ENGINE_DIR: ${{ github.workspace }}/dist/sqlcipher-engine
+        run: |
+          set -euo pipefail
+          node --test tests/browser/sqlcipher-opfs-browser.test.cjs
+          mkdir -p build-artifacts/sqlcipher-runtime-verification
+          node -e "require('node:fs').writeFileSync('build-artifacts/sqlcipher-runtime-verification/report.json', JSON.stringify({passed:true, browser:'Chromium', worker:true, opfs:true, checks:{databaseCreatedAndClosed:true,ciphertextHasNoPlaintextMarker:true,wrongKeyRejected:true,correctKeyReopened:true,persistedFixtureCleaned:true}}, null, 2) + '\\n')"
+
+      - name: Upload successful runtime verification report
+        uses: actions/upload-artifact@v4
+        with:
+          name: sqlcipher-opfs-runtime-verification-${{ github.sha }}
+          path: build-artifacts/sqlcipher-runtime-verification/report.json
+          if-no-files-found: error
+          retention-days: 30
+
   package-wordpress-plugin:
     name: Package installable WordPress plugin with verified SQLCipher engine
-    needs: build-sqlcipher-wasm
+    needs: browser-runtime-encryption-fixture
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -97,7 +144,13 @@ jobs:
           name: sqlcipher-wasm-engine-${{ github.sha }}
           path: dist/sqlcipher-engine
 
-      - name: Verify engine manifest and binary hashes
+      - name: Download successful browser runtime verification
+        uses: actions/download-artifact@v4
+        with:
+          name: sqlcipher-opfs-runtime-verification-${{ github.sha }}
+          path: dist/runtime-verification
+
+      - name: Verify engine manifest, browser fixture and binary hashes
         shell: bash
         run: |
           set -euo pipefail
@@ -119,6 +172,17 @@ jobs:
           if (manifest.verification?.runtimeEncryptionFixture !== false) {
             throw new Error('Build artifact must not overstate runtime fixture verification.');
           }
+          const runtime = JSON.parse(fs.readFileSync('dist/runtime-verification/report.json', 'utf8'));
+          const requiredChecks = ['databaseCreatedAndClosed', 'ciphertextHasNoPlaintextMarker',
+            'wrongKeyRejected', 'correctKeyReopened', 'persistedFixtureCleaned'];
+          if (runtime.passed !== true || runtime.browser !== 'Chromium' ||
+              runtime.worker !== true || runtime.opfs !== true ||
+              !runtime.checks || requiredChecks.some((key) => runtime.checks[key] !== true)) {
+            throw new Error('Real Chromium Worker + OPFS SQLCipher encryption fixture did not pass.');
+          }
+          manifest.verification.runtimeEncryptionFixture = true;
+          manifest.verification.runtimeEncryptionFixtureBrowser = runtime.browser;
+          manifest.verification.runtimeEncryptionFixtureChecks = runtime.checks;
           for (const [kind, descriptor] of [['wasm', manifest.wasm], ['loader', manifest.loader]]) {
             if (!descriptor || typeof descriptor.file !== 'string' || !/^[a-z0-9.]+$/i.test(descriptor.file)) {
               throw new Error('Invalid ' + kind + ' artifact descriptor.');
@@ -128,6 +192,7 @@ jobs:
             if (digest !== descriptor.sha256) throw new Error(kind + ' SHA-256 does not match manifest.');
             if (kind === 'wasm' && !WebAssembly.validate(bytes)) throw new Error('Invalid WebAssembly binary.');
           }
+          fs.writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\\n');
           const loader = fs.readFileSync(path.join(dir, manifest.loader.file), 'utf8');
           for (const api of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPoolDb']) {
             if (!loader.includes(api)) throw new Error('Missing SQLCipher loader API: ' + api);
