@@ -61,21 +61,20 @@
    if(typeof databaseId!=='string'||!/^[a-f0-9]{32}$/.test(databaseId))throw new TypeError('Database ID must be 32 lowercase hexadecimal characters.');
    if(!(keyBytes instanceof Uint8Array)||keyBytes.byteLength!==32)throw new TypeError('SQLCipher key must be exactly 32 raw bytes.');
    const keyCopy=new Uint8Array(keyBytes);
-   let keyHex='';
-   for(let i=0;i<keyCopy.length;i++)keyHex+=keyCopy[i].toString(16).padStart(2,'0');
+   let keyHex='',filenamePtr=0,dbOut=0,dbPtr=0,opened=false,closed=false;
    const path=databaseRoot+'fixture-'+databaseId+'.db';
-   const filenamePtr=cString(path);
-   const dbOut=sqlite.malloc(4);
-   if(!Number.isInteger(dbOut)||dbOut<=0){sqlite.free(filenamePtr);keyCopy.fill(0);throw new Error('Unable to allocate SQLCipher database pointer.');}
-   let dbPtr=0,opened=false,closed=false;
    try{
+    for(let i=0;i<keyCopy.length;i++)keyHex+=keyCopy[i].toString(16).padStart(2,'0');
+    filenamePtr=cString(path);
+    dbOut=sqlite.malloc(4);
+    if(!Number.isInteger(dbOut)||dbOut<=0)throw new Error('Unable to allocate SQLCipher database pointer.');
     setValue(dbOut,0,'i32');
     const openResult=sqlite.open(filenamePtr,dbOut);
     dbPtr=getValue(dbOut,'i32');
     opened=Boolean(dbPtr);
     if(openResult!==SQLITE_OK||!dbPtr)throw new Error('SQLCipher database open failed ('+openResult+').');
     // This must remain the first SQL operation after sqlite3_open.
-    const keySql='PRAGMA key = "x\''+keyHex+'\'"';
+    const keySql='PRAGMA key = "x\\''+keyHex+'\\'"';
     const keyPtr=cString(keySql);
     try{
      const keyResult=sqlite.exec(dbPtr,keyPtr,0,0,0);
@@ -109,8 +108,8 @@
     if(opened){try{sqlite.close(dbPtr);}catch(_){}}
     throw error;
    }finally{
-    sqlite.free(dbOut);
-    sqlite.free(filenamePtr);
+    if(dbOut>0)sqlite.free(dbOut);
+    if(filenamePtr>0)sqlite.free(filenamePtr);
     keyCopy.fill(0);
     keyHex='';
    }
