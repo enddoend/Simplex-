@@ -50,6 +50,36 @@ for api_symbol in createConnection joinConnection allowConnection sendMessage ac
   fi
 done
 
+# Check the actual typed AgentClient function signatures, not just symbol names.
+# Prefixes are kept deliberately stable while still detecting incompatible API drift.
+for signature in \
+  'createConnection :: ConnectionModeI c => AgentClient -> NetworkRequestMode' \
+  'joinConnection :: AgentClient -> NetworkRequestMode -> UserId -> ConnId' \
+  'allowConnection :: AgentClient -> ConnId -> ConfirmationId -> ConnInfo' \
+  'sendMessage :: AgentClient -> ConnId -> PQEncryption -> MsgFlags -> MsgBody' \
+  'ackMessage :: AgentClient -> ConnId -> AgentMsgId -> Maybe MsgReceiptInfo' \
+  'subscribeConnection :: AgentClient -> ConnId -> AE ()' \
+  'synchronizeRatchet :: AgentClient -> ConnId -> PQSupport -> Bool' \
+  'suspendConnection :: AgentClient -> NetworkRequestMode -> ConnId' \
+  'deleteConnection :: AgentClient -> NetworkRequestMode -> ConnId'; do
+  if ! grep -Fq "$signature" "$agent_module"; then
+    echo "Pinned upstream AgentClient signature changed or missing: $signature" >&2
+    exit 1
+  fi
+done
+
+# Pin the typed message-event payloads in the upstream protocol implementation.
+for event_signature in \
+  'MSG :: MsgMeta -> MsgFlags -> MsgBody' \
+  'SENT :: AgentMsgId -> Maybe SMPServer' \
+  'RCVD :: MsgMeta -> NonEmpty MsgReceipt' \
+  'RSYNC :: RatchetSyncState -> Maybe AgentCryptoError -> ConnectionStats'; do
+  if ! grep -Fq "$event_signature" "$agent_protocol_module"; then
+    echo "Pinned upstream Agent event signature changed or missing: $event_signature" >&2
+    exit 1
+  fi
+done
+
 echo "SimpleX Agent upstream source contract: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
 echo "Commit: $actual_commit"
