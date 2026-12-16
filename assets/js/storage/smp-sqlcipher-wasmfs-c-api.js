@@ -78,7 +78,7 @@
      const keyResult=sqlite.exec(dbPtr,keyPtr,0,0,0);
      if(keyResult!==SQLITE_OK)throw new Error('SQLCipher rejected the database key: '+readError(dbPtr));
     }finally{moduleObject._free(keyPtr);}
-    const version=selectValue(dbPtr,'PRAGMA cipher_version');
+    const version=selectValueInternal(dbPtr,'PRAGMA cipher_version');
     if(typeof version!=='string'||version.trim()==='')throw new Error('SQLCipher cipher_version is unavailable; refusing a non-SQLCipher runtime.');
     function assertOpen(){if(closed)throw new Error('SQLCipher database handle is closed.');}
     function exec(sql){
