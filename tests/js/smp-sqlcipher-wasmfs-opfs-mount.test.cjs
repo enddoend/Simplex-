@@ -58,11 +58,14 @@ test('requires a callable mount export',()=>{
  assert.throws(()=>api.create(fixture({module:{_pfcc_sqlcipher_opfs_mount:7}})),/must be callable/);
 });
 
-test('accepts native-style inherited data methods without invoking accessors',()=>{
+test('accepts inherited native OPFS data methods and rejects accessor overrides',()=>{
  class Storage { async getDirectory(){return {};} }
  const storage=new Storage();
+ const mount=api.create({scope:{},storage,module:{_pfcc_sqlcipher_opfs_mount:()=>0}});
+ assert.equal(mount.mount().status,'mounted');
+ class AccessorStorage {}
  let invoked=false;
- Object.defineProperty(Storage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});},configurable:true});
- assert.throws(()=>api.create({scope:{},storage,module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/data method/);
+ Object.defineProperty(AccessorStorage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});}});
+ assert.throws(()=>api.create({scope:{},storage:new AccessorStorage(),module:{_pfcc_sqlcipher_opfs_mount:()=>0}}),/data method/);
  assert.equal(invoked,false);
 });
