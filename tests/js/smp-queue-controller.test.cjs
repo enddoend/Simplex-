@@ -81,7 +81,7 @@ test('rejects an unexpected response and leaves queue failed closed', async () =
   const { controller } = fixture({
     responseParser: { parse: () => ({ type: 'SOK', category: 'response', payload: '' }) }
   });
-  await assert.rejects(controller.createQueue(), /expected IDS/);
+  await assert.rejects(controller.createQueue({ contactId: 'contact_1' }), /expected IDS/);
   assert.equal(controller.getSnapshot().state, 'failed');
 });
 
@@ -89,8 +89,16 @@ test('does not accept malformed IDS metadata', async () => {
   const { controller } = fixture({
     parseIds: async () => ({ queueId: new Uint8Array(0), serverDhKey: new Uint8Array([1]) })
   });
-  await assert.rejects(controller.createQueue(), /cannot be empty/);
+  await assert.rejects(controller.createQueue({ contactId: 'contact_1' }), /cannot be empty/);
   assert.equal(controller.getSnapshot().state, 'failed');
+});
+
+
+test('refuses to subscribe a queue under a different contact relationship', async () => {
+  const { controller, calls } = fixture();
+  await controller.createQueue({ contactId: 'contact_1' });
+  await assert.rejects(controller.subscribe({ contactId: 'contact_2' }), /does not match the queue owner/);
+  assert.equal(calls.length, 1);
 });
 
 test('prevents concurrent queue operations', async () => {
