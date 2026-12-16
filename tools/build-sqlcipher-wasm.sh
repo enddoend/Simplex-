@@ -73,8 +73,8 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
-  replace_once ext/wasm/mkwasmbuilds.c '"\\t\\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\\n", zName, zNM);' \
-    '"\\t\\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\\n", zName, zNM);'
+  replace_once ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \\
+    '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\n", zName, zNM);'
 
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
     "$SQLCIPHER_SRC/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
@@ -105,8 +105,8 @@ const js = fs.readFileSync(jsPath, 'utf8');
 for (const marker of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPoolDb']) {
   if (!js.includes(marker)) throw new Error('Generated loader is missing required upstream API: ' + marker);
 }
-if (!js.includes('cipher_version')) {
-  throw new Error('Generated loader does not expose SQLCipher cipher_version support.');
+if (!bytes.includes(Buffer.from('cipher_version'))) {
+  throw new Error('Generated WebAssembly module does not contain the SQLCipher cipher_version implementation marker.');
 }
 NODE
 
