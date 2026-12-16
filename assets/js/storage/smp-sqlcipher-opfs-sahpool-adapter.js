@@ -59,6 +59,7 @@
   const o=options||{};
   const scope=data(o,'scope','Worker scope');
   if(!scope||(typeof scope!=='object'&&typeof scope!=='function'))throw new TypeError('Worker scope must be an object.');
+  if('document' in scope)throw new Error('SQLCipher OPFS SAH Pool adapter requires a dedicated worker.');
   const admissionApi=data(o,'admissionApi','SQLCipher SAH Pool admission API');
   if(data(admissionApi,'contract','Admission contract')!=='pfcc-sqlcipher-sahpool-admission-v1')throw new TypeError('A supported SQLCipher SAH Pool admission API is required.');
   const inspect=method(admissionApi,'inspect','SQLCipher SAH Pool admission inspector');
