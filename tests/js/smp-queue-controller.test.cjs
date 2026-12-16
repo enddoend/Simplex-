@@ -19,6 +19,7 @@ function fixture(options = {}) {
   const controller = create({
     runtime,
     authorizeContact: async () => true,
+    bindQueueToContact: async () => true,
     lifecycleApi: { QueueLifecycle },
     responseParser: { parse(bytes) {
       const text = new TextDecoder().decode(bytes);
@@ -98,6 +99,16 @@ test('refuses to subscribe a queue under a different contact relationship', asyn
   const { controller, calls } = fixture();
   await controller.createQueue({ contactId: 'contact_1' });
   await assert.rejects(controller.subscribe({ contactId: 'contact_2' }), /does not match the queue owner/);
+  assert.equal(calls.length, 1);
+});
+
+
+test('does not make a queue available when its encrypted ownership binding fails', async () => {
+  const { controller, calls } = fixture({
+    bindQueueToContact: async () => { throw new Error('encrypted binding write failed'); }
+  });
+  await assert.rejects(controller.createQueue({ contactId: 'contact_1' }), /encrypted binding write failed/);
+  assert.equal(controller.getSnapshot().state, 'failed');
   assert.equal(calls.length, 1);
 });
 
