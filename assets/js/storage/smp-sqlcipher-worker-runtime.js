@@ -12,6 +12,23 @@
   if(!d||!Object.prototype.hasOwnProperty.call(d,'value'))throw new TypeError(label+' must be an own data property.');
   return d.value;
  }
+ // Browser worker capabilities such as crypto, navigator and locks are
+ // often native prototype accessors. Resolve those platform properties
+ // without weakening validation of injected application modules.
+ function platformValue(object,key,label){
+  if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
+  let current=object;
+  while(current){
+   const d=Object.getOwnPropertyDescriptor(current,key);
+   if(d){
+    if(Object.prototype.hasOwnProperty.call(d,'value'))return d.value;
+    if(typeof d.get!=='function')throw new TypeError(label+' is unavailable.');
+    return d.get.call(object);
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is unavailable.');
+ }
  function callable(object,key,label){
   const fn=own(object,key,label);
   if(typeof fn!=='function')throw new TypeError(label+' must be callable.');
@@ -23,9 +40,9 @@
   if(!scope||typeof scope!=='object'||'document' in scope)throw new Error('SQLCipher runtime requires a dedicated worker.');
   const secureContext=own(o,'secureContext','Secure-context assertion');
   if(secureContext!==true)throw new Error('SQLCipher runtime requires a secure context.');
-  const crypto=own(scope,'crypto','Worker Web Crypto');
-  const navigatorObject=own(scope,'navigator','Worker navigator');
-  const locks=own(navigatorObject,'locks','Worker Web Locks');
+  const crypto=platformValue(scope,'crypto','Worker Web Crypto');
+  const navigatorObject=platformValue(scope,'navigator','Worker navigator');
+  const locks=platformValue(navigatorObject,'locks','Worker Web Locks');
   const lockModule=own(o,'lockModule','Web Locks lifetime lease module');
   const adapterModule=own(o,'adapterModule','SQLCipher SAH Pool adapter module');
   const admissionModule=own(o,'admissionModule','SQLCipher admission module');
