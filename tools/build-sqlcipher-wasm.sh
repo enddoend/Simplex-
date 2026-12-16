@@ -73,7 +73,7 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
 
   # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
   # but append the OpenSSL static archive after the C sources at link time.
-  replace_exact_count ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \\
+  replace_exact_count ext/wasm/mkwasmbuilds.c '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\n", zName, zNM);' \
     '"\t\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\n", zName, zNM);'
 
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
