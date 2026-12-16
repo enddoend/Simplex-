@@ -6,7 +6,7 @@
 })(typeof globalThis!=='undefined'?globalThis:this,function(){
  'use strict';
  const CONTRACT='pfcc-sqlcipher-wasmfs-c-api-adapter-v1';
- const SQLITE_OK=0, SQLITE_ROW=100, SQLITE_DONE=101, SQLITE_TRANSIENT=-1;
+ const SQLITE_OK=0, SQLITE_ROW=100, SQLITE_DONE=101;
  function own(object,key,label){
   if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
   const d=Object.getOwnPropertyDescriptor(object,key);
@@ -80,7 +80,7 @@
     try{
      const keyResult=sqlite.exec(dbPtr,keyPtr,0,0,0);
      if(keyResult!==SQLITE_OK)throw new Error('SQLCipher rejected the database key: '+readError(dbPtr));
-    }finally{moduleObject._free(keyPtr);}
+    }finally{sqlite.free(keyPtr);}
     const version=selectValueInternal(dbPtr,'PRAGMA cipher_version');
     if(typeof version!=='string'||version.trim()==='')throw new Error('SQLCipher cipher_version is unavailable; refusing a non-SQLCipher runtime.');
     function assertOpen(){if(closed)throw new Error('SQLCipher database handle is closed.');}
@@ -92,7 +92,7 @@
       const rc=sqlite.exec(dbPtr,ptr,0,0,0);
       if(rc!==SQLITE_OK)throw new Error('SQLCipher execution failed: '+readError(dbPtr));
       return rc;
-     }finally{moduleObject._free(ptr);}
+     }finally{sqlite.free(ptr);}
     }
     function selectValue(sql){
      assertOpen();
@@ -109,8 +109,8 @@
     if(opened){try{sqlite.close(dbPtr);}catch(_){}}
     throw error;
    }finally{
-    moduleObject._free(dbOut);
-    moduleObject._free(filenamePtr);
+    sqlite.free(dbOut);
+    sqlite.free(filenamePtr);
     keyCopy.fill(0);
     keyHex='';
    }
@@ -118,7 +118,7 @@
   function selectValueInternal(dbPtr,sql){
    if(typeof sql!=='string'||sql.length<1||sql.length>65536)throw new TypeError('SQL query is invalid or exceeds the size limit.');
    const sqlPtr=cString(sql),stmtOut=sqlite.malloc(4);
-   if(!Number.isInteger(stmtOut)||stmtOut<=0){moduleObject._free(sqlPtr);throw new Error('Unable to allocate SQLCipher statement pointer.');}
+   if(!Number.isInteger(stmtOut)||stmtOut<=0){sqlite.free(sqlPtr);throw new Error('Unable to allocate SQLCipher statement pointer.');}
    let stmt=0;
    try{
     setValue(stmtOut,0,'i32');
@@ -135,8 +135,8 @@
     return utf8ToString(valuePtr,byteLength);
    }finally{
     if(stmt){const rc=sqlite.finalize(stmt);if(rc!==SQLITE_OK){}}
-    moduleObject._free(stmtOut);
-    moduleObject._free(sqlPtr);
+    sqlite.free(stmtOut);
+    sqlite.free(sqlPtr);
    }
   }
   function open(databaseId,keyBytes){
