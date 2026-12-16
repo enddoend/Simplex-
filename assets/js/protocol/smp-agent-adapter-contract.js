@@ -7,14 +7,18 @@
 })(typeof globalThis !== 'undefined' ? globalThis : this, function () {
   'use strict';
 
-  const MAX_ENCRYPTED_PACKET_BYTES = 1024 * 1024;
   const REQUIRED_METHODS = Object.freeze([
     'connect',
     'disconnect',
     'createConnection',
-    'sendEncrypted',
-    'receive',
-    'acknowledge'
+    'joinConnection',
+    'allowConnection',
+    'sendMessage',
+    'ackMessage',
+    'subscribeConnection',
+    'synchronizeRatchet',
+    'suspendConnection',
+    'deleteConnection'
   ]);
 
   function ownDataValue(object, key, description) {
@@ -191,32 +195,19 @@
       return disconnectPromise;
     }
 
-    return Object.freeze({
-      metadata,
-      connect,
-      disconnect,
-      createConnection: function (request) {
-        return invokeConnected('createConnection', [request]);
-      },
-      sendEncrypted: function (packet) {
-        if (!(packet instanceof Uint8Array) || packet.byteLength < 1 ||
-            packet.byteLength > MAX_ENCRYPTED_PACKET_BYTES) {
-          throw new TypeError('Encrypted Agent packet must be a non-empty Uint8Array no larger than 1 MiB.');
-        }
-        return invokeConnected('sendEncrypted', [new Uint8Array(packet)]);
-      },
-      receive: function () {
-        return invokeConnected('receive', []);
-      },
-      acknowledge: function (receipt) {
-        return invokeConnected('acknowledge', [receipt]);
-      }
-    });
+    const facade = { metadata, connect, disconnect };
+    REQUIRED_METHODS.filter((name) => name !== 'connect' && name !== 'disconnect')
+      .forEach((name) => {
+        facade[name] = function (...args) {
+          return invokeConnected(name, args);
+        };
+      });
+    return Object.freeze(facade);;
   }
 
   return Object.freeze({
     createAgentAdapter,
     assertSecureEndpoint,
-    MAX_ENCRYPTED_PACKET_BYTES
+    REQUIRED_METHODS
   });
 });

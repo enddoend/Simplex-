@@ -17,9 +17,14 @@ function adapter(overrides = {}) {
     async connect() { calls.push('connect'); },
     async disconnect() { calls.push('disconnect'); },
     async createConnection() { return {}; },
-    async sendEncrypted() { return {}; },
-    async receive() { return {}; },
-    async acknowledge() { return {}; },
+    async joinConnection() { return {}; },
+    async allowConnection() { return {}; },
+    async sendMessage() { return {}; },
+    async ackMessage() { return {}; },
+    async subscribeConnection() { return {}; },
+    async synchronizeRatchet() { return {}; },
+    async suspendConnection() { return {}; },
+    async deleteConnection() { return {}; },
     calls,
     ...overrides
   };
@@ -61,15 +66,15 @@ test('rejects adapter method substitution while asynchronous provenance verifica
   let release;
   const wait = new Promise(resolve => { release = resolve; });
   const implementation = adapter();
-  const originalSend = implementation.sendEncrypted;
+  const originalSend = implementation.sendMessage;
   const value = registry(() => wait);
   const pending = value.register(implementation, {});
-  implementation.sendEncrypted = function () { throw new Error('substituted implementation'); };
+  implementation.sendMessage = function () { throw new Error('substituted implementation'); };
   release(true);
   await assert.rejects(pending, /method set changed during provenance verification/);
   assert.equal(value.getState(), 'empty');
   assert.equal(value.getAgent(), null);
-  implementation.sendEncrypted = originalSend;
+  implementation.sendMessage = originalSend;
 });
 
 test('fails closed when provenance verification rejects or returns a non-true value', async () => {
@@ -137,16 +142,16 @@ test('retains a faulted registration when Agent cleanup fails', async () => {
 
 test('snapshots provenance evidence before asynchronous verification can observe it', async () => {
   let release;
-  let received;
+  let subscribeConnectiond;
   const wait = new Promise(resolve => { release = resolve; });
   const evidence = { manifest: { digest: 'sha256:original' }, signatures: ['sig-original'] };
   const value = registry(async request => {
-    received = request.evidence;
+    subscribeConnectiond = request.evidence;
     await wait;
-    return received.manifest.digest === 'sha256:original' &&
-      received.signatures[0] === 'sig-original' &&
-      Object.isFrozen(received) && Object.isFrozen(received.manifest) &&
-      Object.isFrozen(received.signatures);
+    return subscribeConnectiond.manifest.digest === 'sha256:original' &&
+      subscribeConnectiond.signatures[0] === 'sig-original' &&
+      Object.isFrozen(subscribeConnectiond) && Object.isFrozen(subscribeConnectiond.manifest) &&
+      Object.isFrozen(subscribeConnectiond.signatures);
   });
   const pending = value.register(adapter(), evidence);
   evidence.manifest.digest = 'sha256:tampered';
@@ -154,9 +159,9 @@ test('snapshots provenance evidence before asynchronous verification can observe
   evidence.extra = 'late mutation';
   release();
   await pending;
-  assert.equal(received.manifest.digest, 'sha256:original');
-  assert.equal(received.signatures[0], 'sig-original');
-  assert.equal(Object.hasOwn(received, 'extra'), false);
+  assert.equal(subscribeConnectiond.manifest.digest, 'sha256:original');
+  assert.equal(subscribeConnectiond.signatures[0], 'sig-original');
+  assert.equal(Object.hasOwn(subscribeConnectiond, 'extra'), false);
 });
 
 test('rejects accessor-backed provenance evidence without invoking getters', async () => {

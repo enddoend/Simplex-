@@ -15,9 +15,14 @@ function fixture(overrides = {}) {
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
     disconnect() { calls.push(['disconnect']); },
     createConnection(request) { calls.push(['createConnection', request]); },
-    sendEncrypted(packet) { calls.push(['sendEncrypted', packet]); return packet.byteLength; },
-    receive() { calls.push(['receive']); return []; },
-    acknowledge(receipt) { calls.push(['acknowledge', receipt]); }
+    joinConnection(request) { calls.push(['joinConnection', request]); },
+    allowConnection(request) { calls.push(['allowConnection', request]); },
+    synchronizeRatchet(request) { calls.push(['synchronizeRatchet', request]); },
+    suspendConnection(request) { calls.push(['suspendConnection', request]); },
+    deleteConnection(request) { calls.push(['deleteConnection', request]); },
+    sendMessage(request) { calls.push(['sendMessage', request]); return request; },
+    subscribeConnection(request) { calls.push(['subscribeConnection', request]); return []; },
+    ackMessage(receipt) { calls.push(['ackMessage', receipt]); }
   };
   Object.assign(adapter, overrides);
   return { adapter, calls };
@@ -58,7 +63,7 @@ test('rejects getter-backed metadata and methods without invoking getters', () =
   assert.equal(reads, 0);
 
   const second = fixture().adapter;
-  Object.defineProperty(second, 'sendEncrypted', {
+  Object.defineProperty(second, 'sendMessage', {
     enumerable: true,
     get() { reads += 1; return function () {}; }
   });
@@ -88,18 +93,13 @@ test('only permits credential-free WSS endpoints', async () => {
   assert.equal(calls.length, 1);
 });
 
-test('sendEncrypted accepts bounded byte packets and passes an isolated copy', async () => {
+test('sendMessage forwards an opaque Agent v7 request without inventing packet encryption semantics', async () => {
   const { adapter, calls } = fixture();
   const wrapped = contract.createAgentAdapter(adapter);
   await wrapped.connect('wss://relay.example/smp');
-  const packet = new Uint8Array([1, 2, 3]);
-  assert.equal(await wrapped.sendEncrypted(packet), 3);
-  assert.notEqual(calls[1][1], packet);
-  packet[0] = 9;
-  assert.deepEqual(Array.from(calls[1][1]), [1, 2, 3]);
-  for (const invalid of [new Uint8Array(0), new Uint8Array(1024 * 1024 + 1), [1, 2, 3], new ArrayBuffer(3)]) {
-    assert.throws(() => wrapped.sendEncrypted(invalid), /Uint8Array/);
-  }
+  const request = Object.freeze({ connectionId: 'local-connection', payload: { kind: 'agent-request' } });
+  assert.equal(await wrapped.sendMessage(request), request);
+  assert.strictEqual(calls[1][1], request);
 });
 
 test('adapter methods execute with the original adapter as this', async () => {
@@ -126,9 +126,14 @@ test('rejects all data-plane operations until WSS connection succeeds', async ()
   const { adapter, calls } = fixture();
   const wrapped = contract.createAgentAdapter(adapter);
   await assert.rejects(wrapped.createConnection({}), /not connected/);
-  await assert.rejects(wrapped.sendEncrypted(new Uint8Array([1])), /not connected/);
-  await assert.rejects(wrapped.receive(), /not connected/);
-  await assert.rejects(wrapped.acknowledge({}), /not connected/);
+  await assert.rejects(wrapped.sendMessage({}), /not connected/);
+  await assert.rejects(wrapped.subscribeConnection({}), /not connected/);
+  await assert.rejects(wrapped.ackMessage({}), /not connected/);
+  await assert.rejects(wrapped.joinConnection({}), /not connected/);
+  await assert.rejects(wrapped.allowConnection({}), /not connected/);
+  await assert.rejects(wrapped.synchronizeRatchet({}), /not connected/);
+  await assert.rejects(wrapped.suspendConnection({}), /not connected/);
+  await assert.rejects(wrapped.deleteConnection({}), /not connected/);
   assert.equal(calls.length, 0);
 });
 
@@ -157,17 +162,26 @@ test('requires a successful connection before operations and disables calls imme
   const wrapped = contract.createAgentAdapter(adapter);
   await wrapped.connect('wss://relay.example/smp');
   await wrapped.createConnection({ id: 'contact-1' });
-  assert.equal(await wrapped.sendEncrypted(new Uint8Array([4, 5])), 2);
-  await wrapped.receive();
-  await wrapped.acknowledge({ id: 'receipt-1' });
+  await wrapped.joinConnection({ invitation: 'opaque' });
+  await wrapped.allowConnection({ requestId: 'request-1' });
+  const messageRequest = { connectionId: 'connection-1', body: 'opaque-agent-message' };
+  await wrapped.sendMessage(messageRequest);
+  await wrapped.subscribeConnection({ connectionId: 'connection-1' });
+  await wrapped.ackMessage({ messageId: 'message-1' });
+  await wrapped.synchronizeRatchet({ connectionId: 'connection-1' });
+  await wrapped.suspendConnection({ connectionId: 'connection-1' });
+  await wrapped.deleteConnection({ connectionId: 'connection-1' });
   assert.deepEqual(calls.map(call => call[0]), [
-    'connect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge'
+    'connect', 'createConnection', 'joinConnection', 'allowConnection', 'sendMessage',
+    'subscribeConnection', 'ackMessage', 'synchronizeRatchet', 'suspendConnection', 'deleteConnection'
   ]);
 
   await wrapped.disconnect();
-  await assert.rejects(wrapped.receive(), /not connected/);
+  await assert.rejects(wrapped.subscribeConnection(), /not connected/);
   assert.deepEqual(calls.map(call => call[0]), [
-    'connect', 'createConnection', 'sendEncrypted', 'receive', 'acknowledge', 'disconnect'
+    'connect', 'createConnection', 'joinConnection', 'allowConnection', 'sendMessage',
+    'subscribeConnection', 'ackMessage', 'synchronizeRatchet', 'suspendConnection', 'deleteConnection',
+    'disconnect'
   ]);
 });
 
@@ -175,39 +189,39 @@ test('requires a successful connection before operations and disables calls imme
 test('disconnect drains admitted Agent operations before closing the transport', async () => {
   let finishOperation;
   const { adapter, calls } = fixture();
-  adapter.receive = function () {
-    calls.push(['receive']);
+  adapter.subscribeConnection = function () {
+    calls.push(['subscribeConnection']);
     return new Promise(resolve => { finishOperation = resolve; });
   };
   const wrapped = contract.createAgentAdapter(adapter);
   await wrapped.connect('wss://relay.example/smp');
-  const receiving = wrapped.receive();
+  const receiving = wrapped.subscribeConnection();
   await Promise.resolve();
   const disconnecting = wrapped.disconnect();
-  await assert.rejects(wrapped.receive(), /not connected/);
-  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive']);
+  await assert.rejects(wrapped.subscribeConnection(), /not connected/);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'subscribeConnection']);
   finishOperation([]);
   await receiving;
   await disconnecting;
-  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive', 'disconnect']);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'subscribeConnection', 'disconnect']);
 });
 
 test('disconnect still closes transport after an admitted Agent operation rejects', async () => {
   let rejectOperation;
   const { adapter, calls } = fixture();
-  adapter.receive = function () {
-    calls.push(['receive']);
+  adapter.subscribeConnection = function () {
+    calls.push(['subscribeConnection']);
     return new Promise((resolve, reject) => { rejectOperation = reject; });
   };
   const wrapped = contract.createAgentAdapter(adapter);
   await wrapped.connect('wss://relay.example/smp');
-  const receiving = wrapped.receive();
+  const receiving = wrapped.subscribeConnection();
   await Promise.resolve();
   const disconnecting = wrapped.disconnect();
-  rejectOperation(new Error('receive failed'));
-  await assert.rejects(receiving, /receive failed/);
+  rejectOperation(new Error('subscribeConnection failed'));
+  await assert.rejects(receiving, /subscribeConnection failed/);
   await disconnecting;
-  assert.deepEqual(calls.map(call => call[0]), ['connect', 'receive', 'disconnect']);
+  assert.deepEqual(calls.map(call => call[0]), ['connect', 'subscribeConnection', 'disconnect']);
 });
 
 test('failed connection returns the adapter to disconnected state and permits retry', async () => {
@@ -221,9 +235,10 @@ test('failed connection returns the adapter to disconnected state and permits re
   };
   const wrapped = contract.createAgentAdapter(adapter);
   await assert.rejects(wrapped.connect('wss://relay.example/smp'), /temporary failure/);
-  await assert.rejects(wrapped.sendEncrypted(new Uint8Array([1])), /not connected/);
+  await assert.rejects(wrapped.sendMessage({ messageId: 'message-1' }), /not connected/);
   assert.equal(await wrapped.connect('wss://relay.example/smp'), 'connected');
-  assert.equal(await wrapped.sendEncrypted(new Uint8Array([1])), 1);
+  const request = { messageId: 'message-1' };
+  assert.equal(await wrapped.sendMessage(request), request);
 });
 
 test('disconnect waits for an in-progress connect and remains idempotent', async () => {
@@ -236,7 +251,7 @@ test('disconnect waits for an in-progress connect and remains idempotent', async
   const wrapped = contract.createAgentAdapter(adapter);
   const connecting = wrapped.connect('wss://relay.example/smp');
   const disconnecting = wrapped.disconnect();
-  await assert.rejects(wrapped.receive(), /not connected/);
+  await assert.rejects(wrapped.subscribeConnection(), /not connected/);
   await Promise.resolve();
   resolveConnect('connected');
   await connecting;
