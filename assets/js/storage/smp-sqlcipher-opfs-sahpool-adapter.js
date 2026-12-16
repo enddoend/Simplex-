@@ -21,6 +21,24 @@
   if(!descriptor||!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new TypeError(label+' must be an own data property.');
   return descriptor.value;
  }
+ // Worker platform APIs are commonly exposed as native accessors on
+ // WorkerGlobalScope/Navigator prototypes, not own data properties.
+ // Resolve only the requested platform capability; application dependencies
+ // continue to use strict own-data-property validation.
+ function platformValue(object,key,label){
+  if(!object||(typeof object!=='object'&&typeof object!=='function'))throw new TypeError(label+' is unavailable.');
+  let current=object;
+  while(current){
+   const descriptor=Object.getOwnPropertyDescriptor(current,key);
+   if(descriptor){
+    if(Object.prototype.hasOwnProperty.call(descriptor,'value'))return descriptor.value;
+    if(typeof descriptor.get!=='function')throw new TypeError(label+' is unavailable.');
+    return descriptor.get.call(object);
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is unavailable.');
+ }
  function method(object,key,label){
   let current=object;
   while(current){
@@ -64,10 +82,10 @@
   if(data(admissionApi,'contract','Admission contract')!=='pfcc-sqlcipher-sahpool-admission-v1')throw new TypeError('A supported SQLCipher SAH Pool admission API is required.');
   const inspect=method(admissionApi,'inspect','SQLCipher SAH Pool admission inspector');
   const secureContext=data(o,'secureContext','Secure-context assertion');
-  const cryptoProvider=data(scope,'crypto','Worker Web Crypto provider');
-  const navigatorObject=data(scope,'navigator','Worker navigator');
-  const storage=data(navigatorObject,'storage','OPFS storage');
-  const fileHandleCtor=data(scope,'FileSystemFileHandle','FileSystemFileHandle constructor');
+  const cryptoProvider=platformValue(scope,'crypto','Worker Web Crypto provider');
+  const navigatorObject=platformValue(scope,'navigator','Worker navigator');
+  const storage=platformValue(navigatorObject,'storage','OPFS storage');
+  const fileHandleCtor=platformValue(scope,'FileSystemFileHandle','FileSystemFileHandle constructor');
   const sqlite3=data(o,'sqlite3','SQLCipher SQLite WASM API');
   const lockProvider=data(o,'lockProvider','Web Locks provider');
   const admissionReport=inspect.call(admissionApi,{
