@@ -2,11 +2,12 @@
 
 module Main (main) where
 
-import Control.Concurrent (forkIO)
+import Control.Concurrent (forkIO, threadDelay)
 import Control.Concurrent.MVar (newEmptyMVar, newMVar, putMVar, takeMVar)
 import Control.Concurrent.STM (atomically, newTBQueueIO, newTVarIO, writeTBQueue, writeTVar)
 import Control.Exception (SomeException, try)
 import Control.Monad (unless)
+import System.Timeout (timeout)
 import Data.ByteString.Char8 (pack)
 import Data.IORef (modifyIORef', newIORef, readIORef)
 import Simplex.Messaging.Agent.Protocol (AEvt (..), AEvent (..), ATransmission, SAEntity (SAEConn))
@@ -21,6 +22,7 @@ main :: IO ()
 main = do
   testEventQueue
   testRuntimeLifecycle
+  testRuntimeSerialization
   putStrLn "Official SimpleX Agent queue and runtime lifecycle adapters: PASS"
 
 testEventQueue :: IO ()
@@ -113,3 +115,43 @@ isFailure (Right _) = False
 assert :: String -> Bool -> IO ()
 assert label condition =
   unless condition $ fail ("Assertion failed: " <> label)
+
+
+testRuntimeSerialization :: IO ()
+testRuntimeSerialization = do
+  lock <- newMVar ()
+  firstEntered <- newEmptyMVar
+  releaseFirst <- newEmptyMVar
+  secondStarted <- newEmptyMVar
+  secondOpened <- newEmptyMVar
+  firstDone <- newEmptyMVar
+  secondDone <- newEmptyMVar
+
+  let open label = do
+        if label == "first" then pure () else putMVar secondOpened ()
+        pure label
+      start _ = pure ()
+      stop _ = pure ()
+      close _ = pure ()
+
+  _ <- forkIO $ do
+    _ <- withSerializedAgentRuntime lock (open "first") start stop close
+      (\\_ _ -> putMVar firstEntered () >> takeMVar releaseFirst)
+    putMVar firstDone ()
+  takeMVar firstEntered
+
+  _ <- forkIO $ do
+    putMVar secondStarted ()
+    _ <- withSerializedAgentRuntime lock (open "second") start stop close
+      (\\_ _ -> pure ())
+    putMVar secondDone ()
+  takeMVar secondStarted
+
+  earlyOpen <- timeout 100000 (takeMVar secondOpened)
+  assert "second identity runtime waits for the first lifecycle" (earlyOpen == Nothing)
+
+  putMVar releaseFirst ()
+  takeMVar firstDone
+  openedAfterRelease <- timeout 1000000 (takeMVar secondOpened)
+  assert "second runtime opens after first lifecycle releases lock" (openedAfterRelease == Just ())
+  takeMVar secondDone
