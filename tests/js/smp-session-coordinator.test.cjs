@@ -101,7 +101,7 @@ test('unlocks worker and lifecycle, then authorizes each contact operation serve
   assert.deepEqual(h.calls.filter((call) => call[0] === 'authorize'), [
     ['authorize', 12], ['authorize', 19]
   ]);
-  assert.throws(() => h.coordinator.run(12, 'connect', {}), /Unsupported/);
+  await assert.rejects(h.coordinator.run(12, 'connect', {}), /Unsupported/);
   await h.coordinator.close();
   assert.equal(h.coordinator.state, 'closed');
   assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
