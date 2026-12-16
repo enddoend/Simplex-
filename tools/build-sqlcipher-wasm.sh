@@ -1,0 +1,141 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+WORK_DIR="${ROOT_DIR}/.build/sqlcipher-wasm"
+OUT_DIR="${ROOT_DIR}/build-artifacts/sqlcipher-wasm"
+SQLCIPHER_REV="c7e811b399379c948b423872ad7ba91d2ce38434"
+OPENSSL_REV="fb7fab9fa6f4869eaa8fbb97e0d593159f03ffe4"
+OPENSSL_TAG="openssl-3.3.2"
+
+fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
+require_command() { command -v "$1" >/dev/null 2>&1 || fail "Missing build tool: $1"; }
+replace_once() {
+  local file="$1" old="$2" new="$3" count
+  count="$(grep -F -o "$old" "$file" | wc -l | tr -d ' ')"
+  [[ "$count" == "1" ]] || fail "Expected exactly one patch anchor in $file; found $count"
+  OLD_TEXT="$old" NEW_TEXT="$new" python3 - "$file" <<'PY'
+import os, pathlib, sys
+p = pathlib.Path(sys.argv[1])
+s = p.read_text()
+old = os.environ["OLD_TEXT"]
+new = os.environ["NEW_TEXT"]
+if s.count(old) != 1:
+    raise SystemExit(f"patch anchor mismatch: {p}")
+p.write_text(s.replace(old, new, 1))
+PY
+}
+
+for cmd in git make emcc emar emranlib emmake python3 node sha256sum; do require_command "$cmd"; done
+[[ -n "${EMSDK:-}" && -d "$EMSDK" ]] || fail "EMSDK must point to the activated Emscripten SDK."
+
+rm -rf "$WORK_DIR" "$OUT_DIR"
+mkdir -p "$WORK_DIR" "$OUT_DIR"
+
+printf '%s\n' '[1/5] Fetching pinned official SQLCipher source'
+git clone --filter=blob:none https://github.com/sqlcipher/sqlcipher.git "$WORK_DIR/sqlcipher"
+git -C "$WORK_DIR/sqlcipher" checkout --detach "$SQLCIPHER_REV"
+[[ "$(git -C "$WORK_DIR/sqlcipher" rev-parse HEAD)" == "$SQLCIPHER_REV" ]] || fail "SQLCipher source revision mismatch."
+
+printf '%s\n' '[2/5] Fetching pinned OpenSSL source'
+git clone --filter=blob:none https://github.com/openssl/openssl.git "$WORK_DIR/openssl"
+git -C "$WORK_DIR/openssl" checkout --detach "$OPENSSL_REV"
+[[ "$(git -C "$WORK_DIR/openssl" rev-parse HEAD)" == "$OPENSSL_REV" ]] || fail "OpenSSL source revision mismatch."
+[[ "$(git -C "$WORK_DIR/openssl" describe --tags --exact-match 2>/dev/null || true)" == "$OPENSSL_TAG" ]] || fail "OpenSSL release tag does not match the pinned commit."
+
+OPENSSL_SRC="$WORK_DIR/openssl"
+OPENSSL_PREFIX="$WORK_DIR/openssl-wasm"
+mkdir -p "$OPENSSL_PREFIX"
+printf '%s\n' '[3/5] Compiling OpenSSL 3.3.2 for WebAssembly'
+(
+  cd "$OPENSSL_SRC"
+  ./Configure linux-generic32 no-asm no-threads no-engine no-hw no-weak-ssl-ciphers no-dtls no-shared no-dso no-tests \
+    --prefix="$OPENSSL_PREFIX" --openssldir="$OPENSSL_PREFIX" \
+    CC=emcc AR=emar RANLIB=emranlib CFLAGS="-O2 -fPIC"
+  emmake make -j2 build_libs
+  mkdir -p "$OPENSSL_PREFIX/lib" "$OPENSSL_PREFIX/include"
+  cp libcrypto.a "$OPENSSL_PREFIX/lib/"
+  cp -R include/openssl "$OPENSSL_PREFIX/include/"
+)
+[[ -s "$OPENSSL_PREFIX/lib/libcrypto.a" ]] || fail "OpenSSL WebAssembly static library was not produced."
+
+SQLCIPHER_SRC="$WORK_DIR/sqlcipher"
+printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
+(
+  cd "$SQLCIPHER_SRC"
+  ./configure --with-emsdk="$EMSDK" --with-tempstore=yes
+  make sqlite3.c
+  [[ -s sqlite3.c && -s sqlite3.h ]] || fail "SQLCipher amalgamation generation failed."
+
+  # SQLCipher requires thread safety to remain enabled. The upstream
+  # SQLite WASM makefile defaults this target to SQLITE_THREADSAFE=0.
+  replace_once ext/wasm/GNUmakefile '-DSQLITE_THREADSAFE=0' '-DSQLITE_THREADSAFE=1'
+
+  # Keep the upstream sqlite3-wasm Emscripten glue and SAH Pool VFS,
+  # but append the OpenSSL static archive after the C sources at link time.
+  replace_once ext/wasm/mkwasmbuilds.c '"\\t\\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles)\\n", zName, zNM);' \
+    '"\\t\\t$(cflags.wasm_extra_init) $(sqlite3-wasm.cfiles) $(sqlcipher.extra.libs)\\n", zName, zNM);'
+
+  node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
+    "$SQLCIPHER_SRC/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
+
+  SQLCIPHER_WASM_CFLAGS="-DSQLITE_HAS_CODEC -DSQLCIPHER_CRYPTO_OPENSSL -DSQLITE_EXTRA_INIT=sqlcipher_extra_init -DSQLITE_EXTRA_SHUTDOWN=sqlcipher_extra_shutdown -DSQLITE_THREADSAFE=1 -I$OPENSSL_PREFIX/include"
+  make -C ext/wasm sqlite3.mjs \
+    "cflags.sqlite3=$SQLCIPHER_WASM_CFLAGS" \
+    "sqlcipher.extra.libs=$OPENSSL_PREFIX/lib/libcrypto.a"
+)
+
+printf '%s\n' '[5/5] Verifying and packaging SQLCipher WASM outputs'
+JS_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/sqlite3.mjs"
+WASM_FILE="$SQLCIPHER_SRC/ext/wasm/jswasm/sqlite3.wasm"
+[[ -s "$JS_FILE" ]] || fail "The ESM JavaScript loader was not generated."
+[[ -s "$WASM_FILE" ]] || fail "The WebAssembly binary was not generated."
+
+cp "$JS_FILE" "$OUT_DIR/sqlite3.mjs"
+cp "$WASM_FILE" "$OUT_DIR/sqlite3.wasm"
+node - "$OUT_DIR/sqlite3.wasm" "$OUT_DIR/sqlite3.mjs" <<'NODE'
+const fs = require('node:fs');
+const wasmPath = process.argv[2];
+const jsPath = process.argv[3];
+const bytes = fs.readFileSync(wasmPath);
+if (bytes.length < 8 || !WebAssembly.validate(bytes)) {
+  throw new Error('Generated SQLCipher artifact is not a valid WebAssembly module.');
+}
+const js = fs.readFileSync(jsPath, 'utf8');
+for (const marker of ['sqlite3InitModule', 'installOpfsSAHPoolVfs', 'OpfsSAHPoolDb']) {
+  if (!js.includes(marker)) throw new Error('Generated loader is missing required upstream API: ' + marker);
+}
+if (!js.includes('cipher_version')) {
+  throw new Error('Generated loader does not expose SQLCipher cipher_version support.');
+}
+NODE
+
+EMCC_VERSION="$(emcc --version | head -n 1)"
+WASM_SHA256="$(sha256sum "$OUT_DIR/sqlite3.wasm" | awk '{print $1}')"
+JS_SHA256="$(sha256sum "$OUT_DIR/sqlite3.mjs" | awk '{print $1}')"
+cat > "$OUT_DIR/manifest.json" <<EOF
+{
+  "engine": "SQLCipher",
+  "sqlcipherSourceRevision": "$SQLCIPHER_REV",
+  "opensslSourceRevision": "$OPENSSL_REV",
+  "opensslReleaseTag": "$OPENSSL_TAG",
+  "emscripten": "$EMCC_VERSION",
+  "format": "wasm32-emscripten",
+  "vfs": "opfs-sahpool",
+  "shutdownPatch": "non-destructive-v1",
+  "wasm": { "file": "sqlite3.wasm", "sha256": "$WASM_SHA256" },
+  "loader": { "file": "sqlite3.mjs", "sha256": "$JS_SHA256" },
+  "verification": {
+    "wasmValidate": true,
+    "loaderExportsSahPoolApi": true,
+    "cipherVersionMarkerPresent": true,
+    "runtimeEncryptionFixture": false
+  }
+}
+EOF
+(
+  cd "$OUT_DIR"
+  zip -9 -q sqlcipher-wasm-engine.zip sqlite3.mjs sqlite3.wasm manifest.json
+)
+printf 'SQLCipher WASM build produced: %s\n' "$OUT_DIR"
+ls -lh "$OUT_DIR"
