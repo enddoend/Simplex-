@@ -12,16 +12,15 @@ fail() { printf 'ERROR: %s\n' "$*" >&2; exit 1; }
 require_command() { command -v "$1" >/dev/null 2>&1 || fail "Missing build tool: $1"; }
 replace_once() {
   local file="$1" old="$2" new="$3" count
-  count="$(grep -F -o "$old" "$file" | wc -l | tr -d ' ')"
-  [[ "$count" == "1" ]] || fail "Expected exactly one patch anchor in $file; found $count"
   OLD_TEXT="$old" NEW_TEXT="$new" python3 - "$file" <<'PY'
 import os, pathlib, sys
 p = pathlib.Path(sys.argv[1])
 s = p.read_text()
 old = os.environ["OLD_TEXT"]
 new = os.environ["NEW_TEXT"]
-if s.count(old) != 1:
-    raise SystemExit(f"patch anchor mismatch: {p}")
+count = s.count(old)
+if count != 1:
+    raise SystemExit(f"Expected exactly one patch anchor in {p}; found {count}")
 p.write_text(s.replace(old, new, 1))
 PY
 }
