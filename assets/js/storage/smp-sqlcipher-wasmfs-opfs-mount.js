@@ -19,14 +19,25 @@
   if(!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new TypeError(label+' must be an own data property.');
   return descriptor.value;
  }
+ function methodFromPrototype(object,key,label){
+  let current=object;
+  while(current){
+   const descriptor=Object.getOwnPropertyDescriptor(current,key);
+   if(descriptor){
+    if(!Object.prototype.hasOwnProperty.call(descriptor,'value'))throw new TypeError(label+' must be a data method.');
+    if(typeof descriptor.value!=='function')throw new TypeError(label+' must be callable.');
+    return descriptor.value;
+   }
+   current=Object.getPrototypeOf(current);
+  }
+  throw new TypeError(label+' is required.');
+ }
  function create(options){
   const o=options||{};
   const scope=ownData(o,'scope','Worker scope',false)||(typeof globalThis!=='undefined'?globalThis:null);
   if(!scope||('document' in scope))throw new Error('SQLCipher WASMFS OPFS must be initialized inside a dedicated worker.');
-  const navigatorObject=ownData(o,'navigator','Navigator',false)||(scope.navigator||null);
-  const storage=ownData(navigatorObject,'storage','Storage API',true);
-  const getDirectory=ownData(storage,'getDirectory','OPFS getDirectory API',true);
-  if(typeof getDirectory!=='function')throw new TypeError('OPFS getDirectory must be callable.');
+  const storage=ownData(o,'storage','Storage API',true);
+  const getDirectory=methodFromPrototype(storage,'getDirectory','OPFS getDirectory API');
   const moduleObject=ownData(o,'module','Emscripten module',true);
   const mount=ownData(moduleObject,'_pfcc_sqlcipher_opfs_mount','WASMFS OPFS mount export',true);
   if(typeof mount!=='function')throw new TypeError('WASMFS OPFS mount export must be callable.');
