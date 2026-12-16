@@ -45,3 +45,21 @@ test('rejects non-dedicated and insecure worker scopes',()=>{
  assert.throws(()=>Bootstrap.create({scope:{document:{},isSecureContext:true},vaultStore:{},runtimeModule:{},runtimeOptions:{},messagePortModule:{}}),/dedicated worker/);
  assert.throws(()=>Bootstrap.create({scope:{isSecureContext:false,addEventListener(){},removeEventListener(){}},vaultStore:{},runtimeModule:{},runtimeOptions:{},messagePortModule:{}}),/secure context/);
 });
+
+
+test('accepts native-style inherited isSecureContext getter on WorkerGlobalScope',()=>{
+ const prototype=Object.create(Object.prototype,{
+  isSecureContext:{get(){return true;},configurable:true}
+ });
+ const scope=Object.create(prototype);
+ scope.addEventListener=function(){};
+ scope.removeEventListener=function(){};
+ const controller=Bootstrap.create({
+  scope,
+  vaultStore:{unlockProtocolStore:async()=>({}),close:async()=>{}},
+  runtimeModule:{create:()=>({initialize:async()=>{},close:async()=>{},messages:{}})},
+  runtimeOptions:{},
+  messagePortModule:{attachServer:()=>({close(){}})}
+ });
+ assert.equal(controller.state,'locked');
+});
