@@ -52,16 +52,16 @@ withOfficialAgentRuntime
   -> (DBStore -> AgentClient -> IO result)
   -> IO (Either MigrationError (Either AgentErrorType result))
 withOfficialAgentRuntime identityLock dbOpts migrationConfig agentConfig initialServers backgroundMode useRuntime =
-  withMVar identityLock $ \\_ -> do
+  withMVar identityLock $ \_ -> do
     storeResult <- createAgentStore dbOpts migrationConfig
     case storeResult of
       Left migrationError -> pure (Left migrationError)
       Right store ->
-        bracket (pure store) closeDBStore $ \\openedStore -> do
+        bracket (pure store) closeDBStore $ \openedStore -> do
           agentResult <- runExceptT $
             getSMPAgentClient agentConfig initialServers openedStore backgroundMode
           case agentResult of
             Left agentError -> pure (Right (Left agentError))
             Right client ->
-              bracket (pure client) disconnectAgentClient $ \\startedClient ->
+              bracket (pure client) disconnectAgentClient $ \startedClient ->
                 Right . Right <$> useRuntime openedStore startedClient
