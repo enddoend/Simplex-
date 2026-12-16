@@ -96,7 +96,7 @@ test('accepts inherited native OPFS methods but rejects accessor-backed methods'
 test('inspector supports browser-style inherited OPFS handles',async()=>{
  class FileHandle { async getFile(){return {size:1,async arrayBuffer(){return new Uint8Array([9]).buffer;}};} }
  class DirectoryHandle {
-  async getFileHandle(){return new FileHandle();}
+  async getFileHandle(name){if(name!=='fixture-'+id+'.db')throw notFound();return new FileHandle();}
   async removeEntry(){}
  }
  class StorageManager { async getDirectory(){return new DirectoryHandle();} }
