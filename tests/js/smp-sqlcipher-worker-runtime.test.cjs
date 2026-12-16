@@ -12,7 +12,10 @@ function setup(){
  const admissionModule={contract:'admission',inspect(){}};
  const verifierModule={run:async opts=>{calls.push('fixture-run');assert.equal(typeof opts.createDatabase,'function');return {status:'fixture-verified',productionReady:false};}};
  const identityBridgeModule={create:()=>({withDatabaseKey:async(input,operation)=>operation(new Uint8Array(32))})};
- const runtime=Runtime.create({scope,secureContext:true,lockModule,adapterModule,admissionModule,verifierModule,identityBridgeModule,sqlite3:{}});
+ const vaultSession={withDerivedKey:async(salt,info,operation)=>operation(new Uint8Array(32))};
+ const messageRepository={contract:'messages',close:async()=>{calls.push('messages-close');}};
+ const messageRepositoryModule={create:opts=>{calls.push(['messages-create',opts.sessionStore===vaultSession]);return messageRepository;}};
+ const runtime=Runtime.create({scope,secureContext:true,lockModule,adapterModule,admissionModule,verifierModule,identityBridgeModule,messageRepositoryModule,vaultSession,sqlite3:{}});
  return {runtime,calls};
 }
 test('composes lock, adapter and fixture verifier in one worker runtime',async()=>{
@@ -37,7 +40,7 @@ test('closes adapter before releasing the Web Locks provider',async()=>{
  const h=setup();
  await h.runtime.initialize();
  assert.equal(await h.runtime.close(),true);
- assert.deepEqual(h.calls.slice(-2),['adapter-close','lock-close']);
+ assert.deepEqual(h.calls.slice(-3),['messages-close','adapter-close','lock-close']);
  assert.equal(h.runtime.state,'closed');
  assert.throws(()=>h.runtime.initialize(),/closed/);
 });
