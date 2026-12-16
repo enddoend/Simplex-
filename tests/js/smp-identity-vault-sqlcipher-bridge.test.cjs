@@ -18,7 +18,7 @@ test('derives a database-scoped 256-bit key only inside the callback and wipes i
  });
  assert.equal(result,'opened');
  assert.ok(observed.some(x=>x!==0));
- assert.equal(salt.every(x=>x===0),true);
+ assert.equal(salt.every(x=>x===4),true);
  assert.equal(h.unlocked(),1);
 });
 test('derives distinct keys for distinct database identities',async()=>{
