@@ -14,7 +14,7 @@ library
     , simplexmq ==7.1.1.1
     , stm >=2.5
   default-language: GHC2021
-  ghc-options: -Wall
+  ghc-options: -Wall -Werror=incomplete-patterns
 
 test-suite event-queue-test
   type: exitcode-stdio-1.0
