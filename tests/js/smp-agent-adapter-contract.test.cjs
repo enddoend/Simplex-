@@ -15,6 +15,11 @@ function fixture(overrides = {}) {
     connect(endpoint) { calls.push(['connect', endpoint]); return 'connected'; },
     disconnect() { calls.push(['disconnect']); },
     createConnection(request) { calls.push(['createConnection', request]); },
+    joinConnection(request) { calls.push(['joinConnection', request]); },
+    allowConnection(request) { calls.push(['allowConnection', request]); },
+    synchronizeRatchet(request) { calls.push(['synchronizeRatchet', request]); },
+    suspendConnection(request) { calls.push(['suspendConnection', request]); },
+    deleteConnection(request) { calls.push(['deleteConnection', request]); },
     sendMessage(request) { calls.push(['sendMessage', request]); return request; },
     subscribeConnection(request) { calls.push(['subscribeConnection', request]); return []; },
     ackMessage(receipt) { calls.push(['ackMessage', receipt]); }
@@ -124,6 +129,11 @@ test('rejects all data-plane operations until WSS connection succeeds', async ()
   await assert.rejects(wrapped.sendMessage({}), /not connected/);
   await assert.rejects(wrapped.subscribeConnection({}), /not connected/);
   await assert.rejects(wrapped.ackMessage({}), /not connected/);
+  await assert.rejects(wrapped.joinConnection({}), /not connected/);
+  await assert.rejects(wrapped.allowConnection({}), /not connected/);
+  await assert.rejects(wrapped.synchronizeRatchet({}), /not connected/);
+  await assert.rejects(wrapped.suspendConnection({}), /not connected/);
+  await assert.rejects(wrapped.deleteConnection({}), /not connected/);
   assert.equal(calls.length, 0);
 });
 
@@ -169,7 +179,9 @@ test('requires a successful connection before operations and disables calls imme
   await wrapped.disconnect();
   await assert.rejects(wrapped.subscribeConnection(), /not connected/);
   assert.deepEqual(calls.map(call => call[0]), [
-    'connect', 'createConnection', 'sendMessage', 'subscribeConnection', 'ackMessage', 'disconnect'
+    'connect', 'createConnection', 'joinConnection', 'allowConnection', 'sendMessage',
+    'subscribeConnection', 'ackMessage', 'synchronizeRatchet', 'suspendConnection', 'deleteConnection',
+    'disconnect'
   ]);
 });
 
@@ -223,9 +235,10 @@ test('failed connection returns the adapter to disconnected state and permits re
   };
   const wrapped = contract.createAgentAdapter(adapter);
   await assert.rejects(wrapped.connect('wss://relay.example/smp'), /temporary failure/);
-  await assert.rejects(wrapped.sendMessage(new Uint8Array([1])), /not connected/);
+  await assert.rejects(wrapped.sendMessage({ messageId: 'message-1' }), /not connected/);
   assert.equal(await wrapped.connect('wss://relay.example/smp'), 'connected');
-  assert.equal(await wrapped.sendMessage(new Uint8Array([1])), 1);
+  const request = { messageId: 'message-1' };
+  assert.equal(await wrapped.sendMessage(request), request);
 });
 
 test('disconnect waits for an in-progress connect and remains idempotent', async () => {
