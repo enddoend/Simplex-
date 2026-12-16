@@ -29,6 +29,20 @@ transmissions are returned before termination, and an empty queue wakes when
 the Agent closes. A caller must continue draining it and must not silently
 discard security-relevant events.
 
+## Typed event dispatch tags
+
+The companion `SimplexAgentBridge.EventTag` module maps all 48 constructors
+of the pinned upstream `AEvent` GADT to an explicit `AgentEventTag`. The
+mapping is tag-only: the original existential event remains available to
+trusted native code, while the tag does not include event payloads.
+
+The native library is compiled with `-Werror=incomplete-patterns` so an
+upstream event constructor added or changed without updating this projection
+fails the build rather than silently falling through. This mapping is tied to
+the pinned Agent API source revision; it is not an SMP wire-protocol enum and
+must not be reused as a wire-format identifier without a separately reviewed
+versioned contract.
+
 ## Not implemented
 
 This is not yet a daemon or remote bridge. It does not instantiate an
