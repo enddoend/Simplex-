@@ -90,7 +90,7 @@ test('does not accept malformed IDS metadata', async () => {
   const { controller } = fixture({
     parseIds: async () => ({ queueId: new Uint8Array(0), serverDhKey: new Uint8Array([1]) })
   });
-  await assert.rejects(controller.createQueue({ contactId: 'contact_1' }), /cannot be empty/);
+  await assert.rejects(controller.createQueue({ contactId: 'contact_1' }), /invalid byte length/);
   assert.equal(controller.getSnapshot().state, 'failed');
 });
 
