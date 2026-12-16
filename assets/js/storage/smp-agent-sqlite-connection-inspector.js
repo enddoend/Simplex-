@@ -72,8 +72,8 @@
 
     function queryRows(sql, label) {
       const value = selectAll.call(connection, sql);
-      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
-        throw new TypeError('SQLite connection queries must be synchronous: ' + label);
+      if (!Array.isArray(value)) {
+        throw new TypeError('SQLite connection queries must be synchronous and return rows: ' + label);
       }
       return rows(value, label);
     }
