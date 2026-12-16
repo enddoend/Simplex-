@@ -64,7 +64,7 @@
 
     function queryValue(sql, label) {
       const value = selectValue.call(connection, sql);
-      if (value && typeof value.then === 'function') {
+      if (value !== null && (typeof value === 'object' || typeof value === 'function')) {
         throw new TypeError('SQLite connection queries must be synchronous: ' + label);
       }
       return value;
