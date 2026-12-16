@@ -19,7 +19,7 @@ function fixture(initial={}){
   }
  };
  const storage={async getDirectory(){return root;}};
- const adapter=api.create({scope:{navigator:{}},navigator:{storage}});
+ const adapter=api.create({scope:{},storage});
  return {adapter,files,removed};
 }
 const id='0123456789abcdef0123456789abcdef';
@@ -78,11 +78,17 @@ test('cleanup removes only the fixture main file and known SQLite sidecars',asyn
 test('rejects malformed IDs and non-worker contexts',async()=>{
  const f=fixture();
  await assert.rejects(f.adapter.readPersistedFiles('../escape'),/Database ID/);
- assert.throws(()=>api.create({scope:{document:{}},navigator:{storage:{getDirectory(){}}}}),/dedicated worker/);
+ assert.throws(()=>api.create({scope:{document:{}},storage:{getDirectory(){}}}),/dedicated worker/);
 });
 
-test('requires own data properties for OPFS dependencies',()=>{
- const navigator={};
- Object.defineProperty(navigator,'storage',{get(){throw new Error('getter invoked');}});
- assert.throws(()=>api.create({scope:{},navigator}),/own data property/);
+test('accepts inherited native OPFS methods but rejects accessor-backed methods',()=>{
+ class Storage { async getDirectory(){return {};} }
+ const storage=new Storage();
+ const f=fixture();
+ const root=f.adapter;
+ assert.equal(typeof root.readPersistedFiles,'function');
+ let invoked=false;
+ Object.defineProperty(Storage.prototype,'getDirectory',{get(){invoked=true;return async()=>({});},configurable:true});
+ assert.throws(()=>api.create({scope:{},storage}),/data method/);
+ assert.equal(invoked,false);
 });
