@@ -27,6 +27,17 @@ jobs:
       - name: Run SQLCipher fixture lifecycle regression tests
         run: node --test tests/js/smp-sqlcipher-fixture-verifier.test.cjs tests/js/smp-sqlcipher-worker-runtime.test.cjs
 
+  simplex-agent-upstream-contract:
+    name: Verify pinned official SimpleX Agent source contract
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out plugin source
+        uses: actions/checkout@v4
+      - name: Set up Git
+        run: git --version
+      - name: Verify pinned SimpleXMQ Agent source and protocol
+        run: bash tools/verify-simplex-agent-upstream.sh
+
   php-lint:
     name: PHP syntax validation
     runs-on: ubuntu-latest
