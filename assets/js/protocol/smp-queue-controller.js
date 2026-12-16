@@ -108,14 +108,14 @@
     }
 
     async function subscribe(context) {
-      const contactId = requireContactId(context && context.contactId !== undefined ? context.contactId : boundContactId);
-      if (!boundContactId || contactId !== boundContactId) throw new Error('SMP SUB contact does not match the queue owner.');
-      await assertContactAccess(contactId);
-      if (operation) throw new Error('An SMP queue operation is already in progress.');
       const snapshot = lifecycle.snapshot();
       if (snapshot.state !== 'queue_created' || !queueId) {
         throw new Error('An SMP queue must be created before subscribing.');
       }
+      const contactId = requireContactId(context && context.contactId !== undefined ? context.contactId : boundContactId);
+      if (!boundContactId || contactId !== boundContactId) throw new Error('SMP SUB contact does not match the queue owner.');
+      await assertContactAccess(contactId);
+      if (operation) throw new Error('An SMP queue operation is already in progress.');
       operation = 'subscribe';
       try {
         lifecycle.beginSubscribe();
