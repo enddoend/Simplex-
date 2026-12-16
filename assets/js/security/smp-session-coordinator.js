@@ -80,7 +80,8 @@
         state = 'locked';
         throw error;
       }
-      if (!client || typeof client.unlock !== 'function' || typeof client.close !== 'function') {
+      if (!client || typeof client.unlock !== 'function' || typeof client.close !== 'function' ||
+          Array.from(OPERATIONS).some((operation) => typeof client[operation] !== 'function')) {
         state = 'locked';
         throw new TypeError('Worker client factory returned an invalid client.');
       }
@@ -118,7 +119,13 @@
 
       try {
         lifecycle.start();
-        await client.unlock(passphrase);
+        try {
+          await client.unlock(passphrase);
+        } finally {
+          // Drop this coordinator's reference as soon as the worker handshake settles.
+          // Worker messaging and JavaScript strings cannot be reliably zeroized.
+          passphrase = '';
+        }
         if (terminal || state !== 'unlocking') throw new Error('SimpleX session was locked during unlock.');
         lifecycle.unlock();
         if (lifecycle.isLocked && lifecycle.isLocked()) throw new Error('Vault remained locked after unlock.');
