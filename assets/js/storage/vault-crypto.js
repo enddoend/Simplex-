@@ -97,6 +97,23 @@
     );
   }
 
+  async function deriveHkdfRoot(passphrase, salt, provider) {
+    const passwordBytes = encoder.encode(passphrase);
+    let raw = null;
+    try {
+      const material = await provider.subtle.importKey('raw', passwordBytes, 'PBKDF2', false, ['deriveBits']);
+      raw = new Uint8Array(await provider.subtle.deriveBits(
+        { name: 'PBKDF2', salt, iterations: ITERATIONS, hash: 'SHA-256' },
+        material,
+        256
+      ));
+      return await provider.subtle.importKey('raw', raw, 'HKDF', false, ['deriveBits']);
+    } finally {
+      passwordBytes.fill(0);
+      if (raw) raw.fill(0);
+    }
+  }
+
   function associatedData(recordId) {
     return encoder.encode(CONTEXT + ':' + recordId);
   }
@@ -179,8 +196,9 @@
     const salt = base64UrlToBytes(checkEnvelope.kdf.salt);
     if (salt.byteLength !== SALT_BYTES) throw new TypeError('Malformed vault session salt.');
     const key = await deriveKey(passphrase, salt, provider);
+    const hkdfRoot = await deriveHkdfRoot(passphrase, salt, provider);
     const check = await openRecordWithKey(recordId, checkEnvelope, key, salt, provider);
-    return createKeySession(key, salt, provider, check);
+    return createKeySession(key, salt, provider, check, hkdfRoot);
   }
 
   async function openRecordWithKey(recordId, envelope, key, sessionSalt, provider) {
@@ -234,7 +252,7 @@
     };
   }
 
-  function createKeySession(key, salt, provider, checkRecord) {
+  function createKeySession(key, salt, provider, checkRecord, hkdfRoot) {
     let active = true;
     function assertActive() {
       if (!active) throw new Error('Vault key session is locked.');
@@ -248,6 +266,27 @@
       async open(recordId, envelope) {
         assertActive();
         return openRecordWithKey(recordId, envelope, key, salt, provider);
+      },
+      async withDerivedKey(derivationSalt, info, operation) {
+        assertActive();
+        if (!(derivationSalt instanceof Uint8Array) || derivationSalt.byteLength !== 32) throw new TypeError('Derived-key salt must contain exactly 32 bytes.');
+        if (typeof info !== 'string' || info.length < 1 || info.length > 256) throw new TypeError('Derived-key context is invalid.');
+        if (typeof operation !== 'function') throw new TypeError('A derived-key operation callback is required.');
+        const saltCopy = new Uint8Array(derivationSalt);
+        let derived = null;
+        try {
+          const bits = await provider.subtle.deriveBits(
+            { name: 'HKDF', hash: 'SHA-256', salt: saltCopy, info: encoder.encode(info) },
+            hkdfRoot,
+            256
+          );
+          derived = new Uint8Array(bits);
+          assertActive();
+          return await operation(derived);
+        } finally {
+          if (derived) derived.fill(0);
+          saltCopy.fill(0);
+        }
       },
       close() { active = false; }
     });
