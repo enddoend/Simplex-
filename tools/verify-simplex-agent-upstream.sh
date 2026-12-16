@@ -68,6 +68,30 @@ for signature in \
   fi
 done
 
+# Cross-check the browser gateway's argument counts against the pinned Haskell
+# signatures. The AgentClient handle itself is not passed through the bridge.
+session_module="assets/js/protocol/smp-agent-session.js"
+if [[ ! -s "$session_module" ]]; then
+  echo "Missing browser Agent session gateway: $session_module" >&2
+  exit 1
+fi
+
+for operation in createConnection joinConnection allowConnection sendMessage ackMessage subscribeConnection synchronizeRatchet suspendConnection deleteConnection; do
+  upstream_signature="$(grep -E "^${operation} ::" "$agent_module" | head -n 1)"
+  if [[ -z "$upstream_signature" || "$upstream_signature" != *"AgentClient -> "* ]]; then
+    echo "Cannot extract pinned AgentClient signature for $operation" >&2
+    exit 1
+  fi
+  upstream_arguments="${upstream_signature#*AgentClient -> }"
+  upstream_arity="$(grep -o ' -> ' <<< "$upstream_arguments" | wc -l | tr -d ' ')"
+  browser_arity="$(sed -nE "s/^[[:space:]]*${operation}: ([0-9]+),?$/\\1/p" "$session_module")"
+  if [[ -z "$browser_arity" || "$browser_arity" != "$upstream_arity" ]]; then
+    echo "Agent operation arity mismatch for $operation: upstream=$upstream_arity browser=$browser_arity" >&2
+    exit 1
+  fi
+  echo "Agent operation arity: $operation=$browser_arity"
+done
+
 # Pin the typed message-event payloads in the upstream protocol implementation.
 for event_signature in \
   'MSG :: MsgMeta -> MsgFlags -> MsgBody' \
