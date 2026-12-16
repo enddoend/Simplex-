@@ -25,7 +25,9 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
+      # SimpleXMQ's pinned aeson dependency is incompatible with GHC 9.14's
+      # base/ghc-prim. Select the maintained GHC 9.10 WASM flavour explicitly.
       - name: Build complete upstream Agent client library
         shell: bash
         run: |
-          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340 --command bash tools/build-simplex-agent-wasm.sh
+          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340#all_9_10 --command bash tools/build-simplex-agent-wasm.sh
