@@ -46,3 +46,85 @@ jobs:
             echo "Running ${test_file}"
             php "${test_file}"
           done
+
+  wordpress-smoke:
+    name: Real WordPress activation and REST smoke test
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wp
+          MYSQL_PASSWORD: wp
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+      - name: Set up PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: curl, mysqli, zip, mbstring, xml
+          coverage: none
+      - name: Install WP-CLI
+        run: |
+          curl -fsSLo wp-cli.phar https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar
+          php wp-cli.phar --info
+          sudo install -m 0755 wp-cli.phar /usr/local/bin/wp
+      - name: Install an isolated WordPress test site
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          mkdir -p "$WP_PATH"
+          wp core download --path="$WP_PATH" --allow-root
+          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=wp --dbpass=wp --dbhost=127.0.0.1:3306 --skip-check --allow-root
+          wp core install --path="$WP_PATH" --url=http://127.0.0.1 --title="PFCC CI" --admin_user=ci-admin --admin_password=ci-password --admin_email=ci@example.invalid --skip-email --allow-root
+          mkdir -p "$WP_PATH/wp-content/plugins/pf-cc-encrypted-chat"
+          tar --exclude=.git --exclude=.github -cf - . | tar -xf - -C "$WP_PATH/wp-content/plugins/pf-cc-encrypted-chat"
+      - name: Activate plugin and verify VIP CHAT page
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          wp plugin activate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          page_id="$(wp post list --post_type=page --name=vip-chat --field=ID --path="$WP_PATH" --allow-root)"
+          test -n "$page_id"
+          test "$(printf '%s\n' "$page_id" | wc -l)" -eq 1
+          wp eval '
+            $page = get_post((int) getenv("PFCC_PAGE_ID"));
+            if (!$page || $page->post_title !== "VIP CHAT" || $page->post_name !== "vip-chat" || $page->post_status !== "publish" || trim($page->post_content) !== "[pf_cc_chat]") {
+              fwrite(STDERR, "VIP CHAT page contract failed\n");
+              exit(1);
+            }
+            echo "VIP CHAT page contract: PASS\n";
+          ' --path="$WP_PATH" --allow-root
+      - name: Verify idempotent reactivation and REST route registration
+        env:
+          WP_PATH: ${{ runner.temp }}/wordpress
+        run: |
+          set -euo pipefail
+          wp plugin deactivate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          wp plugin activate pf-cc-encrypted-chat --path="$WP_PATH" --allow-root
+          page_ids="$(wp post list --post_type=page --name=vip-chat --field=ID --path="$WP_PATH" --allow-root)"
+          test "$(printf '%s\n' "$page_ids" | sed '/^$/d' | wc -l)" -eq 1
+          wp eval '
+            $routes = rest_get_server()->get_routes();
+            $found = false;
+            foreach (array_keys($routes) as $route) {
+              if (strpos($route, "/pfcc/v1/") === 0) { $found = true; break; }
+            }
+            if (!$found) {
+              fwrite(STDERR, "No /pfcc/v1/ REST routes registered\n");
+              exit(1);
+            }
+            echo "PFCC REST route registration: PASS\n";
+          ' --path="$WP_PATH" --allow-root
