@@ -9,6 +9,23 @@ on:
       - 'tests/js/sqlcipher-build-flags.test.cjs'
       - '.github/workflows/sqlcipher-wasm-build.yml'
       - '.github/workflows/package-plugin.yml'
+      - 'assets/js/storage/smp-simplex-worker-bootstrap.js'
+      - 'assets/js/storage/smp-simplex-worker-client.js'
+      - 'assets/js/storage/smp-worker-message-port.js'
+      - 'assets/js/storage/smp-sqlcipher-opfs-sahpool-adapter.js'
+      - 'assets/js/storage/smp-sqlcipher-worker-runtime.js'
+      - 'assets/js/storage/smp-sqlcipher-fixture-verifier.js'
+      - 'assets/js/storage/smp-sqlcipher-sahpool-admission.js'
+      - 'assets/js/storage/smp-web-locks-lifetime-lease.js'
+      - 'assets/js/storage/smp-identity-vault-sqlcipher-bridge.js'
+      - 'tests/js/smp-simplex-worker-bootstrap.test.cjs'
+      - 'tests/js/smp-simplex-worker-client.test.cjs'
+      - 'tests/js/smp-worker-message-port.test.cjs'
+      - 'tests/js/smp-sqlcipher-opfs-sahpool-adapter.test.cjs'
+      - 'tests/js/smp-sqlcipher-worker-runtime.test.cjs'
+      - 'tests/js/smp-sqlcipher-fixture-verifier.test.cjs'
+      - 'tests/js/smp-sqlcipher-sahpool-admission.test.cjs'
+      - 'tests/js/smp-web-locks-lifetime-lease.test.cjs'
   workflow_dispatch:
 
 permissions:
