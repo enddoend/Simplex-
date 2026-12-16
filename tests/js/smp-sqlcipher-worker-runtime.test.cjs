@@ -33,8 +33,9 @@ test('coalesces concurrent initialization requests into one adapter initializati
 });
 test('exposes the vault-scoped key operation through the runtime',async()=>{
  const h=setup();
- const result=await h.runtime.withDatabaseKey({},async key=>key.byteLength);
+ const result=await h.runtime.withDatabaseKey({databaseId:'db_1',salt:new Uint8Array(32)},async key=>key.byteLength);
  assert.equal(result,32);
+ assert.equal(h.runtime.messages.contract,'messages');
 });
 test('closes adapter before releasing the Web Locks provider',async()=>{
  const h=setup();
