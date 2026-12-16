@@ -83,6 +83,9 @@
       if (!client || typeof client.unlock !== 'function' || typeof client.close !== 'function' ||
           Array.from(OPERATIONS).some((operation) => typeof client[operation] !== 'function')) {
         state = 'locked';
+        if (client && typeof client.close === 'function') {
+          try { await client.close(); } catch (_) { /* invalid clients remain fail-closed */ }
+        }
         throw new TypeError('Worker client factory returned an invalid client.');
       }
       workerClient = client;
