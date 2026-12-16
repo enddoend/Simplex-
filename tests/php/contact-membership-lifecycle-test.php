@@ -42,6 +42,7 @@ final class PFCC_Contact_Test_DB {
 	public $contact = null;
 	public $inserted = array();
 	public $last_update = array();
+	public $contact_rows = array();
 	public function prepare( $query, ...$args ) {
 		foreach ( $args as $arg ) {
 			$replacement = is_int( $arg ) ? (string) $arg : "'" . addslashes( (string) $arg ) . "'";
@@ -52,6 +53,9 @@ final class PFCC_Contact_Test_DB {
 	public function get_row( $query, $output = null ) {
 		if ( false !== strpos( $query, 'SELECT id, user_id, membership_level_id FROM wp_pfcc_creators' ) ) {
 			return ( 'active' === $this->creator['status'] ) ? $this->creator : null;
+		}
+		if ( false !== strpos( $query, 'SELECT status, membership_level_id FROM wp_pfcc_creators' ) ) {
+			return $this->creator;
 		}
 		if ( false !== strpos( $query, 'SELECT id, status FROM wp_pfcc_contacts' ) ) {
 			return $this->contact;
@@ -69,6 +73,9 @@ final class PFCC_Contact_Test_DB {
 			);
 		}
 		return null;
+	}
+	public function get_results( $query, $output = null ) {
+		return $this->contact_rows;
 	}
 	public function insert( $table, $data, $formats = null ) {
 		$this->inserted = $data;
@@ -126,5 +133,38 @@ pfcc_contact_expect( $result instanceof WP_Error && 'pfcc_invalid_transition' ==
 
 $result = $contacts->transition( 90, 501, 'revoke' );
 pfcc_contact_expect( is_array( $result ) && 'revoked' === $result['status'], 'allows Creator to revoke approved relationship' );
+
+
+$db->contact_rows = array(
+	array(
+		'id' => 501,
+		'creator_id' => 42,
+		'subscriber_user_id' => 7,
+		'status' => 'approved',
+		'created_at' => '2026-12-16 10:00:00',
+		'updated_at' => '2026-12-16 11:00:00',
+		'approved_at' => '2026-12-16 11:00:00',
+		'creator_user_id' => 90,
+		'display_name' => 'Creator test',
+	)
+);
+$db->creator['status'] = 'active';
+$membership->active = true;
+$listed = $contacts->list_for_user( 7 );
+pfcc_contact_expect( 1 === count( $listed ) && true === $listed[0]['can_access_chat'], 'grants chat eligibility only for approved contact and active exact membership' );
+
+$membership->active = false;
+$listed = $contacts->list_for_user( 7 );
+pfcc_contact_expect( false === $listed[0]['can_access_chat'], 'removes chat eligibility immediately when membership expires' );
+
+$membership->active = true;
+$db->creator['status'] = 'paused';
+$listed = $contacts->list_for_user( 7 );
+pfcc_contact_expect( false === $listed[0]['can_access_chat'], 'removes chat eligibility when Creator profile is no longer active' );
+
+$db->creator['status'] = 'active';
+$db->contact_rows[0]['status'] = 'revoked';
+$listed = $contacts->list_for_user( 7 );
+pfcc_contact_expect( false === $listed[0]['can_access_chat'], 'revoked contact cannot regain chat eligibility from active membership alone' );
 
 echo "All contact lifecycle membership tests passed.\n";
