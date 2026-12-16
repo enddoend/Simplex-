@@ -114,6 +114,7 @@ test('idle or cross-tab vault lock closes the worker and invalidates the access 
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(h.coordinator.state, 'locked');
   assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
+  assert.equal(h.calls.filter((call) => call[0] === 'lifecycle-destroy').length, 1);
   await assert.rejects(h.coordinator.run(12, 'get', 'c', 'm'), /Unlock/);
 });
 
@@ -122,6 +123,7 @@ test('manual lock permits a fresh worker session without reusing prior worker st
   await h.coordinator.unlock('correct horse battery staple');
   assert.equal(await h.coordinator.lock('manual'), true);
   assert.equal(h.coordinator.state, 'locked');
+  assert.equal(h.calls.filter((call) => call[0] === 'lifecycle-destroy').length, 1);
   await h.coordinator.unlock('correct horse battery staple');
   assert.equal(h.clients.length, 2);
   assert.equal(h.coordinator.state, 'unlocked');
