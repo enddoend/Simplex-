@@ -33,7 +33,7 @@ The byte copy is zeroed in a `finally` block. JavaScript strings are immutable, 
 
 ## API
 
-`PFCCSimplexSqlCipherWasmfsCApi.create({ scope, module, mount })` validates the worker and C API boundary.
+Create the mount controller first with `PFCCSimplexSqlCipherWasmfsOpfsMount.create({ scope, storage, module })`, passing the browser's `navigator.storage` object explicitly. The mount controller resolves native OPFS methods from prototype data descriptors without invoking accessor-backed substitutes. Then `PFCCSimplexSqlCipherWasmfsCApi.create({ scope, module, mount })` validates the worker and C API boundary.
 
 - `openDatabase(databaseId, keyBytes)`
 - `createDatabase(databaseId, keyBytes)`
