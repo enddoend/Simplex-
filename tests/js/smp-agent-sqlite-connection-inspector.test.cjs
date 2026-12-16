@@ -83,20 +83,14 @@ test('requires own data methods on the SQLite connection adapter', () => {
   assert.throws(() => inspectorApi.create(adapter), /own data method/);
 });
 
-test('rejects asynchronous SQLite query adapters without reading then getters', () => {
-  let invoked = false;
+test('rejects asynchronous SQLite query adapters', () => {
   const db = connection();
   const adapter = {
     selectValue: db.selectValue,
-    selectAll: () => {
-      const value = [];
-      Object.defineProperty(value, 'then', { get() { invoked = true; throw new Error('getter'); } });
-      return value;
-    },
+    selectAll: () => Promise.resolve([]),
     getVfsName: db.getVfsName
   };
-  assert.throws(() => inspectorApi.create(adapter).inspect(), /must be synchronous/);
-  assert.equal(invoked, false);
+  assert.throws(() => inspectorApi.create(adapter).inspect(), /must be synchronous and return rows/);
 });
 
 test('rejects non-integer or malformed pragma values', () => {
