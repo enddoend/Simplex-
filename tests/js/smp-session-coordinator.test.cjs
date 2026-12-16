@@ -15,7 +15,9 @@ function harness(options) {
     idleMs: 5000,
     authorize: async (contactId) => {
       calls.push(['authorize', contactId]);
-      return { allowed: true, contact_id: contactId };
+      return settings.denyContactId === contactId
+        ? { allowed: false, contact_id: contactId }
+        : { allowed: true, contact_id: contactId };
     },
     createWorkerClient() {
       const client = {
@@ -148,8 +150,7 @@ test('failed lifecycle startup closes the newly created worker client', async ()
 });
 
 test('does not call the worker when WordPress denies membership for a contact', async () => {
-  const h = harness();
-  // Replace the coordinator's authorization callback at construction with a server denial.
+  const h = harness({ denyContactId: 404 });
   await h.coordinator.unlock('correct horse battery staple');
   const original = h.calls.filter((call) => call[0] === 'append').length;
   await assert.rejects(h.coordinator.run(404, 'append', { body: 'ciphertext' }), /server did not authorize|did not authorize|denied/i);
