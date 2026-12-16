@@ -148,10 +148,10 @@ testRuntimeSerialization = do
   takeMVar secondStarted
 
   earlyOpen <- timeout 100000 (takeMVar secondOpened)
-  assert "second identity runtime waits for the first lifecycle" (earlyOpen == Nothing)
+  assert "second runtime for the same identity waits for the first lifecycle" (earlyOpen == Nothing)
 
   putMVar releaseFirst ()
   takeMVar firstDone
   openedAfterRelease <- timeout 1000000 (takeMVar secondOpened)
-  assert "second runtime opens after first lifecycle releases lock" (openedAfterRelease == Just ())
+  assert "second runtime for the same identity opens after first lifecycle releases lock" (openedAfterRelease == Just ())
   takeMVar secondDone
