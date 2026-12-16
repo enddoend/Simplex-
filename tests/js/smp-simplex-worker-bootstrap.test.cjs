@@ -8,7 +8,7 @@ function harness(){
  const session={close:async()=>{calls.push('session-close');}};
  const vaultStore={unlockProtocolStore:async pass=>{calls.push(['unlock',pass]);return session;},close:async()=>{calls.push('store-close');}};
  const repository={contract:'messages'};
- const runtime={messages:repository,close:async()=>{calls.push('runtime-close');}};
+ const runtime={messages:repository,initialize:async()=>{calls.push('runtime-initialize');},close:async()=>{calls.push('runtime-close');}};
  const runtimeModule={create:options=>{calls.push(['runtime-create',options.scope===scope,options.vaultSession===session]);return runtime;}};
  const messagePortModule={attachServer:options=>{calls.push(['attach',options.port.name,options.repository===repository]);return {close(){calls.push('server-close');}};}};
  const port={name:'rpc',closed:false,postMessage(message){calls.push(['port-message',message.type,message.rpcContract]);},close(){this.closed=true;calls.push('port-close');}};
@@ -24,7 +24,7 @@ test('unlocks inside the worker before attaching the narrow RPC server',async()=
  const h=harness();
  await h.scope.listener({data:{contract:'pfcc-simplex-worker-bootstrap-v1',type:'unlock',passphrase:'correct horse battery staple'},ports:[h.port]});
  assert.equal(h.controller.state,'unlocked');
- assert.deepEqual(h.calls.filter(x=>Array.isArray(x)&&x[0]!=='port-message').map(x=>x[0]),['unlock','runtime-create','attach']);
+ assert.deepEqual(h.calls.filter(x=>Array.isArray(x)&&x[0]!=='port-message').map(x=>x[0]),['unlock','runtime-create','runtime-initialize','attach']);
  assert.deepEqual(h.calls.find(x=>Array.isArray(x)&&x[0]==='runtime-create'),['runtime-create',true,true]);
  assert.ok(h.calls.some(x=>Array.isArray(x)&&x[0]==='port-message'&&x[1]==='ready'));
 });
