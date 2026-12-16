@@ -31,6 +31,9 @@
   const admissionModule=own(o,'admissionModule','SQLCipher admission module');
   const verifierModule=own(o,'verifierModule','SQLCipher fixture verifier module');
   const sqlite3=own(o,'sqlite3','SQLCipher WASM module');
+  const identityBridgeModule=own(o,'identityBridgeModule','Identity vault SQLCipher bridge module');
+  const identityBridgeCreate=callable(identityBridgeModule,'create','Identity vault bridge factory');
+  const identityBridge=identityBridgeCreate.call(identityBridgeModule,{crypto});
   const lockCreate=callable(lockModule,'create','Web Locks lease factory');
   const adapterCreate=callable(adapterModule,'create','SQLCipher adapter factory');
   const inspect=callable(admissionModule,'inspect','SQLCipher admission inspector');
@@ -81,6 +84,7 @@
   return Object.freeze({
    contract:CONTRACT,
    initialize,
+   withDatabaseKey:(input,operation)=>{assertOpen();return identityBridge.withDatabaseKey(input,operation);},
    verifyEncryptedStorage,
    close,
    get state(){return closed?'closed':adapter?adapter.state:'new';}
