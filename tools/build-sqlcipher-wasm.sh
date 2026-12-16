@@ -82,8 +82,8 @@ printf '%s\n' '[4/5] Configuring official SQLCipher WebAssembly build'
   # but append the OpenSSL static archive after the C sources at link time.
   # Upstream changed its build generator after SQLCipher 4.9.0. Patch both
   # generated recipe templates so the OpenSSL archive is linked after C input.
-  replace_exact_count ext/wasm/mkwasmbuilds.c '\" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in)\\n\"' \
-    '\" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in) $(sqlcipher.extra.libs)\\n\"' 2
+  replace_exact_count ext/wasm/mkwasmbuilds.c '" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in)\n"' \
+    '" $(cflags.wasm_extra_init) $(sqlite3-wasm.c.in) $(sqlcipher.extra.libs)\n"' 2
 
   node "$ROOT_DIR/tools/patch-sqlcipher-opfs-sahpool-shutdown.cjs" \
     "$SQLCIPHER_SRC/ext/wasm/api/sqlite3-vfs-opfs-sahpool.c-pp.js"
