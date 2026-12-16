@@ -38,5 +38,5 @@ test('SQLCipher lifecycle hooks are also passed to SQLite WASM c-pp make recipes
 
 test('the build fails closed if upstream GNUmakefile patch anchors drift', () => {
   assert.match(script, /replace_exact_count ext\/wasm\/GNUmakefile/);
-  assert.match(script, /Expected \$\{expected\} patch anchors/);
+  assert.match(script, /Expected \\{expected\\} patch anchors/);
 });
