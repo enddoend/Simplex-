@@ -22,8 +22,9 @@ fi
 cabal_file="$WORK_DIR/simplexmq.cabal"
 agent_module="$WORK_DIR/src/Simplex/Messaging/Agent.hs"
 protocol_doc="$WORK_DIR/protocol/agent-protocol.md"
+agent_protocol_module="$WORK_DIR/src/Simplex/Messaging/Agent/Protocol.hs"
 
-for required in "$cabal_file" "$agent_module" "$protocol_doc"; do
+for required in "$cabal_file" "$agent_module" "$protocol_doc" "$agent_protocol_module"; do
   if [[ ! -s "$required" ]]; then
     echo "Missing required upstream source file: $required" >&2
     exit 1
@@ -35,8 +36,12 @@ grep -Fq 'module Simplex.Messaging.Agent' "$agent_module"
 grep -Fq 'AgentClient' "$agent_module"
 grep -Fq 'getSMPAgentClient' "$agent_module"
 
-# Ensure the protocol document is the expected v7 specification.
-grep -Eiq 'Agent protocol version[[:space:]]*7|version[[:space:]]*7' "$protocol_doc"
+# The public client-to-Agent API spec and the SMP Agent wire protocol have
+# separate version numbers. Check each against its authoritative source.
+grep -Eiq '^Version 7,' "$protocol_doc"
+grep -Fq 'ratchetOnConfSMPAgentVersion = VersionSMPA 7' "$agent_protocol_module"
+grep -Fq 'rpcAddressSMPAgentVersion = VersionSMPA 8' "$agent_protocol_module"
+grep -Fq 'currentSMPAgentVersion = VersionSMPA 8' "$agent_protocol_module"
 
 for api_symbol in createConnection joinConnection allowConnection sendMessage ackMessage subscribeConnection synchronizeRatchet suspendConnection deleteConnection; do
   if ! grep -Fq "$api_symbol" "$agent_module"; then
@@ -49,5 +54,6 @@ echo "SimpleX Agent upstream source contract: PASS"
 echo "Repository: $UPSTREAM_REPOSITORY"
 echo "Commit: $actual_commit"
 echo "Agent module: src/Simplex/Messaging/Agent.hs"
-echo "Protocol specification: protocol/agent-protocol.md"
+echo "Client API specification: protocol/agent-protocol.md (v7)"
+echo "SMP Agent wire protocol: src/Simplex/Messaging/Agent/Protocol.hs (v8)"
 echo "NOTE: source contract verification is not a WASM build or runtime interoperability test."
