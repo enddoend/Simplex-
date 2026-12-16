@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const Coordinator = require('../../assets/js/security/smp-session-coordinator.js');
+const AccessGuard = require('../../assets/js/security/chat-access-guard.js');
 
 function harness(options) {
   const calls = [];
@@ -33,19 +34,7 @@ function harness(options) {
       return client;
     },
     createAccessGuard({ authorize }) {
-      let closed = false;
-      const guard = {
-        async run(contactId, operation) {
-          if (closed) throw new Error('guard closed');
-          const decision = await authorize(contactId);
-          if (closed) throw new Error('guard closed');
-          if (!decision || decision.allowed !== true || Number(decision.contact_id) !== Number(contactId)) {
-            throw new Error('server denied contact');
-          }
-          return operation({ contactId, signal: new AbortController().signal });
-        },
-        close() { closed = true; calls.push(['guard-close']); }
-      };
+      const guard = AccessGuard.create({ authorize });
       guards.push(guard);
       return guard;
     },
@@ -156,4 +145,48 @@ test('failed lifecycle startup closes the newly created worker client', async ()
   await assert.rejects(h.coordinator.unlock('correct horse battery staple'), /fixture lifecycle startup failure/);
   assert.equal(h.coordinator.state, 'locked');
   assert.equal(h.calls.filter((call) => call[0] === 'worker-close').length, 1);
+});
+
+test('does not call the worker when WordPress denies membership for a contact', async () => {
+  const h = harness();
+  // Replace the coordinator's authorization callback at construction with a server denial.
+  await h.coordinator.unlock('correct horse battery staple');
+  const original = h.calls.filter((call) => call[0] === 'append').length;
+  await assert.rejects(h.coordinator.run(404, 'append', { body: 'ciphertext' }), /server did not authorize|did not authorize|denied/i);
+  assert.equal(h.calls.filter((call) => call[0] === 'append').length, original);
+  await h.coordinator.close();
+});
+
+test('locking during a pending server authorization prevents the worker operation', async () => {
+  let releaseAuthorization;
+  const calls = [];
+  const coordinator = Coordinator.create({
+    accountId: 74,
+    authorize: () => new Promise((resolve) => { releaseAuthorization = resolve; }),
+    createWorkerClient: () => ({
+      async unlock() {},
+      async append() { calls.push('append'); },
+      async close() { calls.push('close'); }
+    }),
+    createAccessGuard: ({ authorize }) => AccessGuard.create({ authorize }),
+    createVaultLifecycle: (config) => {
+      let locked = true;
+      return {
+        start() {},
+        unlock() { locked = false; },
+        lock(reason) { if (!locked) { locked = true; config.onLock(reason); } },
+        destroy() { if (!locked) { locked = true; config.onLock('destroyed'); } },
+        isLocked() { return locked; }
+      };
+    }
+  });
+  await coordinator.unlock('correct horse battery staple');
+  const pending = coordinator.run(9, 'append', { body: 'ciphertext' });
+  await new Promise((resolve) => setImmediate(resolve));
+  await coordinator.lock('manual');
+  releaseAuthorization({ allowed: true, contact_id: 9 });
+  await assert.rejects(pending, /closed|locked|invalidated/i);
+  assert.equal(calls.includes('append'), false);
+  assert.equal(calls.filter((value) => value === 'close').length, 1);
+  await coordinator.close();
 });
