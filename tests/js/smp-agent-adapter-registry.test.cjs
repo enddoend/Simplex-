@@ -10,6 +10,8 @@ function adapter(overrides = {}) {
   return {
     protocolFamily: 'simplex-agent',
     transport: 'wss',
+    transportRole: 'agent-bridge',
+    agentProtocolVersion: 7,
     sourceRevision: revision,
     buildId: 'reviewed-agent-build-1',
     async connect() { calls.push('connect'); },
