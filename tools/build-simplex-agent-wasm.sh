@@ -37,7 +37,9 @@ wasm32-wasi-cabal update
 # crypto, network, or SQLCipher sources.
 readonly PATCH_DIR="$WORK_DIR/wasm-patches"
 mkdir -p "$PATCH_DIR"
-wasm32-wasi-cabal get basement-0.0.16 --destdir="$PATCH_DIR"
+curl --fail --location --silent --show-error \
+  "https://hackage.haskell.org/package/basement-0.0.16/basement-0.0.16.tar.gz" \
+  | tar -xz -C "$PATCH_DIR"
 readonly BASEMENT_DIR="$PATCH_DIR/basement-0.0.16"
 readonly SYSTEM_HEADER="$BASEMENT_DIR/cbits/foundation_system.h"
 if [[ ! -f "$SYSTEM_HEADER" ]]; then
