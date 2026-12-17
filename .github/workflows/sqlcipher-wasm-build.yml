@@ -12,6 +12,8 @@ on:
       - '.github/workflows/package-plugin.yml'
       - 'assets/js/storage/smp-simplex-worker-bootstrap.js'
       - 'assets/js/storage/smp-simplex-worker-client.js'
+      - 'assets/js/storage/smp-simplex-worker-client-factory.js'
+      - 'includes/class-pfcc-plugin.php'
       - 'assets/js/storage/smp-worker-message-port.js'
       - 'assets/js/storage/smp-sqlcipher-opfs-sahpool-adapter.js'
       - 'assets/js/storage/smp-sqlcipher-worker-runtime.js'
