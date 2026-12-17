@@ -98,6 +98,35 @@ if old_if in check or old_elif in check or check.count("!defined(FOUNDATION_SYST
     raise SystemExit("WASI terminal-size guard verification failed")
 PY
 
+# basement 0.0.16 uses the removed GHC.IntWord64 module on 32-bit targets
+# with modern GHC. Apply Debian's narrowly scoped upstream-package portability
+# patch for GHC >= 9.4. It updates the affected primitive imports/conversions;
+# it does not replace crypto, networking, or storage implementations.
+readonly BASEMENT_PORTABILITY_PATCH="$PATCH_DIR/basement-ghc-9.4-32bit.patch"
+curl --fail --location --silent --show-error \
+  "https://sources.debian.org/data/main/h/haskell-basement/0.0.16-4/debian/patches/573.patch" \
+  --output "$BASEMENT_PORTABILITY_PATCH"
+if ! grep -q "Fix build on 32-bit architectures" "$BASEMENT_PORTABILITY_PATCH" ||
+   ! grep -q "Basement/Numerical/Conversion.hs" "$BASEMENT_PORTABILITY_PATCH" ||
+   ! grep -q "GHC.Exts" "$BASEMENT_PORTABILITY_PATCH"; then
+  echo "Unexpected basement GHC 9.4 portability patch; refusing to apply it" >&2
+  exit 1
+fi
+git -C "$BASEMENT_DIR" init --quiet
+git -C "$BASEMENT_DIR" add .
+git -C "$BASEMENT_DIR" -c user.name=CI -c user.email=ci@example.invalid commit --quiet -m "basement 0.0.16 pristine source"
+if ! git -C "$BASEMENT_DIR" apply --check "$BASEMENT_PORTABILITY_PATCH"; then
+  echo "basement portability patch no longer applies cleanly" >&2
+  exit 1
+fi
+git -C "$BASEMENT_DIR" apply "$BASEMENT_PORTABILITY_PATCH"
+for source in Basement/Bits.hs Basement/Numerical/Additive.hs Basement/Numerical/Conversion.hs Basement/PrimType.hs Basement/Types/OffsetSize.hs; do
+  if ! grep -q "GHC.Exts" "$BASEMENT_DIR/$source"; then
+    echo "Expected GHC.Exts compatibility import missing in $source" >&2
+    exit 1
+  fi
+done
+
 # Cabal project files are additive: this local package overrides the indexed
 # basement package at the same version while leaving all other pins intact.
 cat > cabal.project.local <<'EOF'
