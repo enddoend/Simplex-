@@ -31,7 +31,48 @@ fi
 cd "$WORK_DIR"
 wasm32-wasi-cabal update
 
+# basement-0.0.16 predates WASI detection. Its platform header treats WASI's
+# POSIX-compatible libc as an unknown compiler. Build the exact Hackage
+# release as a local, narrowly patched dependency; do not alter SimpleXMQ,
+# crypto, network, or SQLCipher sources.
+readonly PATCH_DIR="$WORK_DIR/wasm-patches"
+mkdir -p "$PATCH_DIR"
+wasm32-wasi-cabal get basement-0.0.16 --destdir="$PATCH_DIR"
+readonly BASEMENT_DIR="$PATCH_DIR/basement-0.0.16"
+readonly SYSTEM_HEADER="$BASEMENT_DIR/cbits/foundation_system.h"
+if [[ ! -f "$SYSTEM_HEADER" ]]; then
+  echo "Expected basement platform header not found: $SYSTEM_HEADER" >&2
+  exit 1
+fi
+python3 - "$SYSTEM_HEADER" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+needle = "#elif __unix__ // all unices not caught above"
+patch = """#elif defined(__wasi__)
+    #define FOUNDATION_SYSTEM_UNIX
+    #define FOUNDATION_SYSTEM_WASI
+    // WASI exposes a POSIX-compatible libc; keep it distinct from Linux.
+#elif __unix__ // all unices not caught above"""
+if "FOUNDATION_SYSTEM_WASI" not in source:
+    if needle not in source:
+        raise SystemExit("basement platform header changed; refusing an unverified patch")
+    source = source.replace(needle, patch, 1)
+path.write_text(source)
+if "FOUNDATION_SYSTEM_WASI" not in path.read_text():
+    raise SystemExit("WASI platform patch verification failed")
+PY
+
+# Cabal project files are additive: this local package overrides the indexed
+# basement package at the same version while leaving all other pins intact.
+cat > cabal.project.local <<'EOF'
+packages: ./wasm-patches/basement-0.0.16
+EOF
+
 # Compile the complete pinned upstream Agent client library. Do not substitute
+# a JS protocol implementation or disable upstream crypto/network/storage code. Do not substitute
 # a JS protocol implementation or disable upstream crypto/network/storage code.
 wasm32-wasi-cabal build lib:simplexmq --flags=+client_library --jobs=2
 
