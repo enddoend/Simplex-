@@ -25,9 +25,10 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      # The pinned aeson bound excludes ghc-prim 0.12; use the GHC 9.8
-      # WASM flavour (base 4.19 / ghc-prim 0.11) rather than GHC 9.10.
+      # Upstream simplexmq.cabal requires template-haskell ==2.20.* for
+      # GHC >=9.6.2. GHC 9.6 supplies TH 2.20 and ghc-prim 0.10, satisfying
+      # both that bound and the pinned aeson ghc-prim <0.12 constraint.
       - name: Build complete upstream Agent client library
         shell: bash
         run: |
-          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340#all_9_8 --command bash tools/build-simplex-agent-wasm.sh
+          nix shell github:haskell-wasm/ghc-wasm-meta/4890c0fd6025b961956f0371e25053c4d8500340#all_9_6 --command bash tools/build-simplex-agent-wasm.sh
