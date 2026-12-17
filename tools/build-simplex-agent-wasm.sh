@@ -67,6 +67,37 @@ if "FOUNDATION_SYSTEM_WASI" not in path.read_text():
     raise SystemExit("WASI platform patch verification failed")
 PY
 
+
+# WASI's libc is POSIX-like, but it does not expose a terminal device or
+# struct winsize. Keep the package's UNIX APIs enabled while excluding only
+# the terminal-size ioctl implementation; its documented 80x24 fallback is
+# used on unsupported systems. This does not stub networking or cryptography.
+readonly SIZE_SOURCE="$BASEMENT_DIR/Basement/Terminal/Size.hsc"
+if [[ ! -f "$SIZE_SOURCE" ]]; then
+  echo "Expected basement terminal-size source not found: $SIZE_SOURCE" >&2
+  exit 1
+fi
+python3 - "$SIZE_SOURCE" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text()
+old_if = "#ifdef FOUNDATION_SYSTEM_UNIX"
+new_if = "#if defined(FOUNDATION_SYSTEM_UNIX) && !defined(FOUNDATION_SYSTEM_WASI)"
+old_elif = "#elif defined FOUNDATION_SYSTEM_UNIX"
+new_elif = "#elif defined(FOUNDATION_SYSTEM_UNIX) && !defined(FOUNDATION_SYSTEM_WASI)"
+if "FOUNDATION_SYSTEM_WASI" not in source:
+    if old_if not in source or old_elif not in source:
+        raise SystemExit("basement terminal-size guards changed; refusing an unverified patch")
+    source = source.replace(old_if, new_if)
+    source = source.replace(old_elif, new_elif)
+path.write_text(source)
+check = path.read_text()
+if old_if in check or old_elif in check or check.count("!defined(FOUNDATION_SYSTEM_WASI)") < 2:
+    raise SystemExit("WASI terminal-size guard verification failed")
+PY
+
 # Cabal project files are additive: this local package overrides the indexed
 # basement package at the same version while leaving all other pins intact.
 cat > cabal.project.local <<'EOF'
