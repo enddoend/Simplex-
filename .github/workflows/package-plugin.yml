@@ -3,7 +3,22 @@ name: Build distributable ZIP packages
 on:
   push:
     branches:
-      - feature/chat-build-import
+      - "build/**"
+      - "release/**"
+      - main
+    paths:
+      - "pf-cc-encrypted-chat.php"
+      - "uninstall.php"
+      - "includes/**"
+      - "assets/**"
+      - ".github/workflows/package-plugin.yml"
+  pull_request:
+    paths:
+      - "pf-cc-encrypted-chat.php"
+      - "uninstall.php"
+      - "includes/**"
+      - "assets/**"
+      - ".github/workflows/package-plugin.yml"
   workflow_dispatch:
 
 permissions:
@@ -13,27 +28,40 @@ jobs:
   package:
     runs-on: ubuntu-latest
     steps:
-      - name: Check out feature branch
+      - name: Check out the exact tested commit
         uses: actions/checkout@v4
         with:
-          ref: feature/chat-build-import
+          ref: ${{ github.sha }}
+
+      - name: Validate WordPress plugin entry points
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f pf-cc-encrypted-chat.php
+          test -f uninstall.php
+          grep -q "Plugin Name:" pf-cc-encrypted-chat.php
+          grep -q "add_shortcode( 'pf_cc_chat'" includes/class-pfcc-plugin.php
 
       - name: Build installable WordPress plugin ZIP
         shell: bash
         run: |
           set -euo pipefail
+          rm -rf dist
           mkdir -p dist/plugin/pf-cc-encrypted-chat
           cp pf-cc-encrypted-chat.php uninstall.php dist/plugin/pf-cc-encrypted-chat/
           cp -R includes assets dist/plugin/pf-cc-encrypted-chat/
           cd dist/plugin
           zip -qr ../../pf-cc-encrypted-chat-plugin.zip pf-cc-encrypted-chat
           cd ../..
+          unzip -l pf-cc-encrypted-chat-plugin.zip
+          unzip -Z1 pf-cc-encrypted-chat-plugin.zip | grep -qx "pf-cc-encrypted-chat/pf-cc-encrypted-chat.php"
 
       - name: Build complete source ZIP
         shell: bash
         run: |
           set -euo pipefail
           git archive --format=zip --prefix=pf-cc-encrypted-chat-source/ HEAD > pf-cc-encrypted-chat-source.zip
+          test -s pf-cc-encrypted-chat-source.zip
 
       - name: Upload both ZIP packages
         uses: actions/upload-artifact@v4
