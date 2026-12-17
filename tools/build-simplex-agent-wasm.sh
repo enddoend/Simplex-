@@ -21,10 +21,10 @@ cabal_version="$(wasm32-wasi-cabal --numeric-version)"
 cabal_minor="$(cut -d. -f1,2 <<< "$cabal_version")"
 printf 'WASM GHC: %s\nWASM Cabal: %s\n' "$ghc_version" "$cabal_version"
 
-# aeson in the pinned SimpleXMQ dependency graph rejects GHC 9.14's
-# ghc-prim 0.13; GHC 9.10 provides the compatible base/ghc-prim generation.
-if [[ "$ghc_version" != 9.10.* ]]; then
-  echo "Expected the pinned GHC 9.10 WASM flavour, got $ghc_version" >&2
+# The pinned aeson-2.2.1.0 dependency declares ghc-prim < 0.12.
+# GHC 9.8 uses base 4.19 / ghc-prim 0.11; GHC 9.10 uses ghc-prim 0.12.
+if [[ "$ghc_version" != 9.8.* ]]; then
+  echo "Expected the pinned GHC 9.8 WASM flavour, got $ghc_version" >&2
   exit 1
 fi
 
