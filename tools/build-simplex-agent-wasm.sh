@@ -20,16 +20,13 @@ ghc_version="$(wasm32-wasi-ghc --numeric-version)"
 cabal_version="$(wasm32-wasi-cabal --numeric-version)"
 printf 'WASM GHC: %s\nWASM Cabal: %s\n' "$ghc_version" "$cabal_version"
 
-# The pinned aeson-2.2.1.0 dependency declares ghc-prim < 0.12.
-# GHC 9.8 uses base 4.19 / ghc-prim 0.11; GHC 9.10 uses ghc-prim 0.12.
-if [[ "$ghc_version" != 9.8.* ]]; then
-  echo "Expected the pinned GHC 9.8 WASM flavour, got $ghc_version" >&2
+# At the pinned upstream commit, simplexmq.cabal requires
+# template-haskell ==2.20.* for GHC >=9.6.2. GHC 9.6 supplies TH 2.20.
+# It also supplies ghc-prim 0.10, within the pinned aeson <0.12 bound.
+if [[ "$ghc_version" != 9.6.* ]]; then
+  echo "Expected the pinned GHC 9.6 WASM flavour, got $ghc_version" >&2
   exit 1
 fi
-
-# Use the Cabal version supplied by the pinned GHC WASM toolchain and let
-# the actual upstream configure/build determine compatibility. Do not reject
-# a newer Cabal version based only on a documentation note.
 
 cd "$WORK_DIR"
 wasm32-wasi-cabal update
