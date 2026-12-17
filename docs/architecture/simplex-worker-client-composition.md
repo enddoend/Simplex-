@@ -23,9 +23,12 @@ RPC format or a direct browser-to-SMP socket.
 The worker client factory is now registered as a WordPress front-end asset, but
 the chat UI does not yet instantiate it. The production worker entrypoint and
 its dependency bundle must be supplied before wiring it into the vault unlock
-flow. In particular, the official SimpleX Agent browser/WASM runtime is not
-currently present as a built artifact, and the SQLCipher WASM build output still
-needs to be packaged and exercised in a real browser worker.
+flow. The SQLCipher engine has now compiled successfully and passed a real
+Chromium dedicated-worker + OPFS encryption fixture (database create/close,
+plaintext-marker absence, wrong-key rejection, correct-key reopen and cleanup).
+That proves the SQLCipher engine/VFS fixture, not yet the complete persistent
+vault + message-repository worker flow. The official SimpleX Agent browser/WASM
+runtime is still not available as a built artifact.
 
 Do not point the factory at a placeholder worker, fake Agent, fixture runtime,
 or direct SMP WebSocket implementation. Do not enable live messaging based on
