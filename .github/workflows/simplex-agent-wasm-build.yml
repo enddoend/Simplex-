@@ -6,6 +6,10 @@ on:
     paths:
       - "tools/build-simplex-agent-wasm.sh"
       - ".github/workflows/simplex-agent-wasm-build.yml"
+  push:
+    paths:
+      - "tools/build-simplex-agent-wasm.sh"
+      - ".github/workflows/simplex-agent-wasm-build.yml"
 
 permissions:
   contents: read
