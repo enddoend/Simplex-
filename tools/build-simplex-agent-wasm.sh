@@ -18,7 +18,6 @@ fi
 
 ghc_version="$(wasm32-wasi-ghc --numeric-version)"
 cabal_version="$(wasm32-wasi-cabal --numeric-version)"
-cabal_minor="$(cut -d. -f1,2 <<< "$cabal_version")"
 printf 'WASM GHC: %s\nWASM Cabal: %s\n' "$ghc_version" "$cabal_version"
 
 # The pinned aeson-2.2.1.0 dependency declares ghc-prim < 0.12.
@@ -28,11 +27,9 @@ if [[ "$ghc_version" != 9.8.* ]]; then
   exit 1
 fi
 
-# ghc-wasm-meta documents Cabal 3.14 or earlier.
-if [[ "$(printf '%s\n' 3.14 "$cabal_minor" | sort -V | tail -n1)" != 3.14 ]]; then
-  echo "Cabal $cabal_version is newer than the supported 3.14 line" >&2
-  exit 1
-fi
+# Use the Cabal version supplied by the pinned GHC WASM toolchain and let
+# the actual upstream configure/build determine compatibility. Do not reject
+# a newer Cabal version based only on a documentation note.
 
 cd "$WORK_DIR"
 wasm32-wasi-cabal update
